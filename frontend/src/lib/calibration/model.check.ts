@@ -11,6 +11,7 @@ import { decidedOfBlob, readBlobFromServer } from "./contents.ts";
 import {
   NO_SELECTION,
   applyContentsChip,
+  findLettersStart,
   layWordPieces,
   nextPieceRun,
   spreadPieces,
@@ -974,6 +975,76 @@ assert.deepEqual(inkOf(line(), null), []);
   assert.deepEqual(spreadPieces([0, 0], 2), [1, 1]);
   assert.deepEqual(spreadPieces([1, 1], 3), [2, 1]);
   assert.deepEqual(spreadPieces([2, 1], 1), [0, 1]);
+}
+
+// Page 5's وكنتم: the ك's stroke reaches back over the و, so the كنتم box's right edge
+// lies right of the و's — the edge alone puts كنتم first. Known letters set the order.
+{
+  const wakuntum = (): CalibrationLine => ({
+    ...line(),
+    blobs: [
+      {
+        ...blob(9, 1900, "body", 1),
+        w: 217,
+        allocations: [{ word_id: 1, paws: 0 }],
+        ownership_explicit: true,
+        explicit: true,
+        decided: { paws: [null], marks: null },
+      },
+      {
+        ...blob(58, 2067, "body", 1),
+        w: 47,
+        ownership_explicit: true,
+        explicit: true,
+        decided: { paws: ["و"], marks: null },
+      },
+    ],
+    words: [{ ...word(1, 2117, 1900), pieces: ["و", "كنتم"], expected_paws: 2 }],
+  });
+  assert.equal(findLettersStart(["كنتم"], ["و", "كنتم"]), 1);
+  assert.equal(findLettersStart([null], ["و", "كنتم"]), null);
+  assert.deepEqual(
+    layWordPieces(wakuntum(), 1, 2).runs.map((run) => [run.id, run.start, run.end]),
+    [
+      [9, 0, 0],
+      [58, 0, 1],
+    ],
+  );
+  // One click on كنتم: it takes كنتم, and the و keeps its own.
+  const taken = applyContentsChip([wakuntum()], sel([9]), {
+    kind: "pieces",
+    wordId: 1,
+    start: 1,
+    end: 2,
+  });
+  assert.deepEqual(decidedOfBlob(pick(taken, 9)), { paws: ["كنتم"], marks: null });
+  assert.deepEqual(pick(taken, 58).allocations, [{ word_id: 1, paws: 1 }]);
+  assert.deepEqual(decidedOfBlob(pick(taken, 58)), { paws: ["و"], marks: null });
+  assert.deepEqual(
+    layWordPieces(taken[0], 1, 2).runs.map((run) => [run.id, run.start, run.end]),
+    [
+      [58, 0, 1],
+      [9, 1, 2],
+    ],
+    "the chips show what was chosen",
+  );
+  // The reading's letters order the bodies too, while they fit.
+  const read: CalibrationLine = {
+    ...wakuntum(),
+    blobs: [
+      {
+        ...wakuntum().blobs[0],
+        decided: null,
+        allocations: [{ word_id: 1, paws: 1 }],
+        contents: { paws: ["كنتم"], marks: [] },
+      },
+      { ...wakuntum().blobs[1], decided: null, contents: { paws: ["و"], marks: [] } },
+    ],
+  };
+  assert.deepEqual(
+    layWordPieces(read, 1, 2).runs.map((run) => run.id),
+    [58, 9],
+  );
 }
 
 // What the reading says is never sent back as a person's decision.

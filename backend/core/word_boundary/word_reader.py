@@ -19,6 +19,11 @@ one::
     4. keep the best     and the runner-up: how far apart they are is how sure the
                          reader is (``gap``)
 
+Reading order is the bodies' right edges — except that a person's letters put the bodies
+they spell in their letters' order, and two neighbours one of whose boxes sits inside the
+other's are tried both ways round: the edge cannot tell which comes first (ك's stroke
+reaches back over a و before it; ر's tail runs under an alef after it), the shapes can.
+
 Nothing a person decided is ever changed: a decided part narrows what may be tried.
 """
 
@@ -59,6 +64,9 @@ NO_RIVAL_GAP = 1.0
 #: A body's choice between holding a mark of its letters and holding none, closer than
 #: this, is a doubt.
 CARRIER_MARGIN = 0.15
+#: How far a box may reach past another's edges and still be inside it, in the blobs'
+#: x units (pixels).
+INSIDE_SLACK = 4.0
 
 
 @dataclass(frozen=True)
@@ -269,39 +277,36 @@ def read_word(
 ) -> WordReading:
     """What each of a word's blobs holds — see the module docstring. ``width`` is the
     word's width, in the units of the blobs' x."""
-    bodies = sorted(bodies, key=lambda body: -body.right)
-    packings: list[Packing] = []
-    for packing in list_body_packings(text.paws, bodies):
-        packings.append(packing)
-        if len(packings) > MOST_PACKINGS:
-            packings = []
-            break
-    if not packings:
-        packings = [read_in_order(text, bodies)]
-    priced = sorted(
-        ((price_packing_bodies(text, bodies, packing, habits), packing) for packing in packings),
-        key=lambda item: item[0],
-    )[:PACKINGS_TRIED]
     prices = price_marks_by_habit(text, habits)
-    readings: list[tuple[float, Packing, WordCheck, list[Carrier]]] = []
-    for body_cost, packing in priced:
-        carriers = build_carriers(text, bodies, packing, habits)
-        check = check_word(
-            list(text.marks),
-            place_letters(text, bodies, packing),
-            width,
-            marks,
-            carriers=carriers,
-            prices=prices,
-        )
-        readings.append((body_cost + check.cost, packing, check, carriers))
-    readings.sort(key=lambda item: item[0])
-    cost, packing, check, carriers = readings[0]
+    orders = list_body_orders(bodies, text.paws)
+    readings: list[tuple[float, int, list[BodyPiece], Packing, WordCheck, list[Carrier]]] = []
+    for rank, order in enumerate(orders):
+        packings = list_packings_within_reach(text, order)
+        if not packings and rank == len(orders) - 1 and not readings:
+            order = orders[0]
+            packings = [read_in_order(text, order)]
+        priced = sorted(
+            ((price_packing_bodies(text, order, packing, habits), packing) for packing in packings),
+            key=lambda item: item[0],
+        )[:PACKINGS_TRIED]
+        for body_cost, packing in priced:
+            carriers = build_carriers(text, order, packing, habits)
+            check = check_word(
+                list(text.marks),
+                place_letters(text, order, packing),
+                width,
+                marks,
+                carriers=carriers,
+                prices=prices,
+            )
+            readings.append((body_cost + check.cost, rank, order, packing, check, carriers))
+    readings.sort(key=lambda item: (item[0], item[1]))
+    cost, _, bodies, packing, check, carriers = readings[0]
     keys = write_word_keys(bodies, packing, text, marks, check)
     rivals = [
         total
-        for total, other, other_check, _ in readings[1:]
-        if write_word_keys(bodies, other, text, marks, other_check) != keys
+        for total, _, order, other, other_check, _ in readings[1:]
+        if write_word_keys(order, other, text, marks, other_check) != keys
     ]
     gap = (rivals[0] - cost) if rivals else NO_RIVAL_GAP
     doubtful = find_doubtful_blobs(text, check, carriers, prices, marks)
@@ -348,6 +353,65 @@ def find_doubtful_blobs(
             if abs(hold - apart) < CARRIER_MARGIN and (named.kind in held or not elsewhere):
                 doubtful.add(carrier.id)
     return doubtful
+
+
+def list_packings_within_reach(text: WordText, bodies: list[BodyPiece]) -> list[Packing]:
+    """The packings of the word's pieces over ``bodies`` in this order — or, when there
+    are more than :data:`MOST_PACKINGS`, the plain reading alone."""
+    packings: list[Packing] = []
+    for packing in list_body_packings(text.paws, bodies):
+        packings.append(packing)
+        if len(packings) > MOST_PACKINGS:
+            return [read_in_order(text, bodies)]
+    return packings
+
+
+def find_letters_start(decided: ContentsKey, pieces: tuple[str, ...]) -> int | None:
+    """Where a person's letters sit among the word's pieces: the first run they match.
+    None when they spell no letter, or match nowhere."""
+    said = decided.bodies
+    if not said or all(body is None for body in said):
+        return None
+    for start in range(len(pieces) - len(said) + 1):
+        run = pieces[start : start + len(said)]
+        if all(body is None or body == piece for body, piece in zip(said, run, strict=True)):
+            return start
+    return None
+
+
+def order_bodies_by_letters(bodies: list[BodyPiece], pieces: tuple[str, ...]) -> list[BodyPiece]:
+    """The bodies right to left by their right edges, then the ones a person spelled put
+    in their letters' order among the places they hold."""
+    ordered = sorted(bodies, key=lambda body: -body.right)
+    starts = {body.id: find_letters_start(body.decided, pieces) for body in ordered}
+    places = [index for index, body in enumerate(ordered) if starts[body.id] is not None]
+    spelled = sorted((ordered[index] for index in places), key=lambda body: starts[body.id] or 0)
+    for place, body in zip(places, spelled, strict=True):
+        ordered[place] = body
+    return ordered
+
+
+def is_box_inside(inner: BodyPiece, outer: BodyPiece) -> bool:
+    """Whether ``inner``'s box sits within ``outer``'s, left to right."""
+    return inner.left >= outer.left - INSIDE_SLACK and inner.right <= outer.right + INSIDE_SLACK
+
+
+def list_body_orders(bodies: list[BodyPiece], pieces: tuple[str, ...]) -> list[list[BodyPiece]]:
+    """The orders the word's bodies may be read in: by their edges and a person's
+    letters (:func:`order_bodies_by_letters`) first; then, for each two neighbours one of
+    whose boxes sits inside the other's, the same with those two swapped — unless a
+    person spelled both."""
+    base = order_bodies_by_letters(bodies, pieces)
+    orders = [base]
+    for index in range(len(base) - 1):
+        first, second = base[index], base[index + 1]
+        spelled = [find_letters_start(body.decided, pieces) is not None for body in (first, second)]
+        if all(spelled) or not (is_box_inside(first, second) or is_box_inside(second, first)):
+            continue
+        swapped = list(base)
+        swapped[index], swapped[index + 1] = second, first
+        orders.append(swapped)
+    return orders
 
 
 def read_in_order(text: WordText, bodies: list[BodyPiece]) -> Packing:

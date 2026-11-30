@@ -555,16 +555,46 @@ export type ContentsChip =
 /** The run of its word's pieces one body holds: from `start` up to `end`. */
 export type PieceRun = { id: number; start: number; end: number; shared: boolean };
 
+/** Where `letters` sit among a word's pieces: the first run they match (an open element
+ * matching any piece) — the server's `word_reader.find_letters_start`. Null when they
+ * spell no letter, or match nowhere. */
+export function findLettersStart(
+  letters: (string | null)[] | null | undefined,
+  pieces: string[],
+): number | null {
+  if (!letters || !letters.length || letters.every((letter) => letter === null)) return null;
+  for (let start = 0; start + letters.length <= pieces.length; start += 1) {
+    if (letters.every((letter, index) => letter === null || letter === pieces[start + index]))
+      return start;
+  }
+  return null;
+}
+
+/** The letters a body is known to hold: the ones a person spelled, or the reading's
+ * while they still fit the pieces it is given. */
+function knownLetters(blob: CalibrationBlob, count: number): (string | null)[] | null {
+  const decided = blob.decided?.paws;
+  if (decided && decided.some((letter) => letter !== null)) return decided;
+  const read = blob.contents?.paws;
+  if (read && read.length === count && read.every((letter) => letter !== null)) return read;
+  return null;
+}
+
 /** Which of a word's pieces each of its bodies holds, as the reader lays them out
- * (`page_reader.read_words_of_row`): a body shared with the word before holds the
- * word's first pieces, one shared with the word after its last, and the others follow
- * one another right to left, each its allocated count. `first` and `last` bound what
- * the unshared bodies hold. Clamped to the word's `total`, so counts that do not
- * close still give runs. */
+ * (`page_reader.read_words_of_row`, `word_reader.order_bodies_by_letters`): a body
+ * shared with the word before holds the word's first pieces, one shared with the word
+ * after its last; the others follow one another right to left, each its allocated
+ * count — by their right edges, except that bodies whose letters are known (spelled by
+ * a person, or read) go in their letters' order and start where their letters do. A box
+ * edge alone misleads: ك's stroke reaches back over a و before it. `chosen` places one
+ * body as though it were spelled from `start`. `first` and `last` bound what the
+ * unshared bodies hold. Clamped to the word's `total`, so counts that do not close
+ * still give runs. */
 export function layWordPieces(
   line: CalibrationLine,
   wordId: number,
   total: number,
+  chosen?: { id: number; start: number },
 ): { runs: PieceRun[]; first: number; last: number } {
   const bodies = line.blobs.filter(
     (blob) =>
@@ -574,6 +604,7 @@ export function layWordPieces(
   );
   const countOf = (blob: CalibrationBlob) =>
     blob.allocations.find((allocation) => allocation.word_id === wordId)?.paws ?? 0;
+  const pieces = line.words.find((word) => word.word_id === wordId)?.pieces ?? [];
   const runs: PieceRun[] = [];
   let first = 0;
   let last = total;
@@ -589,13 +620,29 @@ export function layWordPieces(
       first = end;
     }
   }
-  let at = first;
-  const alone = bodies
+  const ordered = bodies
     .filter((body) => body.allocations.length === 1)
     .sort((a, b) => b.x + b.w - (a.x + a.w));
-  for (const blob of alone) {
-    const start = Math.min(at, last);
-    at += countOf(blob);
+  const starts = new Map(
+    ordered.map((blob) => [
+      blob.id,
+      chosen?.id === blob.id
+        ? chosen.start
+        : findLettersStart(knownLetters(blob, countOf(blob)), pieces),
+    ]),
+  );
+  const places = ordered.flatMap((blob, index) => (starts.get(blob.id) == null ? [] : [index]));
+  const spelled = places
+    .map((index) => ordered[index])
+    .sort((a, b) => (starts.get(a.id) ?? 0) - (starts.get(b.id) ?? 0));
+  places.forEach((place, index) => {
+    ordered[place] = spelled[index];
+  });
+  let at = first;
+  for (const blob of ordered) {
+    const said = starts.get(blob.id);
+    const start = Math.min(said != null && said > at ? said : at, last);
+    at = start + countOf(blob);
     runs.push({ id: blob.id, start, end: Math.min(at, last), shared: false });
   }
   return { runs, first, last };
@@ -703,13 +750,19 @@ function choosePieces(
       !pieces.length
     )
       return line;
-    const { runs, first, last } = layWordPieces(line, chip.wordId, pieces.length);
+    // The order the word's bodies take with this one holding the chosen run.
+    const { runs, first, last } = layWordPieces(line, chip.wordId, pieces.length, {
+      id: target.id,
+      start: chip.start,
+    });
     const alone = runs.filter((run) => !run.shared);
     const at = alone.findIndex((run) => run.id === target.id);
     const start = Math.max(first, chip.start);
     const end = Math.min(last, chip.end);
     if (at < 0 || end <= start) return line;
-    const counts = alone.map((run) => run.end - run.start);
+    const countOf = (id: number) =>
+      line.blobs.find((blob) => blob.id === id)?.allocations[0]?.paws ?? 0;
+    const counts = alone.map((run) => countOf(run.id));
     const before = spreadPieces(counts.slice(0, at).reverse(), start - first).reverse();
     const after = spreadPieces(counts.slice(at + 1), last - end);
     const letters = new Map<number, string[]>([[target.id, pieces.slice(start, end)]]);

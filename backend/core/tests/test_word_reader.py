@@ -7,7 +7,7 @@ from core.text import letters_of, paws, text_marks
 from core.text.contents import ContentsKey
 from core.word_boundary.habits import WordHabits, count_word_habits, make_empty_habit_counts
 from core.word_boundary.mark_check import FoundMark
-from core.word_boundary.word_reader import BodyPiece, WordText, read_word
+from core.word_boundary.word_reader import BodyPiece, WordText, list_body_orders, read_word
 
 
 def word_text(text: str) -> WordText:
@@ -101,3 +101,55 @@ class PackingTests(TestCase):
         self.assertGreater(clear.gap, doubtful.gap)
         self.assertFalse(clear.unsure)
         self.assertTrue(doubtful.unsure)
+
+
+class ReadingOrderTests(TestCase):
+    """وَكُنتُمْ on Shamarly page 5: the ك's stroke reaches back over the و, so the
+    كنتم box's right edge (2117) lies right of the و's (2114)."""
+
+    text = word_text("وَكُنتُمْ")
+    marks: ClassVar[list[FoundMark]] = [
+        FoundMark(39, 2097, "above", typed="fatha"),
+        FoundMark(5, 2050, "above", typed="damma"),
+        FoundMark(22, 1981, "above", typed="damma"),
+        FoundMark(37, 1933, "above", typed="sukun"),
+    ]
+
+    def test_the_marks_put_the_waw_first_though_its_edge_is_not(self):
+        bodies = [BodyPiece(9, right=2117, left=1900), BodyPiece(58, right=2114, left=2067)]
+        reading = read_word(self.text, bodies, self.marks, width=217, habits=make_empty_habit_counts())
+        self.assertEqual(reading.keys[58], key("و:"))
+        self.assertEqual(reading.keys[9], key("كنتم:"))
+
+    def test_a_persons_letters_set_the_order(self):
+        bodies = [
+            BodyPiece(9, right=2117, left=1900, decided=key("كنتم:")),
+            BodyPiece(58, right=2114, left=2067, decided=key("و:")),
+        ]
+        reading = read_word(self.text, bodies, [], width=217, habits=make_empty_habit_counts())
+        self.assertEqual(reading.keys[58], key("و:"))
+        self.assertEqual(reading.keys[9], key("كنتم:"))
+
+    def test_one_spelled_body_takes_its_letters_and_the_other_the_rest(self):
+        bodies = [BodyPiece(9, right=2117, left=1900, decided=key("كنتم:")), BodyPiece(58, right=2114, left=2067)]
+        reading = read_word(self.text, bodies, [], width=217, habits=make_empty_habit_counts())
+        self.assertEqual(reading.keys[58], key("و:"))
+
+    def test_a_box_inside_another_is_tried_both_ways_round_unless_both_are_spelled(self):
+        ra = BodyPiece(1, right=100, left=60)
+        alef = BodyPiece(2, right=90, left=85)
+        self.assertEqual(len(list_body_orders([ra, alef], ("ر", "ا"))), 2)
+        apart = BodyPiece(3, right=55, left=40)
+        self.assertEqual(len(list_body_orders([ra, apart], ("ر", "ا"))), 1)
+        spelled = [
+            BodyPiece(1, right=100, left=60, decided=key("ر:")),
+            BodyPiece(2, right=90, left=85, decided=key("ا:")),
+        ]
+        self.assertEqual(len(list_body_orders(spelled, ("ر", "ا"))), 1)
+
+    def test_with_nothing_to_tell_them_apart_the_edges_win(self):
+        bare = WordText("را", ("ر", "ا"), ())
+        bodies = [BodyPiece(1, right=100, left=60), BodyPiece(2, right=90, left=85)]
+        reading = read_word(bare, bodies, [], width=40, habits=make_empty_habit_counts())
+        self.assertEqual(reading.keys[1], key("ر:"))
+        self.assertEqual(reading.keys[2], key("ا:"))
