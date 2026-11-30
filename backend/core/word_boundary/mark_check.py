@@ -113,6 +113,10 @@ class Carrier:
     fixed: tuple[str, ...] = ()
     #: Kinds a person said it does *not* hold: a decided key with nothing touching.
     holds_nothing: bool = False
+    #: What the picture says it holds — its nearest variant's marks, () for none — or
+    #: None when the library has too few pictures to say. A reading that differs is a
+    #: doubt.
+    shape_choice: tuple[str | None, ...] | None = None
 
 
 @dataclass(frozen=True)

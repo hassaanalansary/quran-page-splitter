@@ -153,3 +153,57 @@ class ReadingOrderTests(TestCase):
         reading = read_word(bare, bodies, [], width=40, habits=make_empty_habit_counts())
         self.assertEqual(reading.keys[1], key("ر:"))
         self.assertEqual(reading.keys[2], key("ا:"))
+
+
+class TouchingPictureTests(TestCase):
+    """إِن on Shamarly page 6 line 3: a plain alef, its hamza printed apart. The library
+    put the alef 0.061 from plain alefs and 0.128 from alefs holding their hamza."""
+
+    text = word_text("إِن")
+    marks: ClassVar[list[FoundMark]] = [
+        FoundMark(68, 55, "below", scores={"kasra": 0.12, "ijamDot": 0.27}),
+        FoundMark(52, 22, "above", scores={"ijamDot": 0.2, "waqfJim": 0.31}),
+    ]
+    hamza = FoundMark(63, 52, "below", scores={"hamza": 0.28, "kafCurl": 0.3})
+
+    def habits(self):
+        # This hand prints إ's hamza touching about half the time.
+        habits = make_empty_habit_counts()
+        for place in ("inside", "alone") * 5:
+            count_word_habits(habits, WordHabits("إن", ("إ", "ن"), (False,), ((0, "hamza", place),)))
+        return habits
+
+    def bodies(self, alef: dict[ContentsKey, float], decided: ContentsKey | None = None) -> list[BodyPiece]:
+        return [
+            BodyPiece(30, right=60, left=50, decided=decided or ContentsKey(), distances=alef),
+            BodyPiece(56, right=45, left=0),
+        ]
+
+    def test_a_plain_alef_made_to_hold_a_lost_hamza_is_doubtful(self):
+        # The hamza's own blob went to another word: the text puts the hamza inside the
+        # alef, the picture says plain — a doubt, so the word is played first.
+        alef = {key("إ:"): 0.061, key("إ:hamza"): 0.128}
+        reading = read_word(self.text, self.bodies(alef), self.marks, width=60, habits=self.habits())
+        self.assertEqual(reading.keys[30], key("إ:hamza"))
+        self.assertIn(30, reading.doubtful)
+        self.assertTrue(reading.unsure)
+
+    def test_with_its_hamza_in_the_word_the_alef_is_plain_and_sure(self):
+        alef = {key("إ:"): 0.061, key("إ:hamza"): 0.128}
+        reading = read_word(self.text, self.bodies(alef), [*self.marks, self.hamza], width=60, habits=self.habits())
+        self.assertEqual(reading.keys[30], key("إ:"))
+        self.assertEqual(reading.keys[63], key(":hamza"))
+        self.assertNotIn(30, reading.doubtful)
+
+    def test_a_picture_sure_by_the_margin_decides(self):
+        alef = {key("إ:"): 0.05, key("إ:hamza"): 0.2}
+        reading = read_word(self.text, self.bodies(alef), self.marks, width=60, habits=self.habits())
+        self.assertEqual(reading.keys[30], key("إ:"))
+        self.assertNotIn(30, reading.doubtful)
+
+    def test_a_persons_decision_is_never_doubted(self):
+        alef = {key("إ:"): 0.061, key("إ:hamza"): 0.128}
+        bodies = self.bodies(alef, decided=key("إ:hamza"))
+        reading = read_word(self.text, bodies, self.marks, width=60, habits=self.habits())
+        self.assertEqual(reading.keys[30], key("إ:hamza"))
+        self.assertNotIn(30, reading.doubtful)

@@ -25,6 +25,10 @@ other's are tried both ways round: the edge cannot tell which comes first (ك's 
 reaches back over a و before it; ر's tail runs under an alef after it), the shapes can.
 
 Nothing a person decided is ever changed: a decided part narrows what may be tried.
+
+Whether a body holds a mark of its letters is the text's to say — the 32x32 picture
+hardly sees a small hamza at an alef's foot — unless the picture is sure by
+``TOUCH_SURE_MARGIN``; a reading its picture disagrees with is a doubt.
 """
 
 from __future__ import annotations
@@ -64,6 +68,11 @@ NO_RIVAL_GAP = 1.0
 #: A body's choice between holding a mark of its letters and holding none, closer than
 #: this, is a doubt.
 CARRIER_MARGIN = 0.15
+#: The picture decides whether a body holds a mark only when its nearest variant beats
+#: the next by this much. The 32x32 hardly sees a small hamza at an alef's foot, so the
+#: bar is high: on Shamarly's pages 2 to 10 it was never wrong above it, and below it
+#: the text leads and the picture only flags.
+TOUCH_SURE_MARGIN = 0.1
 #: How far a box may reach past another's edges and still be inside it, in the blobs'
 #: x units (pixels).
 INSIDE_SLACK = 4.0
@@ -103,6 +112,8 @@ class WordReading:
 
 
 Packing = tuple[tuple[int, int], ...]
+#: A contents key's marks group.
+Marks = tuple[str | None, ...]
 
 
 def list_body_packings(pieces: tuple[str, ...], bodies: list[BodyPiece]) -> Iterator[Packing]:
@@ -219,6 +230,12 @@ def build_carriers(text: WordText, bodies: list[BodyPiece], packing: Packing, ha
             distance = variants.get((mark.kind,))
             holds[mark.kind] = min(1.0, distance - best) if distance is not None else UNKNOWN_HOLD
         plain = variants.get(())
+        fixed = tuple(kind for kind in decided_marks or () if kind is not None)
+        holds_nothing = decided_marks == ()
+        choice, margin = find_shape_choice(variants)
+        if decided_marks is None and choice is not None and margin >= TOUCH_SURE_MARGIN:
+            # The picture is sure: it decides, as a person's decision would.
+            fixed, holds_nothing = tuple(kind for kind in choice if kind is not None), choice == ()
         carriers.append(
             Carrier(
                 id=body.id,
@@ -226,11 +243,25 @@ def build_carriers(text: WordText, bodies: list[BodyPiece], packing: Packing, ha
                 x=(body.right + body.left) / 2,
                 holds=holds,
                 plain=min(1.0, plain - best) if plain is not None and variants else 0.0,
-                fixed=tuple(kind for kind in decided_marks or () if kind is not None),
-                holds_nothing=decided_marks == (),
+                fixed=fixed,
+                holds_nothing=holds_nothing,
+                shape_choice=choice,
             )
         )
     return carriers
+
+
+def find_shape_choice(variants: dict[Marks | None, float]) -> tuple[Marks | None, float]:
+    """What the picture says a body holds — the nearest of its letters' variants (plain,
+    or holding a mark) — and by how much it beats the next one; no choice when the
+    library has pictures of fewer than two."""
+    ranked = sorted(
+        ((distance, marks) for marks, distance in variants.items() if marks is not None),
+        key=lambda item: (item[0], str(item[1])),
+    )
+    if len(ranked) < 2:
+        return None, 0.0
+    return ranked[0][1], ranked[1][0] - ranked[0][0]
 
 
 def price_marks_by_habit(text: WordText, habits: HabitCounts) -> dict[int, SlotPrices]:
@@ -328,9 +359,11 @@ def find_doubtful_blobs(
     * a mark the text types otherwise than the shape it looks most like — where two
       marks over one letter swap, or a pause sign is read as a dot;
     * a body whose choice between holding a mark of its letters and holding none was
-      within ``CARRIER_MARGIN`` — a round zero or a hamza touching its alef or not.
+      within ``CARRIER_MARGIN`` — a round zero or a hamza touching its alef or not;
+    * a body read as holding other marks than its picture says (``shape_choice``) — a
+      plain alef made to hold a hamza whose own blob went to another word.
 
-    A person's decisions are never doubted here."""
+    A person's decisions, and the picture's when it is sure, are never doubted here."""
     doubtful: set[int] = set()
     for mark in marks:
         kind = check.types.get(mark.id)
@@ -342,6 +375,8 @@ def find_doubtful_blobs(
         if carrier.fixed or carrier.holds_nothing:
             continue
         held = set(check.inside.get(carrier.id, []))
+        if carrier.shape_choice is not None and held != set(carrier.shape_choice):
+            doubtful.add(carrier.id)
         for index, named in enumerate(text.marks):
             if named.letter not in carrier.letters or named.kind not in carrier.holds:
                 continue
