@@ -73,8 +73,14 @@ class PriceBlobsTests(SimpleTestCase):
         self.assertIsNone(locked.library_key)
         self.assertIsNone(assigned.library_key)
 
+    def test_a_blob_the_library_takes_for_a_mark_is_never_pinned_as_a_body(self):
+        hamza = self.blob(1)
+        hamza.library_role = "mark"
+        self.read([hamza], {1: {key("قل"): 0.03, key("هو"): 0.3}})
+        self.assertIsNone(hamza.library_key)
+
     def test_pieces_printed_as_one_below_the_pin_bar_keep_their_free_count(self):
         body = self.blob(1)
-        self.read([body], {1: {key("قل", "هو"): 0.2, key("قل"): 0.21}})
+        self.read([body], {1: {key("قل", "هو"): 0.2, key("قل"): 0.24}})
         self.assertIsNone(body.library_key)
         self.assertEqual(body.library_paws, 2)

@@ -5,8 +5,8 @@ knows change its prices, never its rules (``core.word_boundary.alignment``):
 
 * **pins** — a body the library is sure of is pinned to its pieces: read as others, or
   left out, it costs ``PIN_PRICE`` (``Blob.library_key``). Sure means its nearest key is
-  within ``PIN_SHARE`` of the library's LIMIT and ahead of the nearest key of other
-  pieces by ``PIN_MARGIN``. No word is named and nothing need be unique: يد printed
+  within the library's LIMIT (``PIN_SHARE`` of it) and ahead of the nearest key of
+  other pieces by ``PIN_MARGIN`` — and never on a blob the library takes for a mark. No word is named and nothing need be unique: يد printed
   twice in an aya is pinned twice, and the search's order chooses which word takes
   which. Pins box a touching pair in, so it can shift the words up to the next pin
   and no further;
@@ -16,10 +16,10 @@ knows change its prices, never its rules (``core.word_boundary.alignment``):
 
 Only the span's own words are asked about, and only for blobs nobody decided.
 
-Measured on Shamarly's pages 2 to 10, each judged with the earlier pages' library: pins
-at these settings covered a quarter of the bodies and were right on 98.8% of them. The
-anchors they replace (distance only, on a piece no other word of the span had) were
-right on 75%.
+Replayed on Shamarly's pages 2 to 10, each page read with only the earlier pages'
+library (``wl-out/reader-replay``): bodies in their right word went from 93.0% with the
+anchors these replace (distance only, on a piece no other word of the span had) to
+98.7%, with their right pieces from 85.8% to 97.2%.
 """
 
 from __future__ import annotations
@@ -37,9 +37,12 @@ Doc = dict[str, Any]
 
 #: The longest run of one word's pieces asked about as printed as one.
 LONGEST_RUN = 3
-#: A pin's shape must be this much nearer than the library's LIMIT.
-PIN_SHARE = 0.5
-#: And this much nearer than the nearest key of other pieces.
+#: A pin's shape must lie within this share of the library's LIMIT. The whole LIMIT:
+#: replayed on Shamarly's pages 2 to 10, a tighter bar (half of it) left more bodies to
+#: the count, and fewer were read right (97.4% in their word against 98.7%).
+PIN_SHARE = 1.0
+#: And this much nearer than the nearest key of other pieces: the margin is what makes a
+#: match trustworthy, not the distance.
 PIN_MARGIN = 0.06
 
 
@@ -99,7 +102,9 @@ def price_blobs_by_library_keys(
         ):
             if not distances:
                 continue
-            pin = find_pin(distances, library.limit)
+            # A body's pin, never on a blob the library takes for a mark: a hamza is a
+            # small ء piece, a small meem a small م.
+            pin = find_pin(distances, library.limit) if blob.library_role != "mark" else None
             if pin is not None:
                 blob.library_key = pin
                 continue

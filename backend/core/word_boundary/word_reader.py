@@ -69,10 +69,10 @@ NO_RIVAL_GAP = 1.0
 #: this, is a doubt.
 CARRIER_MARGIN = 0.15
 #: The picture decides whether a body holds a mark only when its nearest variant beats
-#: the next by this much. The 32x32 hardly sees a small hamza at an alef's foot, so the
-#: bar is high: on Shamarly's pages 2 to 10 it was never wrong above it, and below it
-#: the text leads and the picture only flags.
-TOUCH_SURE_MARGIN = 0.1
+#: the next by this much; below it the text leads and the picture only flags. The 32x32
+#: hardly sees a small hamza at an alef's foot. Replayed on Shamarly's pages 2 to 10,
+#: 0.06 against 0.1 read five alefs right that held no hamza and two wrong.
+TOUCH_SURE_MARGIN = 0.06
 #: How far a box may reach past another's edges and still be inside it, in the blobs'
 #: x units (pixels).
 INSIDE_SLACK = 4.0

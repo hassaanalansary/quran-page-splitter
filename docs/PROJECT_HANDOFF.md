@@ -340,6 +340,20 @@ then corrected in Review, where the client owns the numbering.
 5. **Batch** (`calibration_batch` job, `services/jobs/kinds/calibration_batch.py`; what
    it does to each page is decided in `services/calibration_batch`): process a range of pages once the readiness
    meter says the learning has settled; the pages are then reviewed in any order.
+6. **Who decides, picture or text** (since 2026-11-30, the margin rule): the picture
+   decides where the library is sure, the text where it is not, and a disagreement is
+   flagged rather than settled silently.
+   - **Bodies:** a body the library is sure of is *pinned* to its pieces in the line
+     search (`api/services/line_prices.py`, `Blob.library_key`, `PIN_PRICE`), so one
+     touching pair shifts the words only up to the next pin.
+   - **Marks:** a mark type the library is sure of names the mark (`FoundMark.sure_kind`);
+     a text naming it otherwise is a `disagree`.
+   - **Touching:** whether a body holds a touching mark stays the text's to say unless
+     the picture is sure by `TOUCH_SURE_MARGIN`; a disagreement is a doubt.
+   - **Marks between words:** a mark its word cannot account for goes to the
+     neighbour whose text names it (`page_reader.hand_marks_to_neighbours`).
+   - `wl-out/reader-replay/` replays confirmed pages, each with only the earlier
+     pages' library, and draws every changed answer.
 
 [ENGINES_FLOW.md](ENGINES_FLOW.md) walks both engines on page 1 of a real mushaf, then
 page 2 with page 1 as the library.
