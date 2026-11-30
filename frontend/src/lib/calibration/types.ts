@@ -64,6 +64,9 @@ export type CalibrationBlob = {
   flag?: string;
   /** A type the other pages' examples are sure of, against the one a person typed. */
   doubt?: string;
+  /** The pieces the library is sure this body is: the line search pays to read it as
+   * anything else. A reading that differs anyway is shown as the picture's word. */
+  pin?: string[];
   /** The editor's word, worked out from `decided` (`contents.ts`): a person set this
    * role, a hard constraint from now on. */
   explicit: boolean;

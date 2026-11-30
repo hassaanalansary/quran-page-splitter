@@ -1115,6 +1115,8 @@ export const en = {
       doubt: "Typed {{typed}}, but the other pages' examples say {{type}} — worth a second look.",
       doubtSure:
         "Typed {{typed}}, but the other pages' examples clearly say {{type}} — a slip of the hand? A wrong type on a confirmed page teaches every page after it.",
+      pinOverruled:
+        "The picture says this is {{pieces}}, but the count put it elsewhere — check this word and its neighbours.",
       acceptOne: "Accept {{type}}",
       acceptMany: "Accept expected ({{count}})",
       label: "Selection",

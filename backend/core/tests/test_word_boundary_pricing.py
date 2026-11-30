@@ -6,8 +6,8 @@ from unittest import TestCase
 
 from PIL import Image, ImageDraw
 
-from core.word_boundary.alignment import _off_count
-from core.word_boundary.calibration import COUNT_WEIGHT, SURE_CONFIDENCE, SURE_PRICE
+from core.word_boundary.alignment import ParseRecord, leave_body_out, price_off_count, price_pin
+from core.word_boundary.calibration import COUNT_WEIGHT, PIN_PRICE, SURE_CONFIDENCE, SURE_PRICE
 from core.word_boundary.engine import detect_prepared
 from core.word_boundary.ink import Blob, analyse_line
 from core.word_boundary.inputs import LineImage, WordBoundaryInput, WordInput
@@ -56,11 +56,11 @@ class PriceTests(TestCase):
         self.assertEqual(replace(blob, library_confidence=SURE_CONFIDENCE / 4).cost_as_body, SURE_PRICE // 4)
 
     def test_a_missing_paw_costs_the_words_own_weight(self):
-        self.assertEqual(_off_count(2, 2, 17), 0)
-        self.assertEqual(_off_count(1, 2, COUNT_WEIGHT), COUNT_WEIGHT)
-        self.assertEqual(_off_count(1, 2, 17), 17)
-        self.assertEqual(_off_count(1, 3, 17), 34)
-        self.assertEqual(_off_count(3, 2, 8), COUNT_WEIGHT)  # a PAW too many is never explained
+        self.assertEqual(price_off_count(2, 2, 17), 0)
+        self.assertEqual(price_off_count(1, 2, COUNT_WEIGHT), COUNT_WEIGHT)
+        self.assertEqual(price_off_count(1, 2, 17), 17)
+        self.assertEqual(price_off_count(1, 3, 17), 34)
+        self.assertEqual(price_off_count(3, 2, 8), COUNT_WEIGHT)  # a PAW too many is never explained
 
 
 class TouchingPairTests(TestCase):
@@ -141,22 +141,82 @@ class LibraryCountTests(TestCase):
         self.assertNotEqual(result.lines[0].status, "exact")
 
 
-class AnchorTests(TestCase):
-    """Three words of one piece, four bodies: one is extra. The anchor says where the
-    second word's piece is."""
+def pieced(*pieces):
+    """One word for each tuple of pieces, its count from them."""
+    return [
+        WordInput(f"w{i}", len(parts), 0, 0, "7:82", 100 + i, pieces=tuple(parts)) for i, parts in enumerate(pieces)
+    ]
 
-    def test_an_anchored_blob_stays_in_its_word(self):
-        lines = [line([330, 250, 170, 90])]
-        stream = words([1, 1, 1])
 
-        anchored: list[int] = []
+def boxes_of(result):
+    return {box.word_id: set(box.components) for box in result.lines[0].words if box.word_id is not None}
 
-        def pinned(blob, place):
+
+class PinTests(TestCase):
+    """A body the library is sure of is pinned to its pieces (``Blob.library_key``)."""
+
+    def test_a_pinned_body_stays_at_its_pieces(self):
+        # Three words of one piece, four bodies: one is extra. The pin says which body
+        # is the second word's piece.
+        stream = pieced(("با",), ("سم",), ("لك",))
+        labels: dict[int, int] = {}
+
+        def pin(blob, place):
+            labels[place] = blob.label
             if place == 2:
-                blob.library_word_id = stream[1].id
-                anchored.append(blob.label)
+                blob.library_key = ("سم",)
 
-        result = read_with(lines, stream, pinned)
-        boxes = {box.word_id: box for box in result.lines[0].words if box.word_id is not None}
-        held = set(boxes[stream[1].id].components)
-        self.assertIn(anchored[0], held)
+        result = read_with([line([330, 250, 170, 90])], stream, pin)
+        self.assertIn(labels[2], boxes_of(result)[stream[1].id])
+
+    def test_a_piece_two_words_share_is_pinned_by_their_order(self):
+        # يد ... قل ... يد: both يد bodies pinned alike; the order puts each in its word.
+        stream = pieced(("يد",), ("قل",), ("يد",))
+        labels: dict[int, int] = {}
+
+        def pin(blob, place):
+            labels[place] = blob.label
+            blob.library_key = {0: ("يد",), 2: ("قل",), 3: ("يد",)}.get(place)
+
+        boxes = boxes_of(read_with([line([330, 250, 170, 90])], stream, pin))
+        self.assertEqual(boxes[stream[0].id], {labels[0]})
+        self.assertEqual(boxes[stream[1].id], {labels[2]})
+        self.assertEqual(boxes[stream[2].id], {labels[3]})
+
+    def test_pins_stop_the_shift_a_touching_pair_starts(self):
+        # لاكن's two pieces printed touching, then قل, هو, and a stray blob. Counting
+        # alone gives لاكن the قل body as its second piece and shifts every word after
+        # it; pinned, قل and هو stay put and لاكن is one piece short.
+        stream = pieced(("لا", "كن"), ("قل",), ("هو",))
+        lines = [line([330, 250, 170, 90])]
+        labels: dict[int, int] = {}
+
+        def remember(blob, place):
+            labels[place] = blob.label
+
+        shifted = boxes_of(read_with(lines, stream, remember))
+        self.assertEqual(shifted[stream[0].id], {labels[0], labels[1]})
+
+        def pin(blob, place):
+            labels[place] = blob.label
+            blob.library_key = {1: ("قل",), 2: ("هو",)}.get(place)
+
+        pinned = boxes_of(read_with(lines, stream, pin))
+        self.assertEqual(pinned[stream[0].id], {labels[0]})
+        self.assertEqual(pinned[stream[1].id], {labels[1]})
+        self.assertEqual(pinned[stream[2].id], {labels[2]})
+
+    def test_leaving_a_pinned_body_out_costs_the_pin_price(self):
+        record = ParseRecord(cost=0, ends=(), groups=(), current_group=(), body_mask=0)
+        blob = Blob(1, 10, 0, 30, 20, 600, body_score=14)
+        plain = leave_body_out(record, blob).cost
+        blob.library_key = ("قل",)
+        self.assertEqual(leave_body_out(record, blob).cost - plain, PIN_PRICE)
+
+    def test_a_pin_checks_the_pieces_it_would_take(self):
+        blob = Blob(1, 10, 0, 30, 20, 600, body_score=14)
+        blob.library_key = ("كن",)
+        (word,) = pieced(("لا", "كن"))
+        self.assertEqual(price_pin(blob, word, 1, 1), 0)
+        self.assertEqual(price_pin(blob, word, 0, 1), PIN_PRICE)
+        self.assertEqual(price_pin(blob, replace(word, pieces=()), 0, 1), 0)

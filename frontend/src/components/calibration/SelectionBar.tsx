@@ -276,6 +276,9 @@ export function SelectionBar({
       ),
       warn: true,
     });
+  const overruledPin = single ? overruledPinOf(single) : null;
+  if (overruledPin)
+    notes.push({ text: t("calibration.bar.pinOverruled", { pieces: overruledPin }), warn: true });
   if (single?.erased) notes.push({ text: t("calibration.bar.erasedHelp"), warn: false });
   if (stillSymbols) notes.push({ text: t("calibration.bar.symbolHelp"), warn: false });
   if (stillPieces) notes.push({ text: t("calibration.bar.ornamentPieceHelp"), warn: false });
@@ -817,4 +820,13 @@ function PaneTitle({ children }: { children: ReactNode }) {
 /** A key's letter, set small after a button's label. */
 function Key({ children }: { children: string }) {
   return <kbd className="ms-1.5 font-mono text-[10.5px] opacity-60">{children}</kbd>;
+}
+
+/** The pieces the library pinned a body to, when its reading holds other pieces and no
+ * person spelled it; null otherwise. */
+function overruledPinOf(blob: CalibrationBlob): string | null {
+  if (blob.role !== "body" || !blob.pin?.length) return null;
+  if (blob.decided?.paws?.some((piece) => piece !== null)) return null;
+  const read = (blob.contents?.paws ?? []).filter((piece): piece is string => piece !== null);
+  return read.join("+") === blob.pin.join("+") ? null : blob.pin.join(" + ");
 }

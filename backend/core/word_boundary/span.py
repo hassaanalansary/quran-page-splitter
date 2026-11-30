@@ -217,7 +217,7 @@ def parse_span(
     boundary_misses: list[tuple[list[_Event], set[int]]] = []
     budget_failed = False
     #: The library prices a component of this span: search it within PRICED_BEAM.
-    priced = any(blob.library_role is not None for _, blob in by_ident.values())
+    priced = any(blob.library_role is not None or blob.library_key is not None for _, blob in by_ident.values())
     #: A constrained component has been spent in the stretch being read. Only then
     #: does a failure wait for the ornament instead of committing early the frozen
     #: way: an early commit could drop a forced body, or split the stretch a

@@ -811,14 +811,13 @@ def read_span_once(
         inks.append(ink)
         cut_by_row.append(cut)
     if calibration_locks:
-        # Pieces printed as one, and anchors: what the library knows, as prices.
-        span_keys, _ = list_span_keys(result["stream"])
+        # Pins, and pieces printed as one: what the library knows, as prices.
+        span_keys = list_span_keys(result["stream"])
         price_blobs_by_library_keys(
             list(zip(rows, inks, strict=True)),
             stored,
             result["stream"],
             load_library_for_keys(mushaf, {format_contents_key(key) for key in span_keys}).library,
-            unit_of,
         )
 
     original = {word["id"]: word for word in result["stream"]}
@@ -1002,6 +1001,7 @@ def _word(raw: Doc, short_weight: int = COUNT_WEIGHT) -> WordInput:
         aya=raw["aya"],
         id=raw["id"],
         short_weight=short_weight,
+        pieces=tuple(paws(raw["text"])),
     )
 
 
@@ -1064,6 +1064,7 @@ def _unit(members: list[Doc], short_weight: int = COUNT_WEIGHT) -> WordInput:
         aya=members[0]["aya"],
         id=members[0]["id"],
         short_weight=short_weight,
+        pieces=tuple(piece for member in members for piece in paws(member["text"])),
     )
 
 
@@ -1227,6 +1228,9 @@ def apply_reading_to_row(
     locked = {blob.label: blob.lock_source for blob in ink.components if blob.locked_role is not None}
     # A role the library priced and the reading kept is calibration's decision.
     priced = {blob.label: blob.library_role for blob in ink.components if blob.library_role is not None}
+    # The pieces the library pinned a body to: the word reader says when the reading
+    # overruled them (``page_reader.write_word_reading``).
+    pins = {blob.label: list(blob.library_key) for blob in ink.components if blob.library_key is not None}
     missing_ids = {word["word_id"] for word in row["words"]} - placed
     here = {
         member for box in outcome.words if box.word_id is not None for member in units.get(box.word_id, [box.word_id])
@@ -1237,6 +1241,10 @@ def apply_reading_to_row(
             erase_draft_blob(blob)  # the reading never saw it
             continue
         component = components.get(blob["id"])
+        if blob["id"] in pins:
+            blob["pin"] = pins[blob["id"]]
+        else:
+            blob.pop("pin", None)
         retained_missing = any(a["word_id"] in missing_ids for a in blob["allocations"])
         if component is not None and component.role in TEXT_ROLES and not retained_missing:
             # The line search says body or mark; the word reader says what it holds.

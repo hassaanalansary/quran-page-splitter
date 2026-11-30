@@ -120,7 +120,8 @@ SCORE_NESTED_IN_A_BODY = 4
 #: letter under a tail is comparable in size; a diacritic is not.
 NESTED_AREA_FRACTION = 0.35
 
-#: What reading an anchored blob in another word costs (``Blob.library_word_id``): the
-#: library is sure of its shape, and only one word of the span has that piece. A count
-#: off by one, so an anchor bends where the counts cannot close otherwise.
-ANCHOR_PRICE = COUNT_WEIGHT
+#: What reading a pinned body as other pieces costs (``Blob.library_key``), or leaving
+#: it out: the library is sure of its shape. Two counts off by one — a pin holds where
+#: one touching pair would otherwise shift every word after it, and still bends where
+#: the counts of a whole stretch cannot close otherwise.
+PIN_PRICE = 2 * COUNT_WEIGHT

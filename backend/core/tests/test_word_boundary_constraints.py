@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from core.word_boundary.alignment import _advance, _line_end, _with_body
+from core.word_boundary.alignment import _advance, _line_end, put_body_in_word
 from core.word_boundary.engine import detect_prepared, detect_words
 from core.word_boundary.ink import Blob, analyse_line
 from core.word_boundary.inputs import BlobConstraint, LineImage, WordBoundaryInput, WordInput
@@ -122,9 +122,9 @@ class TransitionTests(TestCase):
     def test_body_helper_also_enforces_mark_and_owner_constraints(self):
         blob = force(self.blob(), "mark")
         key, record = next(iter(_fresh(0).items()))
-        self.assertEqual(_with_body(record, blob, 0, words([1]), key), [])
+        self.assertEqual(put_body_in_word(record, blob, 0, words([1]), key), [])
         force(blob, owner=999)
-        self.assertEqual(_with_body(record, blob, 0, words([1]), key), [])
+        self.assertEqual(put_body_in_word(record, blob, 0, words([1]), key), [])
         self.assertEqual(_advance(_fresh(0), blob, 0, words([1])), {})
 
     def test_zero_paw_fragment_is_not_a_closed_word(self):

@@ -73,9 +73,9 @@ class Blob:
     #: for ``library_paws_price``.
     library_paws: int = 1
     library_paws_price: int = 0
-    #: The word the library pins the blob to: its shape is a piece no other word of the
-    #: span has. Read in another word, it costs ``ANCHOR_PRICE``.
-    library_word_id: int | None = None
+    #: The pieces the library pins the body to — it is sure of the shape — or None.
+    #: Read in a word as other pieces than these, or left out, it costs ``PIN_PRICE``.
+    library_key: tuple[str, ...] | None = None
 
     @property
     def cost_as_body(self) -> int:

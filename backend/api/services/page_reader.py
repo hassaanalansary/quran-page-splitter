@@ -218,6 +218,20 @@ def read_words_of_row(
     return extra
 
 
+def find_overruled_pins(blobs: list[Doc]) -> set[int]:
+    """The bodies the line search read as other pieces than the library pinned them to
+    (``line_prices``): the picture and the count disagree, and a person should look. A
+    body whose letters a person decided is theirs, never doubted."""
+    found = set()
+    for blob in blobs:
+        pin = blob.get("pin")
+        if blob["role"] != "body" or not pin or read_decided_key(blob).bodies:
+            continue
+        if list(find_contents_of_blob(blob).bodies or ()) != pin:
+            found.add(blob["id"])
+    return found
+
+
 def describe_found_mark(
     blob: Doc, row: Doc, answer: tuple[dict[str, float], Doc] | None, hints: dict[int, str]
 ) -> FoundMark:
@@ -320,9 +334,10 @@ def write_word_reading(blobs: list[Doc], reading: WordReading, word_id: int, wor
             count = len(find_contents_of_blob(blob).bodies or ()) or 1
             blob["allocations"] = [{"word_id": word_id, "paws": count}]
     check = reading.check
+    overruled = find_overruled_pins(blobs)
     word["gap"] = round(reading.gap, 4)
-    word["unsure"] = reading.unsure
-    word["doubtful"] = sorted(reading.doubtful)
+    word["unsure"] = reading.unsure or bool(overruled)
+    word["doubtful"] = sorted(reading.doubtful | overruled)
     word["check"] = {
         "missing": [mark.kind for mark in check.missing],
         "extra": check.extra,
