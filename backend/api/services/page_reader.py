@@ -23,7 +23,7 @@ read as those pieces, and each word is read without them.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from api.models import CalibrationSnapshot, Mushaf
@@ -153,7 +153,9 @@ def read_words_of_row(
     ijam: bool,
     follows_text: bool,
 ) -> set[int]:
-    """Read every word of one line. Returns the marks no word's text accounts for."""
+    """Read every word of one line, a mark its word cannot account for handed to the
+    neighbour whose text names it (:func:`hand_marks_to_neighbours`). Returns the marks
+    no word's text accounts for."""
     texts = [blob for blob in row["blobs"] if blob["role"] in TEXT_ROLES and not blob.get("erased")]
     marks = [blob for blob in texts if blob["role"] == "mark"]
     measured = [blob["id"] for blob in marks if blob["id"] in features]
@@ -164,58 +166,172 @@ def read_words_of_row(
         for blob in marks
         if find_mark_kind(blob) or scores.get(blob["id"])
     }
-    hints = {**dict.fromkeys(embraced(row, kinds), "waqfMuanaqa"), **sign_parts(row, kinds)}
+    setting = RowSetting(
+        row=row,
+        features=features,
+        library=library,
+        habits=habits,
+        references=references,
+        pauses=pauses,
+        ijam=ijam,
+        follows_text=follows_text,
+        answers=answers,
+        hints={**dict.fromkeys(embraced(row, kinds), "waqfMuanaqa"), **sign_parts(row, kinds)},
+    )
     owned: dict[int, list[Doc]] = defaultdict(list)
     for blob in texts:
         for allocation in blob.get("allocations") or []:
             owned[allocation["word_id"]].append(blob)
-    shared_pieces: dict[int, dict[int, list[str]]] = defaultdict(dict)
+    order = [word for word in row["words"] if word["word_id"] is not None and word["word_id"] in references]
+    readings = {word["word_id"]: read_word_of_row(word, owned.get(word["word_id"], []), setting) for word in order}
+    if follows_text:
+        hand_marks_to_neighbours(order, owned, readings, setting)
     extra: set[int] = set()
-    for word in row["words"]:
-        ident = word["word_id"]
-        if ident is None or ident not in references:
-            continue
-        text = references[ident]["text"]
-        pieces = paws(text)
-        blobs = owned.get(ident, [])
-        shared = [blob for blob in blobs if blob["role"] == "body" and len(blob["allocations"]) > 1]
-        alone = [blob for blob in blobs if blob not in shared]
-        left, right = count_shared_pieces(shared, ident, pieces, shared_pieces)
-        kept = pieces[right : len(pieces) - left if left else None]
-        first_letter = sum(len(piece) for piece in pieces[:right])
-        last_letter = first_letter + sum(len(piece) for piece in kept)
-        named = text_marks(text, pause=pauses.get(ident, ""), ijam=ijam) if follows_text else []
-        # What the labeling bar offers for the word's blobs: its pieces, and its marks.
-        word["pieces"] = pieces
-        word["text_marks"] = [{"letter": mark.letter, "kind": mark.kind} for mark in named]
-        word_marks = tuple(
-            replace(mark, letter=max(mark.letter - first_letter, 0))
-            for mark in named
-            if first_letter <= mark.letter < last_letter or mark.kind in PAUSE_KINDS
-        )
-        reading = read_word(
-            WordText(letters_of("".join(kept)), tuple(kept), word_marks),
-            [
-                describe_body_piece(blob, features, library, tuple(kept), word_marks)
-                for blob in alone
-                if blob["role"] == "body"
-            ],
-            [
-                describe_found_mark(blob, row, answers.get(blob["id"]), hints)
-                for blob in alone
-                if blob["role"] == "mark"
-            ],
-            width=max(1, word["start_x"] - word["end_x"]),
-            habits=habits,
-        )
-        write_word_reading(alone, reading, ident, word)
+    for word in order:
+        reading, alone = readings[word["word_id"]]
+        write_word_reading(alone, reading, word["word_id"], word)
         extra |= set(reading.check.extra)
     for blob in texts:
-        pieces_by_word = shared_pieces.get(blob["id"])
+        pieces_by_word = setting.shared_pieces.get(blob["id"])
         if pieces_by_word and blob["role"] == "body":
             ordered = [piece for _, run in sorted(pieces_by_word.items()) for piece in run]
             write_reading(blob, ContentsKey(tuple(ordered), ()))
     return extra
+
+
+@dataclass
+class RowSetting:
+    """What every word of one line is read with."""
+
+    row: Doc
+    features: dict[int, Any]
+    library: Library
+    habits: HabitCounts
+    references: dict[int, Doc]
+    pauses: dict[int, str]
+    ijam: bool
+    follows_text: bool
+    #: Each measured mark's type scores and the library's guess.
+    answers: dict[int, tuple[dict[str, float], Doc]]
+    #: Types the ink's arrangement says (∴, a sign's dots), by mark id.
+    hints: dict[int, str]
+    #: Each shared body's pieces, by the words that share it.
+    shared_pieces: dict[int, dict[int, list[str]]] = field(default_factory=lambda: defaultdict(dict))
+
+
+def read_word_of_row(word: Doc, blobs: list[Doc], setting: RowSetting) -> tuple[WordReading, list[Doc]]:
+    """One word read from ``blobs``, the blobs given to it; with the blobs it reads
+    alone (a body shared with a neighbour is read as its pieces, apart). Writes nothing
+    but the word's pieces and text marks, for the labeling bar."""
+    ident = word["word_id"]
+    text = setting.references[ident]["text"]
+    pieces = paws(text)
+    shared = [blob for blob in blobs if blob["role"] == "body" and len(blob["allocations"]) > 1]
+    alone = [blob for blob in blobs if blob not in shared]
+    left, right = count_shared_pieces(shared, ident, pieces, setting.shared_pieces)
+    kept = pieces[right : len(pieces) - left if left else None]
+    first_letter = sum(len(piece) for piece in pieces[:right])
+    last_letter = first_letter + sum(len(piece) for piece in kept)
+    named = text_marks(text, pause=setting.pauses.get(ident, ""), ijam=setting.ijam) if setting.follows_text else []
+    # What the labeling bar offers for the word's blobs: its pieces, and its marks.
+    word["pieces"] = pieces
+    word["text_marks"] = [{"letter": mark.letter, "kind": mark.kind} for mark in named]
+    word_marks = tuple(
+        replace(mark, letter=max(mark.letter - first_letter, 0))
+        for mark in named
+        if first_letter <= mark.letter < last_letter or mark.kind in PAUSE_KINDS
+    )
+    reading = read_word(
+        WordText(letters_of("".join(kept)), tuple(kept), word_marks),
+        [
+            describe_body_piece(blob, setting.features, setting.library, tuple(kept), word_marks)
+            for blob in alone
+            if blob["role"] == "body"
+        ],
+        [
+            describe_found_mark(blob, setting.row, setting.answers.get(blob["id"]), setting.hints)
+            for blob in alone
+            if blob["role"] == "mark"
+        ],
+        width=max(1, word["start_x"] - word["end_x"]),
+        habits=setting.habits,
+    )
+    return reading, alone
+
+
+def hand_marks_to_neighbours(
+    order: list[Doc],
+    owned: dict[int, list[Doc]],
+    readings: dict[int, tuple[WordReading, list[Doc]]],
+    setting: RowSetting,
+) -> None:
+    """A mark its word's text cannot account for — no slot left for it, or a slot of
+    another type than the mark surely is — beside the word before or after, goes to that
+    word when its text does: when the neighbour reads it as one of its own marks and the
+    two words cost less together. The second word's first mark sits over the first
+    word's ink often: the geometry gives it to the first (``ink.attach_marks``), and only
+    the text can tell. A mark that disagrees is tried first — a wasla sitting in the
+    first word's fatha slot leaves that word's own fatha over as extra — and each move
+    is followed by a fresh look at what is left. One rule, either way round, for any
+    mark; a mark a person placed never moves. In place: ``owned``, ``readings`` and the
+    mark's allocation."""
+    marks = {blob["id"]: blob for blobs in owned.values() for blob in blobs if blob["role"] == "mark"}
+    for index, word in enumerate(order):
+        neighbours = [order[place] for place in (index - 1, index + 1) if 0 <= place < len(order)]
+        tried: set[int] = set()
+        while True:
+            check = readings[word["word_id"]][0].check
+            left = [ident for ident in (*check.disagree, *check.extra) if ident not in tried]
+            if not left:
+                break
+            mark_id = left[0]
+            tried.add(mark_id)
+            mark = marks.get(mark_id)
+            if mark is None or mark.get("ownership_explicit"):
+                continue
+            for neighbour in neighbours:
+                if is_mark_beside_word(mark, owned.get(neighbour["word_id"], [])) and move_mark_if_better(
+                    mark, word, neighbour, owned, readings, setting
+                ):
+                    break
+
+
+def is_mark_beside_word(mark: Doc, blobs: list[Doc]) -> bool:
+    """Whether the mark's middle lies over the word's bodies, or within its own width
+    of their ends."""
+    bodies = [blob for blob in blobs if blob["role"] == "body"]
+    if not bodies:
+        return False
+    middle = float(mark["x"] + mark["w"] / 2)
+    left = float(min(blob["x"] for blob in bodies) - mark["w"])
+    right = float(max(blob["x"] + blob["w"] for blob in bodies) + mark["w"])
+    return left <= middle <= right
+
+
+def move_mark_if_better(
+    mark: Doc,
+    word: Doc,
+    neighbour: Doc,
+    owned: dict[int, list[Doc]],
+    readings: dict[int, tuple[WordReading, list[Doc]]],
+    setting: RowSetting,
+) -> bool:
+    """Read both words with the mark moved; keep it so when the neighbour's text names
+    it — neither extra nor of another type there — and the two cost less. Returns
+    whether it moved."""
+    giver, taker = word["word_id"], neighbour["word_id"]
+    kept = [blob for blob in owned.get(giver, []) if blob is not mark]
+    given = [*owned.get(taker, []), mark]
+    before = readings[giver][0].cost + readings[taker][0].cost
+    without = read_word_of_row(word, kept, setting)
+    with_it = read_word_of_row(neighbour, given, setting)
+    unnamed = mark["id"] in with_it[0].check.extra or mark["id"] in with_it[0].check.disagree
+    if unnamed or without[0].cost + with_it[0].cost >= before:
+        return False
+    owned[giver], owned[taker] = kept, given
+    readings[giver], readings[taker] = without, with_it
+    mark["allocations"] = [{"word_id": taker, "paws": 0}]
+    return True
 
 
 def find_overruled_pins(blobs: list[Doc]) -> set[int]:
