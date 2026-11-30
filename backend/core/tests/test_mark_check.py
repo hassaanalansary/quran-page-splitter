@@ -133,6 +133,53 @@ class CheckWordTests(TestCase):
         self.assertTrue(check.clean)
 
 
+class SureShapeTests(TestCase):
+    """The margin rule for marks: a shape the library is sure of names its mark, and a
+    text that says otherwise is a disagreement; an unsure shape is the text's to name."""
+
+    def test_a_sure_shape_keeps_its_type_and_disagrees_with_the_text(self):
+        # أَمْ: the fatha over its alef printed — and the library sure it is a damma.
+        marks = [
+            FoundMark(1, 60, "above", scores={"damma": 0.05, "fatha": 0.3}, sure_kind="damma"),
+            found(2, 30, "above", sukun=0.04),
+        ]
+        check = check_word(text_marks("أَمْ"), [60, 30], 60, marks)
+        self.assertEqual(check.types[1], "damma")
+        self.assertEqual(check.disagree, [1])
+        self.assertFalse(check.clean)
+
+    def test_a_sure_shape_the_text_agrees_with_is_no_disagreement(self):
+        marks = [
+            FoundMark(1, 60, "above", scores={"fatha": 0.05, "damma": 0.3}, sure_kind="fatha"),
+            found(2, 30, "above", sukun=0.04),
+        ]
+        check = check_word(text_marks("أَمْ"), [60, 30], 60, marks)
+        self.assertEqual((check.types[1], check.disagree), ("fatha", []))
+        self.assertTrue(check.clean)
+
+    def test_an_unsure_shape_takes_the_texts_type(self):
+        marks = [found(1, 60, "above", damma=0.05, fatha=0.1), found(2, 30, "above", sukun=0.04)]
+        check = check_word(text_marks("أَمْ"), [60, 30], 60, marks)
+        self.assertEqual((check.types[1], check.disagree), ("fatha", []))
+
+    def test_a_dot_its_arrangement_names_is_never_renamed_by_its_shape(self):
+        dots = [
+            FoundMark(ident, x, "above", scores={"ijamDot": 0.02}, hint="waqfMuanaqa", sure_kind="ijamDot")
+            for ident, x in ((6, 12), (7, 8), (8, 10))
+        ]
+        marks = [
+            found(1, 95, "above", fatha=0.05),
+            found(2, 60, "below", ijamDot=0.03),
+            found(3, 58, "above", sukun=0.04),
+            found(4, 30, "below", ijamDot=0.03),
+            found(5, 28, "above", fatha=0.05),
+            *dots,
+        ]
+        check = check_word(text_marks("رَيْبَ", pause="ۛ"), [95, 60, 30], 90, marks)
+        self.assertEqual({check.types[ident] for ident in (6, 7, 8)}, {"waqfMuanaqa"})
+        self.assertEqual(check.disagree, [])
+
+
 class CompoundTests(TestCase):
     def test_a_pairs_name_does_not_depend_on_order(self):
         self.assertEqual(compound("kasra", "hamza"), "hamza+kasra")

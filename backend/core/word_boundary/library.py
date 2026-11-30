@@ -382,8 +382,7 @@ class Library:
         type; nearer is likelier. Empty when the library knows no type."""
         if not self.by_type:
             return [{} for _ in features]
-        distances = self.measure_distances(features)
-        return [{kind: round(float(row[where].min()), 4) for kind, where in self.by_type.items()} for row in distances]
+        return self.score_types_by_distances(self.measure_distances(features))
 
     def predict_types(self, features: Sequence[Sequence[float] | np.ndarray]) -> list[dict]:
         """The likeliest type of each mark and how sure — answered as
@@ -391,19 +390,28 @@ class Library:
         type lies within ``max_distance``; *sure* when the guess is ``sure_ratio`` times
         nearer than the next type, with ``sure_support`` of its kept shapes that close —
         or when it alone has an exact match."""
-        settings = TYPE_CONFIG
-        nothing: dict = {
-            "kind": "",
-            "confidence": 0.0,
-            "support": 0,
-            "distance": None,
-            "sure": False,
-            "runner_up": "",
-            "runner_distance": None,
-        }
         if not self.by_type:
-            return [dict(nothing) for _ in features]
+            return [describe_no_type_guess() for _ in features]
+        return self.guess_types_by_distances(self.measure_distances(features))
+
+    def measure_mark_types(
+        self, features: Sequence[Sequence[float] | np.ndarray]
+    ) -> list[tuple[dict[str, float], dict]]:
+        """Both answers about each mark from one measurement: every type's distance
+        (:meth:`type_scores`) and the likeliest type with how sure (:meth:`predict_types`)."""
+        if not self.by_type:
+            return [({}, describe_no_type_guess()) for _ in features]
         distances = self.measure_distances(features)
+        return list(
+            zip(self.score_types_by_distances(distances), self.guess_types_by_distances(distances), strict=True)
+        )
+
+    def score_types_by_distances(self, distances: np.ndarray) -> list[dict[str, float]]:
+        return [{kind: round(float(row[where].min()), 4) for kind, where in self.by_type.items()} for row in distances]
+
+    def guess_types_by_distances(self, distances: np.ndarray) -> list[dict]:
+        settings = TYPE_CONFIG
+        nothing = describe_no_type_guess()
         names = list(self.by_type)
         answers = []
         for row in distances:
@@ -493,6 +501,18 @@ class Library:
 
 def describe_no_role() -> dict:
     return {"role": None, "confidence": 0.0, "reasons": ["no_examples"]}
+
+
+def describe_no_type_guess() -> dict:
+    return {
+        "kind": "",
+        "confidence": 0.0,
+        "support": 0,
+        "distance": None,
+        "sure": False,
+        "runner_up": "",
+        "runner_distance": None,
+    }
 
 
 def example_key(item: dict) -> tuple[str, int]:

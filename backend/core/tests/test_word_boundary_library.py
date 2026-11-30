@@ -137,6 +137,14 @@ class TypeTests(unittest.TestCase):
         (found,) = self.library().predict_types([descriptor(0.0)])
         self.assertEqual((found["kind"], found["sure"], found["runner_up"]), ("fatha", True, "kasra"))
 
+    def test_one_measurement_answers_both_questions_alike(self):
+        library = self.library()
+        marks = [descriptor(0.0), descriptor(0.16)]
+        self.assertEqual(
+            library.measure_mark_types(marks),
+            list(zip(library.type_scores(marks), library.predict_types(marks), strict=True)),
+        )
+
     def test_between_two_types_the_guess_is_unsure(self):
         (found,) = self.library().predict_types([descriptor(0.16)])
         self.assertFalse(found["sure"])

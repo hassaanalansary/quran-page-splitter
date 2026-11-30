@@ -51,6 +51,10 @@ from quran.services.quran_text import pause_signs
 
 Doc = dict[str, Any]
 
+#: Types a mark has by its arrangement, never by its own shape: one dot of the embraced
+#: pause looks like any dot, so the library is never "sure" a dot is one.
+NAMED_BY_ARRANGEMENT = frozenset({"waqfMuanaqa"})
+
 
 def read_words_of_document(mushaf: Mushaf, document: Doc, *, follows_text: bool) -> None:
     """Read every word of the document's own lines — see the module docstring. In place.
@@ -152,13 +156,9 @@ def read_words_of_row(
     """Read every word of one line. Returns the marks no word's text accounts for."""
     texts = [blob for blob in row["blobs"] if blob["role"] in TEXT_ROLES and not blob.get("erased")]
     marks = [blob for blob in texts if blob["role"] == "mark"]
-    scores = dict(
-        zip(
-            [blob["id"] for blob in marks if blob["id"] in features],
-            library.type_scores([features[blob["id"]] for blob in marks if blob["id"] in features]),
-            strict=True,
-        )
-    )
+    measured = [blob["id"] for blob in marks if blob["id"] in features]
+    answers = dict(zip(measured, library.measure_mark_types([features[ident] for ident in measured]), strict=True))
+    scores = {ident: answer[0] for ident, answer in answers.items()}
     kinds = {
         blob["id"]: find_mark_kind(blob) or min(scores[blob["id"]], key=scores[blob["id"]].get)
         for blob in marks
@@ -201,14 +201,7 @@ def read_words_of_row(
                 if blob["role"] == "body"
             ],
             [
-                FoundMark(
-                    id=blob["id"],
-                    x=blob["x"] + blob["w"] / 2,
-                    lane=lane_of(blob, row["band"]),
-                    typed=find_mark_kind(blob) if is_mark_named_by_person(blob) else find_text_lock_kind(blob),
-                    scores=scores.get(blob["id"], {}),
-                    hint=hints.get(blob["id"], ""),
-                )
+                describe_found_mark(blob, row, answers.get(blob["id"]), hints)
                 for blob in alone
                 if blob["role"] == "mark"
             ],
@@ -223,6 +216,29 @@ def read_words_of_row(
             ordered = [piece for _, run in sorted(pieces_by_word.items()) for piece in run]
             write_reading(blob, ContentsKey(tuple(ordered), ()))
     return extra
+
+
+def describe_found_mark(
+    blob: Doc, row: Doc, answer: tuple[dict[str, float], Doc] | None, hints: dict[int, str]
+) -> FoundMark:
+    """A mark as the word reader sees it: where it is, any type a person or the text's
+    lock gave it, the library's score for each type — and the type the library is sure
+    of, when nothing else names it (``FoundMark.sure_kind``)."""
+    scores, guess = answer if answer is not None else ({}, {})
+    typed = find_mark_kind(blob) if is_mark_named_by_person(blob) else find_text_lock_kind(blob)
+    hint = hints.get(blob["id"], "")
+    likeliest = min(scores, key=lambda kind: (scores[kind], kind)) if scores else ""
+    kind = guess.get("kind", "")
+    sure = kind if guess.get("sure") and kind == likeliest and kind not in NAMED_BY_ARRANGEMENT else ""
+    return FoundMark(
+        id=blob["id"],
+        x=blob["x"] + blob["w"] / 2,
+        lane=lane_of(blob, row["band"]),
+        typed=typed,
+        scores=scores,
+        hint=hint,
+        sure_kind="" if typed or hint else sure,
+    )
 
 
 def find_text_lock_kind(blob: Doc) -> str:

@@ -27,6 +27,12 @@ three dots of the embraced pause — and each piece is a slot, the first require
 rest free. One blob may be two marks touching — a hamza and its kasra — when it is typed
 so, or looks most like such a pair: it then takes two slots.
 
+The slot names the mark — unless the library is *sure* of its shape
+(``FoundMark.sure_kind``): then the picture names it, and a slot of another type makes
+it a disagreement for a person to look at. On Shamarly's pages 2 to 10 the library was sure
+of 92% of marks and right on 99.6% of those, where the text, which one shifted word
+boundary misleads for a whole line, was right on 92.6% of all marks.
+
 A mark may also be printed *inside its letter* — a round zero touching its alef, one
 blob with it. A body that may hold the mark enters as a **carrier** (``Carrier``): it
 fills the slot of a mark on one of its own letters at the price of looking like that
@@ -74,6 +80,10 @@ class FoundMark:
     #: A type the ink's arrangement says, whatever its shape: three loose dots in a
     #: triangle are the embraced pause sign, though each dot looks like any other.
     hint: str = ""
+    #: The type the library is sure of, or "": the picture names the mark then, and a
+    #: text that names it otherwise is a disagreement, not a correction. Never set for a
+    #: mark a person or the text's lock typed, or one its arrangement names.
+    sure_kind: str = ""
 
     @property
     def likeliest(self) -> str:
@@ -330,6 +340,9 @@ def check_word(
             result.tanween.add(ident)
         if mark.typed and mark.typed != result.types[ident]:
             result.disagree.append(ident)
+        elif is_named_by_its_shape(mark, placed, expected) and mark.sure_kind != result.types[ident]:
+            result.types[ident] = mark.sure_kind
+            result.disagree.append(ident)
     extra = {mark.id for mark, fixed in left_over if (fixed or mark.likeliest) not in PAUSE_KINDS}
     result.extra = sorted(extra - set(matched))
     missing = sorted({slots[j].mark for j in range(count_slots) if slots[j].required and j not in filled})
@@ -341,6 +354,15 @@ def check_word(
             if mark.typed or does_shape_agree(mark, result.types[ident]):
                 result.sure.add(ident)
     return result
+
+
+def is_named_by_its_shape(mark: FoundMark, placed: list[tuple[str, MarkSlot]], expected: list[TextMark]) -> bool:
+    """Whether the mark keeps the type the library is sure of over its slot's: a sure
+    shape in one slot — not a tanween's stroke, which is named by its shape already, not
+    a dot of the embraced pause, and not a pair printed as one, named part by part."""
+    if not mark.sure_kind or mark.typed or mark.hint or len(placed) != 1 or "+" in mark.sure_kind:
+        return False
+    return expected[placed[0][1].mark].kind not in ("tanween", "waqfMuanaqa")
 
 
 def name_type_in_slot(mark: FoundMark, fixed: str, slot: MarkSlot, expected: list[TextMark]) -> str:
