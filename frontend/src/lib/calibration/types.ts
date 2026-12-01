@@ -172,6 +172,8 @@ export type CalibrationLibraryRecord = {
 export type CalibrationSettings = {
   revision: number;
   comparison: string;
+  /** Every comparison the mushaf may choose; changing it regroups the library. */
+  comparisons: string[];
   limit: number;
   default_limit: number;
 };

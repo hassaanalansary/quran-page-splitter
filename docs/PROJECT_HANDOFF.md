@@ -345,7 +345,13 @@ then corrected in Review, where the client owns the numbering.
    flagged rather than settled silently.
    - **Bodies:** a body the library is sure of is *pinned* to its pieces in the line
      search (`api/services/line_prices.py`, `Blob.library_key`, `PIN_PRICE`), so one
-     touching pair shifts the words only up to the next pin.
+     touching pair shifts the words only up to the next pin. A pin must beat the
+     nearest mark too: sure the blob is a letter at all.
+   - **Blobs no word took** are marks unless the library is sure they are letters
+     (`UNCLAIMED_LETTER_CONFIDENCE` in `alignment.apply_parse_roles`).
+   - **The comparison** is a per-mushaf choice in the Library header:
+     `descriptor32`, or `descriptor32-size2` with size and position weighed twice.
+     Changing it regroups the set.
    - **Marks:** a mark type the library is sure of names the mark (`FoundMark.sure_kind`);
      a text naming it otherwise is a `disagree`.
    - **Touching:** whether a body holds a touching mark stays the text's to say unless

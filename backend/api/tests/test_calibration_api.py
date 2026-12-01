@@ -558,6 +558,12 @@ class SettingsTests(CalibrationApiTestCase):
         # A null LIMIT is the comparison's default again.
         response = self.client.put(url, {"revision": 1, "limit": None}, content_type="application/json")
         self.assertEqual(response.json()["limit"], 0.27)
+        self.assertEqual(response.json()["comparisons"], ["descriptor32", "descriptor32-size2"])
+        # The size-weighted comparison is a choice like any other.
+        body = {"revision": 2, "comparison": "descriptor32-size2", "limit": None}
+        response = self.client.put(url, body, content_type="application/json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["comparison"], "descriptor32-size2")
 
     def test_a_confirmed_page_teaches_each_blob_under_what_it_holds(self):
         self.process(1)

@@ -23,12 +23,14 @@ LIMIT_CEILING = 10.0
 
 def serialize_calibration_settings(mushaf: Mushaf) -> Doc:
     """The mushaf's calibration settings: the library's comparison and LIMIT (``limit``
-    is what is in force; ``default_limit`` what an unset LIMIT means for that comparison)."""
+    is what is in force; ``default_limit`` what an unset LIMIT means for that comparison),
+    and every comparison it may choose."""
     setting = CalibrationSettings.objects.filter(mushaf=mushaf).first()
     method = comparison(setting.comparison if setting else None)
     return {
         "revision": setting.revision if setting else 0,
         "comparison": method.name,
+        "comparisons": list(COMPARISONS),
         "limit": setting.library_limit if setting and setting.library_limit is not None else method.default_limit,
         "default_limit": method.default_limit,
     }

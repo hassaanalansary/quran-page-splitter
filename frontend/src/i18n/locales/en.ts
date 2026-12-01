@@ -1297,6 +1297,11 @@ export const en = {
       "library v{{version}} · {{count}} confirmed page(s) · {{fingerprints}} fingerprints",
     learningNone: "no confirmed page yet",
     learningHidOwnPage: "Read without this page's own shapes, as it was already confirmed.",
+    comparisonLabel: "Comparison",
+    comparisonPlain: "Shape (32×32)",
+    comparisonSize: "Shape, size counts double",
+    comparisonHelp:
+      "How two shapes are compared. Changing it regroups the library in the background, with the LIMIT back at its default; pages processed after that use it.",
     libraryLimit: "Fingerprint LIMIT",
     libraryLimitHelp:
       "How alike two shapes must be to share a fingerprint: smaller keeps more distinct shapes. Default {{value}}. Applies to pages processed from now on, and to type hints at once.",

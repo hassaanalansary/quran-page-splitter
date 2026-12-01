@@ -147,11 +147,18 @@ export function startCalibrationBatch(id: string, range: BatchRange) {
   return apiJson<{ job: ProcessJob }>("POST", `/api/mushafs/${id}/calibration/batch`, range);
 }
 
-/** Save the whole setting: `limit` null is the comparison's default LIMIT. */
-export function setCalibrationSettings(id: string, revision: number, limit: number | null) {
+/** Save the whole setting: `limit` null is the comparison's default LIMIT; `comparison`
+ * omitted keeps the current one. A new LIMIT or comparison regroups the library. */
+export function setCalibrationSettings(
+  id: string,
+  revision: number,
+  limit: number | null,
+  comparison?: string,
+) {
   return apiJson<CalibrationSettings>("PUT", `/api/mushafs/${id}/calibration/settings`, {
     revision,
     limit,
+    ...(comparison ? { comparison } : {}),
   });
 }
 

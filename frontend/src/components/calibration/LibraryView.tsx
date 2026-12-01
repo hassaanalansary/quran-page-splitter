@@ -98,6 +98,7 @@ export function LibraryView({
   const failure = (previewLimit !== null ? previewed.error : saved.error) as Error | null;
 
   const [limitDraft, setLimitDraft] = useState(() => String(settings?.limit ?? ""));
+  const [comparisonDraft, setComparisonDraft] = useState(() => settings?.comparison ?? "");
   const [chosen, setChosen] = useState<{ group: string; shape: LibraryShape } | null>(null);
   const [lettersOpen, setLettersOpen] = useState(false);
 
@@ -130,6 +131,20 @@ export function LibraryView({
       void client.invalidateQueries({ queryKey: calibrationKeys.page(mushafId, page) });
       void client.invalidateQueries({ queryKey: calibrationKeys.libraries(mushafId) });
       // A new LIMIT regroups the set in the background: its job shows like any other.
+      void client.invalidateQueries({ queryKey: calibrationKeys.job(mushafId) });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const comparisonMutation = useMutation({
+    // A new comparison measures distances in its own units: the LIMIT goes back to its
+    // default, and the set regroups in the background.
+    mutationFn: (name: string) => setCalibrationSettings(mushafId, settings!.revision, null, name),
+    onSuccess: (next) => {
+      setComparisonDraft(next.comparison);
+      setLimitDraft(String(next.limit));
+      onPreviewLimit(null);
+      void client.invalidateQueries({ queryKey: calibrationKeys.page(mushafId, page) });
+      void client.invalidateQueries({ queryKey: calibrationKeys.libraries(mushafId) });
       void client.invalidateQueries({ queryKey: calibrationKeys.job(mushafId) });
     },
     onError: (error: Error) => toast.error(error.message),
@@ -264,6 +279,13 @@ export function LibraryView({
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  /** A comparison's name for people; one this screen has no words for shows as it is. */
+  const comparisonName = (name: string) =>
+    name === "descriptor32"
+      ? t("calibration.comparisonPlain")
+      : name === "descriptor32-size2"
+        ? t("calibration.comparisonSize")
+        : name;
   const kindName = (kind: LibraryKind) =>
     kind.role === "body"
       ? t("calibration.library.letters")
@@ -379,6 +401,38 @@ export function LibraryView({
           {t("calibration.library.rebuild")}
         </button>
         <span className="ms-auto flex flex-wrap items-center gap-1.5">
+          {settings && settings.comparisons.length > 1 && (
+            <>
+              <label
+                className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink"
+                title={t("calibration.comparisonHelp")}
+              >
+                {t("calibration.comparisonLabel")}
+                <select
+                  className="h-8 rounded-control border border-rule-2 bg-card px-1.5 text-[12.5px] font-normal"
+                  value={comparisonDraft || settings.comparison}
+                  onChange={(event) => setComparisonDraft(event.target.value)}
+                >
+                  {settings.comparisons.map((name) => (
+                    <option key={name} value={name}>
+                      {comparisonName(name)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className={`${SMALL} me-2`}
+                disabled={
+                  comparisonMutation.isPending ||
+                  (comparisonDraft || settings.comparison) === settings.comparison
+                }
+                onClick={() => comparisonMutation.mutate(comparisonDraft || settings.comparison)}
+              >
+                {t("calibration.applyLimit")}
+              </button>
+            </>
+          )}
           <label className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
             {t("calibration.libraryLimit")}
             <input

@@ -30,9 +30,10 @@ disagreement checked by eye): 2 typing mistakes in 2,036 marks and 1 body/mark m
 2,425 blobs, against 4 and 381 unanswered for the all-examples matcher it replaces, at
 about a twentieth of its time per blob. ``wl-out/shapes/REPORT.md`` §15 has the bench.
 
-The comparison is pluggable (``COMPARISONS``); ``descriptor32`` — :func:`examples.feature_vector`'s
-32x32 picture and six geometry numbers, weighed as the old matcher weighed them — is
-the default, and the only one for now.
+The comparison is pluggable (``COMPARISONS``), a per-mushaf setting; changing it regroups
+the set. ``descriptor32`` — :func:`examples.feature_vector`'s 32x32 picture and six
+geometry numbers, weighed as the old matcher weighed them — is the default;
+``descriptor32-size2`` weighs the size-and-position numbers twice.
 """
 
 from __future__ import annotations
@@ -93,13 +94,15 @@ class Descriptor32:
     name = "descriptor32"
     #: 100 fingerprints for the first mushaf's pages 3-14 (8,776 typed marks).
     default_limit = 0.27
+    #: How many times its usual weight the six size-and-position numbers carry.
+    size_weight = 1.0
 
     def __init__(self) -> None:
         self.root = np.sqrt(
             np.concatenate(
                 (
                     np.full(MASK_FEATURES, DEFAULT_CONFIG["mask_weight"]),
-                    np.full(GEOMETRY_FEATURES, DEFAULT_CONFIG["geometry_weight"]),
+                    np.full(GEOMETRY_FEATURES, self.size_weight * DEFAULT_CONFIG["geometry_weight"]),
                 )
             )
         )
@@ -128,8 +131,21 @@ class Descriptor32:
         return result
 
 
+class Descriptor32WithSize(Descriptor32):
+    """:class:`Descriptor32` with its six size-and-position numbers weighed twice. In the
+    plain one they barely move a distance: the two parts add like a right triangle's
+    sides, and each number is squeezed into 0..1 — a ء letter half again a hamza mark's
+    size added 0.016 to a picture distance of 0.166. Replayed on Shamarly's pages 2 to
+    10: marks in their right word 98.5% -> 98.7%, touching marks read right 84.9% ->
+    85.4%, bodies and types a little better; four or eight times traded touching and
+    pieces for fewer body/mark mistakes."""
+
+    name = "descriptor32-size2"
+    size_weight = 2.0
+
+
 #: Every comparison a mushaf may choose, by name.
-COMPARISONS: dict[str, type] = {Descriptor32.name: Descriptor32}
+COMPARISONS: dict[str, type] = {Descriptor32.name: Descriptor32, Descriptor32WithSize.name: Descriptor32WithSize}
 DEFAULT_COMPARISON = Descriptor32.name
 
 

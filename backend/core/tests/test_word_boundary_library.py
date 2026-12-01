@@ -203,3 +203,20 @@ class KeyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_the_size_weighted_comparison_counts_the_six_numbers_twice(self):
+        same_picture = [0.0] * MASK_FEATURES
+        small, large = same_picture + [0.1] * 6, same_picture + [0.3] * 6
+        plain, sized = comparison("descriptor32"), comparison("descriptor32-size2")
+
+        def distance(method):
+            bank = method.stack([method.describe(large)])
+            return float(method.distances(bank, [method.describe(small)])[0][0])
+
+        self.assertAlmostEqual(distance(sized), math.sqrt(2) * distance(plain))
+
+    def test_an_unknown_comparison_is_refused(self):
+        with self.assertRaises(ValueError):
+            comparison("unknown")
