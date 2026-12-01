@@ -5,11 +5,12 @@ knows change its prices, never its rules (``core.word_boundary.alignment``):
 
 * **pins** — a body the library is sure of is pinned to its pieces: read as others, or
   left out, it costs ``PIN_PRICE`` (``Blob.library_key``). Sure means its nearest key is
-  within the library's LIMIT (``PIN_SHARE`` of it) and ahead of the nearest key of
-  other pieces by ``PIN_MARGIN`` — and never on a blob the library takes for a mark. No word is named and nothing need be unique: يد printed
-  twice in an aya is pinned twice, and the search's order chooses which word takes
-  which. Pins box a touching pair in, so it can shift the words up to the next pin
-  and no further;
+  within the library's LIMIT (``PIN_SHARE`` of it) and ahead of every other answer by
+  ``PIN_MARGIN``: the nearest key of other pieces, and the nearest mark — sure it is a
+  letter at all, not only which piece. No word is named and nothing need be unique:
+  يد printed twice in an aya is pinned twice, and the search's order chooses which word
+  takes which. Pins box a touching pair in, so it can shift the words up to the next
+  pin and no further;
 * **pieces printed as one** — a blob below the pin bar whose nearest key is two or more
   pieces of one word (إلا's ``إ+لا``) may be read as that many for free, and as one at
   the library's price, as sure as the library is (``Blob.library_paws``).
@@ -58,15 +59,21 @@ def list_span_keys(stream: list[Doc]) -> list[ContentsKey]:
     return sorted(keys, key=lambda key: key.bodies or ())
 
 
-def find_pin(distances: dict[ContentsKey, float], limit: float) -> tuple[str, ...] | None:
+def find_pin(
+    distances: dict[ContentsKey, float], limit: float, nearest_mark: float | None = None
+) -> tuple[str, ...] | None:
     """The pieces a body is pinned to: its nearest key's, when near enough and clearly
-    ahead of the nearest key of other pieces; None when the library is not that sure."""
+    ahead of every other answer — the nearest key of other pieces, and the nearest mark
+    of any kind (``nearest_mark``), so the picture is sure the blob is a letter at all;
+    None when the library is not that sure."""
     ranked = sorted(distances.items(), key=lambda item: item[1])
     key, nearest = ranked[0]
     if not key.bodies or None in key.bodies or nearest > PIN_SHARE * limit:
         return None
-    other = next((distance for rival, distance in ranked[1:] if rival.bodies != key.bodies), None)
-    if other is not None and other - nearest < PIN_MARGIN:
+    rivals = [distance for rival, distance in ranked[1:] if rival.bodies != key.bodies]
+    if nearest_mark is not None:
+        rivals.append(nearest_mark)
+    if rivals and min(rivals) - nearest < PIN_MARGIN:
         return None
     return tuple(body for body in key.bodies if body is not None)
 
@@ -97,14 +104,16 @@ def price_blobs_by_library_keys(
         ]
         if not free:
             continue
-        for blob, distances in zip(
-            free, library.compare_with_keys([features[blob.label] for blob in free], keys), strict=True
+        measured = [features[blob.label] for blob in free]
+        # The nearest mark of each blob, a rival every pin must beat: a hamza is a small
+        # ء piece, a small meem a small م.
+        nearest_marks = [answer.get("nearest_mark") for answer in library.roles_of(measured)]
+        for blob, distances, nearest_mark in zip(
+            free, library.compare_with_keys(measured, keys), nearest_marks, strict=True
         ):
             if not distances:
                 continue
-            # A body's pin, never on a blob the library takes for a mark: a hamza is a
-            # small ء piece, a small meem a small م.
-            pin = find_pin(distances, library.limit) if blob.library_role != "mark" else None
+            pin = find_pin(distances, library.limit, nearest_mark)
             if pin is not None:
                 blob.library_key = pin
                 continue

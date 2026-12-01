@@ -2,14 +2,29 @@
 joins. No database."""
 
 from dataclasses import replace
+from types import SimpleNamespace
+from typing import cast
 from unittest import TestCase
 
 from PIL import Image, ImageDraw
 
-from core.word_boundary.alignment import ParseRecord, leave_body_out, price_off_count, price_pin
-from core.word_boundary.calibration import COUNT_WEIGHT, PIN_PRICE, SURE_CONFIDENCE, SURE_PRICE
+from core.word_boundary.alignment import (
+    LineParse,
+    ParseRecord,
+    apply_parse_roles,
+    leave_body_out,
+    price_off_count,
+    price_pin,
+)
+from core.word_boundary.calibration import (
+    COUNT_WEIGHT,
+    PIN_PRICE,
+    SURE_CONFIDENCE,
+    SURE_PRICE,
+    UNCLAIMED_LETTER_CONFIDENCE,
+)
 from core.word_boundary.engine import detect_prepared
-from core.word_boundary.ink import Blob, analyse_line
+from core.word_boundary.ink import Blob, LineInk, analyse_line
 from core.word_boundary.inputs import LineImage, WordBoundaryInput, WordInput
 from core.word_boundary.separators import split_separators
 
@@ -220,3 +235,21 @@ class PinTests(TestCase):
         self.assertEqual(price_pin(blob, word, 1, 1), 0)
         self.assertEqual(price_pin(blob, word, 0, 1), PIN_PRICE)
         self.assertEqual(price_pin(blob, replace(word, pieces=()), 0, 1), 0)
+
+
+class UnclaimedRoleTests(TestCase):
+    """A blob no word took: a mark, unless the library is sure it is a letter."""
+
+    def roles(self, confidence: float) -> str | None:
+        blob = Blob(1, 0, 0, 20, 24, 200, body_score=14, library_role="body", library_confidence=confidence)
+        blob.preferred = "body"  # it crosses the writing line, as a hamza under its alef does
+        ink = SimpleNamespace(components=[blob], bodies=[], marks=[])
+        parsed = LineParse(status="exact", reason=None, next_word=None, alignment_cost=None, end_sequences=0)
+        apply_parse_roles(cast(LineInk, ink), parsed)
+        return blob.role
+
+    def test_a_letter_hardly_surer_than_a_mark_is_a_mark(self):
+        self.assertEqual(self.roles(UNCLAIMED_LETTER_CONFIDENCE / 2), "mark")
+
+    def test_a_sure_letter_stays_a_letter(self):
+        self.assertEqual(self.roles(UNCLAIMED_LETTER_CONFIDENCE * 2), "body")

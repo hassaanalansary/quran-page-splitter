@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from core.word_boundary.calibration import COUNT_SLACK, COUNT_WEIGHT, PIN_PRICE
+from core.word_boundary.calibration import COUNT_SLACK, COUNT_WEIGHT, PIN_PRICE, UNCLAIMED_LETTER_CONFIDENCE
 from core.word_boundary.ink import Blob, LineInk, attach_marks
 from core.word_boundary.inputs import WordInput
 from core.word_boundary.results import WordBox
@@ -447,11 +447,14 @@ def apply_parse_roles(ink: LineInk, parsed: LineParse) -> None:
         elif blob.label in parsed.committed_labels:
             blob.role = "body" if blob.label in parsed.body_labels else "mark"
             blob.role_ambiguous = blob.label in parsed.role_ambiguous_labels
-        elif blob.library_role == "mark":
-            # No word took it as a letter, and the library says mark: a mark — not
-            # the preferred role a sukun or a small waw on the writing line falls back
-            # to, which reported every such mark the reading rightly left out as an
-            # orphan letter for the reviewer to undo.
+        elif blob.library_role == "mark" or (
+            blob.library_role == "body" and blob.library_confidence < UNCLAIMED_LETTER_CONFIDENCE
+        ):
+            # No word took it as a letter, and the library says mark — or letter, but
+            # hardly more surely than mark: a mark, which its word's text can use. Not
+            # the preferred role a sukun, a small waw on the writing line or a hamza
+            # under its alef falls back to, which reported every such mark the reading
+            # rightly left out as an orphan letter for the reviewer to undo.
             blob.role = "mark"
             blob.role_ambiguous = False
         else:

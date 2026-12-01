@@ -95,6 +95,12 @@ SURE_PRICE = 40
 #: letter's broken-off fragment, as like a mark as a letter — still bends cheaply.
 #: Replayed against the reviewed drafts: wl-out/shapes/REPORT.md §16.
 SURE_CONFIDENCE = 0.2
+#: A blob no word took stays a letter only when the library says letter at least this
+#: surely; otherwise it is a mark, and its word's text can use it. A hamza printed
+#: apart under its alef is about as like a ء letter as a hamza mark, and fell back to
+#: "letter" because it crosses the writing line. Replayed on Shamarly's pages 2 to 10:
+#: hamza marks read as letters 10 -> 4; 0.3 read the same.
+UNCLAIMED_LETTER_CONFIDENCE = 0.15
 #: The most a word's missing PAW is made cheaper by how likely its joins are to be
 #: printed touching (``WordInput.short_weight``): COUNT_WEIGHT - FUSION_DISCOUNT x the
 #: chance that one of them is. Every word of a stretch otherwise pays the same 20 for

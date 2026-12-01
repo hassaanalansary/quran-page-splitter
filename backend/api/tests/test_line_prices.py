@@ -30,6 +30,12 @@ class FindPinTests(SimpleTestCase):
     def test_a_key_too_close_to_a_rival_is_no_pin(self):
         self.assertIsNone(find_pin({key("يد"): 0.05, key("بد"): 0.05 + PIN_MARGIN / 2}, LIMIT))
 
+    def test_the_nearest_mark_is_a_rival_too(self):
+        near = {key("ء"): 0.05, key("قل"): 0.5}
+        self.assertEqual(find_pin(near, LIMIT, nearest_mark=0.05 + PIN_MARGIN), ("ء",))
+        self.assertIsNone(find_pin(near, LIMIT, nearest_mark=0.05 + PIN_MARGIN / 2))
+        self.assertIsNone(find_pin(near, LIMIT, nearest_mark=0.04))
+
     def test_a_key_of_two_pieces_is_pinned_whole(self):
         self.assertEqual(find_pin({key("إ", "لا"): 0.04, key("إ"): 0.2}, LIMIT), ("إ", "لا"))
 
@@ -45,11 +51,15 @@ class SpanKeyTests(SimpleTestCase):
 class PriceBlobsTests(SimpleTestCase):
     """Only bodies nobody decided are pinned."""
 
-    def read(self, blobs: list[Blob], distances: dict[int, dict[ContentsKey, float]]) -> None:
+    def read(
+        self, blobs: list[Blob], distances: dict[int, dict[ContentsKey, float]], marks: dict[int, float] | None = None
+    ) -> None:
+        marks = marks or {}
         library = SimpleNamespace(
             refs=[object()],
             limit=LIMIT,
             compare_with_keys=lambda features, keys: [distances[ident] for ident in features],
+            roles_of=lambda features: [{"nearest_mark": marks.get(ident, 1.0)} for ident in features],
         )
         ink = SimpleNamespace(components=blobs)
         with mock.patch.object(line_prices.snapshots, "blob_features", lambda _: {b.label: b.label for b in blobs}):
@@ -73,10 +83,10 @@ class PriceBlobsTests(SimpleTestCase):
         self.assertIsNone(locked.library_key)
         self.assertIsNone(assigned.library_key)
 
-    def test_a_blob_the_library_takes_for_a_mark_is_never_pinned_as_a_body(self):
+    def test_a_blob_almost_as_near_a_mark_is_never_pinned_as_a_body(self):
+        # A hamza under its alef: nearest the ء piece, and a hamza mark a hair further.
         hamza = self.blob(1)
-        hamza.library_role = "mark"
-        self.read([hamza], {1: {key("قل"): 0.03, key("هو"): 0.3}})
+        self.read([hamza], {1: {key("ء"): 0.2, key("قل"): 0.5}}, marks={1: 0.21})
         self.assertIsNone(hamza.library_key)
 
     def test_pieces_printed_as_one_below_the_pin_bar_keep_their_free_count(self):
