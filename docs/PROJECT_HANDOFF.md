@@ -358,6 +358,11 @@ then corrected in Review, where the client owns the numbering.
      the picture is sure by `TOUCH_SURE_MARGIN`; a disagreement is a doubt.
    - **Marks between words:** a mark its word cannot account for goes to the
      neighbour whose text names it (`page_reader.hand_marks_to_neighbours`).
+   - **Broken pieces** (one letter or mark printed as two blobs): the smaller is
+     flagged broken and given, by the labeling bar's chips, the piece or the mark type
+     it belongs to. It counts no piece (allocation 0, `paw_count` 0), the word reader
+     sets it aside, and neither it nor its main blob teaches the library
+     (`calibration_examples.find_parts_of_broken_pieces`) or the habit counts.
    - `wl-out/reader-replay/` replays confirmed pages, each with only the earlier
      pages' library, and draws every changed answer.
 

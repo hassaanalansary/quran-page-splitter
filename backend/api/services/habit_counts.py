@@ -37,10 +37,11 @@ Doc = dict[str, Any]
 
 
 def list_word_blobs(row: Doc) -> dict[int, list[Doc]]:
-    """Each word's text blobs on a row, by its id."""
+    """Each word's text blobs on a row, by its id — not a broken piece, which is part of
+    a piece or a mark its main blob already holds."""
     owned: dict[int, list[Doc]] = {}
     for blob in row["blobs"]:
-        if blob["role"] not in TEXT_ROLES or blob.get("erased"):
+        if blob["role"] not in TEXT_ROLES or blob.get("erased") or blob.get("flag") == "broken":
             continue
         for allocation in blob.get("allocations") or []:
             owned.setdefault(allocation["word_id"], []).append(blob)

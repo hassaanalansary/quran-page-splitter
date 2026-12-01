@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   type ContentsChip,
+  findLettersStart,
   layWordPieces,
   nextPieceRun,
   subtypeParts,
@@ -35,7 +36,8 @@ export function ChipRow({ label, children }: { label: string; children: ReactNod
 /** The labeling bar: what one text blob holds, as chips its word's text offers.
  *
  * A body: its word's pieces (which of them it holds — a click on a piece takes it,
- * one beside the ticked ones joins them, an end one leaves) and the marks the text
+ * one beside the ticked ones joins them, an end one leaves; for a body flagged broken,
+ * the one piece it is part of, counting none) and the marks the text
  * names on those letters (which of them are printed touching it). A mark: the types
  * its word's text names — the one it is typed solid, the one only expected dashed,
  * accepted with a click or A. `more` ends the marks row: the way to a type the text
@@ -67,16 +69,19 @@ export function ContentsChips({
     ? line.words.find((candidate) => candidate.word_id === owner.word_id)
     : undefined;
   const pieces = word?.pieces ?? [];
+  // A broken body is part of one piece its main body holds: the chips say which.
+  const broken = isBody && blob.exception === "broken";
+  const part = broken ? findLettersStart(blob.decided?.paws, pieces) : null;
   // Which pieces it holds: where it sits among its word's bodies, as the reader lays
   // them out — so a body given none, or the wrong one, still shows where it is.
   const run =
-    isBody && owner && pieces.length
+    isBody && !broken && owner && pieces.length
       ? layWordPieces(line, owner.word_id, pieces.length).runs.find(
           (candidate) => candidate.id === blob.id,
         )
       : undefined;
-  const start = run?.start ?? 0;
-  const count = run ? run.end - run.start : 0;
+  const start = broken ? (part ?? 0) : (run?.start ?? 0);
+  const count = broken ? (part === null ? 0 : 1) : run ? run.end - run.start : 0;
   const starts: number[] = [];
   let seen = 0;
   for (const piece of pieces) {
@@ -104,6 +109,11 @@ export function ContentsChips({
 
   const choosePiece = (index: number) => {
     if (!owner) return;
+    if (broken) {
+      if (index !== part)
+        onChip({ kind: "pieces", wordId: owner.word_id, start: index, end: index + 1 });
+      return;
+    }
     const next = nextPieceRun(start, start + count, index);
     if (next) onChip({ kind: "pieces", wordId: owner.word_id, start: next[0], end: next[1] });
   };
@@ -111,7 +121,9 @@ export function ContentsChips({
   return (
     <div className="flex flex-col gap-1.5">
       {isBody && owner && pieces.length > 0 && (
-        <ChipRow label={t("calibration.bar.chips.letters")}>
+        <ChipRow
+          label={t(broken ? "calibration.bar.chips.partOf" : "calibration.bar.chips.letters")}
+        >
           {pieces.map((piece, index) => {
             const on = index >= start && index < start + count;
             return (
@@ -121,7 +133,9 @@ export function ContentsChips({
                 dir="rtl"
                 disabled={disabled}
                 aria-pressed={on}
-                title={t("calibration.bar.chips.lettersHelp")}
+                title={t(
+                  broken ? "calibration.bar.chips.partOfHelp" : "calibration.bar.chips.lettersHelp",
+                )}
                 className={cn(CHIP, "font-quran text-[17px] leading-none", on ? TICKED : OPEN)}
                 onClick={() => choosePiece(index)}
               >

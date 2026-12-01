@@ -452,9 +452,10 @@ const sel = (ids: number[], snapshot = "s1") => ({ snapshot, ids });
     "broken",
   );
   lines[0] = { ...lines[0], status: "partial", reason: "constraint-conflict" };
+  // Blob 1 is its word's only body: broken, it counts none, so that word is short too.
   assert.deepEqual(
     pageExceptions(lines).map((item) => item.kind),
-    ["flagged", "paw-count", "unresolved"],
+    ["flagged", "paw-count", "paw-count", "unresolved"],
   );
   assert.deepEqual(pageExceptions([line()]), []);
 }
@@ -1075,4 +1076,33 @@ assert.deepEqual(inkOf(line(), null), []);
   // Undo takes a body's pieces back to the reading.
   const undone = releaseDecisions([{ ...line(), blobs: [decided] }], sel([1]))[0].blobs[0];
   assert.equal(decidedOfBlob(undone), null);
+}
+
+// A broken piece of a letter: part of a piece its main body holds, counting none.
+{
+  const twoBodies = (): CalibrationLine => {
+    const base = line();
+    const words = base.words.map((item) =>
+      item.word_id === 1 ? { ...item, pieces: ["فلا"], expected_paws: 1 } : item,
+    );
+    // Word 1's alef printed apart: blob 5 beside its main body, blob 1.
+    return { ...base, words, blobs: [...base.blobs, blob(5, 570, "body", 1)] };
+  };
+  const broken = setException([twoBodies()], sel([5]), "broken");
+  assert.deepEqual(pick(broken, 5).allocations, [{ word_id: 1, paws: 0 }]);
+  assert.equal(pick(broken, 5).ownership_explicit, true);
+  // It holds no piece of its own: the main body keeps the word's one piece.
+  const runs = layWordPieces(broken[0], 1, 1).runs;
+  assert.deepEqual(
+    runs.map((run) => run.id),
+    [1],
+  );
+  // A chip says which piece it is part of; still none counted, the main body untouched.
+  const part = applyContentsChip(broken, sel([5]), { kind: "pieces", wordId: 1, start: 0, end: 1 });
+  assert.deepEqual(pick(part, 5).decided?.paws, ["فلا"]);
+  assert.deepEqual(pick(part, 5).allocations, [{ word_id: 1, paws: 0 }]);
+  assert.deepEqual(pick(part, 1).allocations, [{ word_id: 1, paws: 1 }]);
+  // Unflagged, it counts its letters again.
+  const whole = setException(part, sel([5]), "");
+  assert.deepEqual(pick(whole, 5).allocations, [{ word_id: 1, paws: 1 }]);
 }

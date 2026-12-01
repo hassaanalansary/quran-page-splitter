@@ -999,7 +999,8 @@ export const en = {
     exceptionKind: {
       none: "Nothing unusual",
       mixed: "Mixed — a body and a mark in one blob",
-      broken: "Broken — part of a letter",
+      broken:
+        "Broken — one letter or mark printed as two blobs. Flag the smaller part, then pick the piece or the type it belongs to: it counts as none, and neither part teaches the library.",
       fused: "Fused — letters printed touching",
       uncertain: "Not sure what this is",
     },
@@ -1041,6 +1042,9 @@ export const en = {
     bar: {
       chips: {
         letters: "Letters",
+        partOf: "Part of",
+        partOfHelp:
+          "The piece of its word this broken part belongs to. It counts as none: its main body holds the piece.",
         lettersHelp:
           "Click a piece to take it. A piece beside the ticked ones joins them (printed touching); an end one leaves.",
         touching: "Touching",

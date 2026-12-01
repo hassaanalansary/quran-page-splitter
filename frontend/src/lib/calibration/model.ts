@@ -484,16 +484,38 @@ export function setException(
   selection: BlobSelection,
   exception: BlobException,
 ): CalibrationLine[] {
-  return onLine(lines, selection, (line, chosen) => ({
-    ...line,
-    blobs: line.blobs.map((blob) => {
+  return onLine(lines, selection, (line, chosen) => {
+    const words = new Set<number>();
+    const blobs = line.blobs.map((blob) => {
       if (!chosen.has(blob.id) || !isText(blob) || blob.erased) return blob;
       // A body no longer mixed holds no marks: the ones named in it go.
-      return isFusedBody(blob) && exception !== "mixed"
-        ? { ...blob, exception, exception_read: false, subtype: "", subtype_explicit: false }
-        : { ...blob, exception, exception_read: false };
-    }),
-  }));
+      const flagged =
+        isFusedBody(blob) && exception !== "mixed"
+          ? { ...blob, exception, exception_read: false, subtype: "", subtype_explicit: false }
+          : { ...blob, exception, exception_read: false };
+      if (blob.role !== "body" || (exception === "broken") === (blob.exception === "broken"))
+        return flagged;
+      blob.allocations.forEach((allocation) => words.add(allocation.word_id));
+      return withBrokenCount(flagged, exception === "broken");
+    });
+    return words.size ? recalculate({ ...line, blobs }, words) : { ...line, blobs };
+  });
+}
+
+/** A body flagged broken — part of a piece its word's main body holds, printed apart —
+ * counts none of its word's pieces, and stays with its word; unflagged, it counts its
+ * letters again, or one. */
+function withBrokenCount(blob: CalibrationBlob, broken: boolean): CalibrationBlob {
+  if (!blob.allocations.length) return blob;
+  const spelled = blob.decided?.paws?.filter((letter) => letter !== null).length ?? 0;
+  return {
+    ...blob,
+    ownership_explicit: broken ? true : blob.ownership_explicit,
+    allocations: blob.allocations.map((allocation) => ({
+      ...allocation,
+      paws: broken ? 0 : Math.max(1, spelled),
+    })),
+  };
 }
 
 /** A body flagged mixed: a mark printed touching its letter, one blob with it. Its
@@ -600,6 +622,7 @@ export function layWordPieces(
     (blob) =>
       blob.role === "body" &&
       !blob.erased &&
+      blob.exception !== "broken" &&
       blob.allocations.some((allocation) => allocation.word_id === wordId),
   );
   const countOf = (blob: CalibrationBlob) =>
@@ -750,6 +773,7 @@ function choosePieces(
       !pieces.length
     )
       return line;
+    if (target.exception === "broken") return chooseBrokenPart(line, target, chip, pieces);
     // The order the word's bodies take with this one holding the chosen run.
     const { runs, first, last } = layWordPieces(line, chip.wordId, pieces.length, {
       id: target.id,
@@ -786,6 +810,31 @@ function choosePieces(
     });
     return recalculate({ ...line, blobs }, new Set([chip.wordId]));
   });
+}
+
+/** A broken body given the piece of its word it is part of: that piece decided, none
+ * counted — its main body holds it, and the word's other bodies stay as they are. */
+function chooseBrokenPart(
+  line: CalibrationLine,
+  target: CalibrationBlob,
+  chip: Extract<ContentsChip, { kind: "pieces" }>,
+  pieces: string[],
+): CalibrationLine {
+  const part = pieces.slice(chip.start, chip.start + 1);
+  if (!part.length) return line;
+  const blobs = line.blobs.map((blob) =>
+    blob.id === target.id
+      ? {
+          ...blob,
+          allocations: [{ word_id: chip.wordId, paws: 0 }],
+          explicit: true,
+          ownership_explicit: true,
+          decided: { paws: part, marks: blob.decided?.marks ?? null },
+          decision_source: "human" as const,
+        }
+      : blob,
+  );
+  return recalculate({ ...line, blobs }, new Set([chip.wordId]));
 }
 
 /** Tick or untick a chip on the selected text blob — one edit, a person's decision.

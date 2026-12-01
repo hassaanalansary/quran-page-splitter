@@ -1101,6 +1101,11 @@ def constrain_blob_to_decisions(
         blob.paw_count = count
         blob.locked_role = "body"
         blob.lock_source = "human"
+    if edited.get("flag") == "broken" and edited["role"] == "body":
+        # A broken piece of a letter, read with the piece it belongs to: none of its own.
+        blob.paw_count = 0
+        blob.locked_role = "body"
+        blob.lock_source = "human"
     allocations = edited.get("allocations") or []
     if not (edited.get("ownership_explicit") and edited["role"] == "body" and allocations):
         return
@@ -1251,7 +1256,8 @@ def apply_reading_to_row(
             write_reading(blob, SOME_BODY if component.role == "body" else SOME_MARK)
         if not blob.get("ownership_explicit"):
             owner = owners.get(blob["id"])
-            paws = 1 if blob["role"] == "body" else 0
+            # A broken piece of a letter counts none: its piece is its main body's.
+            paws = 1 if blob["role"] == "body" and blob.get("flag") != "broken" else 0
             if not retained_missing:
                 blob["allocations"] = [{"word_id": owner, "paws": paws}] if owner is not None else []
         blob["decision_source"] = (
@@ -1608,7 +1614,11 @@ def merge_blob_edit(blob: Doc, new: Doc, references: dict[int, Doc]) -> None:
             refuse_request("invalid_edits", 422)
     kept = [{"word_id": a["word_id"], "paws": a["paws"]} for a in allocations]
     count = find_decided_paws({"decided": new.get("decided")})
-    if count and len(kept) == 1:
+    if new.get("flag") == "broken" and role == "body":
+        # A broken piece of a letter: part of a piece its word has already, so none of
+        # its own — whatever letters say which piece it belongs to.
+        kept = [{**allocation, "paws": 0} for allocation in kept]
+    elif count and len(kept) == 1:
         # One word's letters, spelled: they are its pieces.
         kept[0]["paws"] = count
     # Ownership is what the client says is decided. Omitted, it is decided once the

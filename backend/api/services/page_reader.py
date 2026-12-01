@@ -17,7 +17,10 @@ besides** (``Library.with_page_examples``): a realign teaches the page what a pe
 told it, and only that page, until it is confirmed. Saving reads nothing.
 
 A body two words share holds the last pieces of one and the first of the next: it is
-read as those pieces, and each word is read without them.
+read as those pieces, and each word is read without them. A broken piece (flag
+``broken``) is the other way round — one piece or mark printed as two blobs: it is part of
+what its main blob holds, read as the part a person named, and each word is read
+without it, so its word counts that piece or mark once.
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ from typing import Any
 from api.models import CalibrationSnapshot, Mushaf
 from api.services import calibration_snapshots as snapshots
 from api.services.blob_contents import (
+    SOME_BODY,
+    SOME_MARK,
     TEXT_ROLES,
     find_contents_of_blob,
     find_mark_kind,
@@ -36,6 +41,7 @@ from api.services.blob_contents import (
     read_decided_key,
     write_reading,
 )
+from api.services.calibration_examples import find_parts_of_broken_pieces
 from api.services.calibration_marks import embraced, lane_of, sign_parts
 from api.services.fingerprint_store import load_library_for_keys
 from api.services.habit_counts import load_mushaf_habits
@@ -118,12 +124,15 @@ def list_page_keys(stream: list[Doc], *, ijam: bool) -> set[str]:
 
 def collect_page_examples(rows: list[Doc], features: dict[str, dict[int, Any]]) -> list[Doc]:
     """The page's blobs a person decided whole — letters spelled, marks named — as
-    examples the page is read with."""
+    examples the page is read with; not a flagged blob, nor a broken piece's main blob."""
     samples = []
     for row in rows:
         own = features.get(row["snapshot_id"], {})
+        untaught = find_parts_of_broken_pieces(row)
         for blob in row["blobs"]:
-            if blob["role"] not in TEXT_ROLES or blob.get("erased") or blob["id"] not in own:
+            if blob["role"] not in TEXT_ROLES or blob.get("erased") or blob.get("flag") or blob["id"] not in own:
+                continue
+            if blob["id"] in untaught:
                 continue
             decided = read_decided_key(blob)
             if not is_key_complete(decided):
@@ -196,7 +205,19 @@ def read_words_of_row(
         if pieces_by_word and blob["role"] == "body":
             ordered = [piece for _, run in sorted(pieces_by_word.items()) for piece in run]
             write_reading(blob, ContentsKey(tuple(ordered), ()))
+        elif blob.get("flag") == "broken":
+            write_reading(blob, read_broken_piece(blob))
     return extra
+
+
+def read_broken_piece(blob: Doc) -> ContentsKey:
+    """What a broken piece holds: the part a person said it belongs to — a piece of its
+    word, a mark's type — or only that it is a letter's or a mark's, when they did not
+    say. It is part of what its main blob holds, so the word reader never weighs it."""
+    decided = read_decided_key(blob)
+    if decided.bodies or decided.marks:
+        return decided
+    return SOME_BODY if blob["role"] == "body" else SOME_MARK
 
 
 @dataclass
@@ -221,13 +242,14 @@ class RowSetting:
 
 def read_word_of_row(word: Doc, blobs: list[Doc], setting: RowSetting) -> tuple[WordReading, list[Doc]]:
     """One word read from ``blobs``, the blobs given to it; with the blobs it reads
-    alone (a body shared with a neighbour is read as its pieces, apart). Writes nothing
-    but the word's pieces and text marks, for the labeling bar."""
+    alone (a body shared with a neighbour is read as its pieces, apart; a broken piece
+    is part of what its main blob holds, and not read at all). Writes nothing but the
+    word's pieces and text marks, for the labeling bar."""
     ident = word["word_id"]
     text = setting.references[ident]["text"]
     pieces = paws(text)
     shared = [blob for blob in blobs if blob["role"] == "body" and len(blob["allocations"]) > 1]
-    alone = [blob for blob in blobs if blob not in shared]
+    alone = [blob for blob in blobs if blob not in shared and blob.get("flag") != "broken"]
     left, right = count_shared_pieces(shared, ident, pieces, setting.shared_pieces)
     kept = pieces[right : len(pieces) - left if left else None]
     first_letter = sum(len(piece) for piece in pieces[:right])

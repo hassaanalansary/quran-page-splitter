@@ -75,6 +75,31 @@ def is_blob_eligible_for_library(blob: Doc) -> bool:
     return find_role_of_key(find_contents_of_blob(blob)) is not None
 
 
+def find_parts_of_broken_pieces(line: Doc) -> set[int]:
+    """The blobs of a line that teach nothing because what they hold is printed in more
+    than one blob: every broken piece, and its main blob. For a broken body, its word's
+    bodies holding the piece it belongs to (all of them when nobody named the piece); for
+    a broken mark, its word's marks of its type (all of them when nobody named it) — the
+    main part alone is as wrong a picture as the broken one."""
+    untaught: set[int] = set()
+    for broken in line["blobs"]:
+        if broken.get("flag") != "broken" or broken["role"] not in TEXT_ROLES:
+            continue
+        untaught.add(broken["id"])
+        words = {allocation["word_id"] for allocation in broken.get("allocations") or []}
+        part = find_contents_of_blob(broken)
+        named = set(part.bodies or ()) if broken["role"] == "body" else set(part.marks or ())
+        named.discard(None)
+        for blob in line["blobs"]:
+            if blob["role"] != broken["role"] or not words & {a["word_id"] for a in blob.get("allocations") or []}:
+                continue
+            key = find_contents_of_blob(blob)
+            held = set(key.bodies or ()) if blob["role"] == "body" else set(key.marks or ())
+            if not named or named & held:
+                untaught.add(blob["id"])
+    return untaught
+
+
 def find_example_key(blob: Doc) -> str:
     """The key a confirmed blob teaches under: what it holds when that is fully known,
     its role alone ("?:", ":?") when its letters or type are not."""
@@ -94,8 +119,9 @@ def collect_library_examples(mushaf: Mushaf, revisions: list[CalibrationRevision
             if snapshot is None:
                 continue
             features = snapshots.blob_features(snapshot)
+            untaught = find_parts_of_broken_pieces(line)
             for blob in line["blobs"]:
-                if not is_blob_eligible_for_library(blob) or blob["id"] not in features:
+                if not is_blob_eligible_for_library(blob) or blob["id"] not in features or blob["id"] in untaught:
                     continue
                 samples.append(
                     {
