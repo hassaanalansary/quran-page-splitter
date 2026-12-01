@@ -7,7 +7,7 @@ from typing import ClassVar
 from django.test import SimpleTestCase
 
 from core.word_boundary import WordBoundaryInput, WordInput, detect_words
-from core.word_boundary.alignment import _advance, _line_end, _with_body, _with_mark
+from core.word_boundary.alignment import _advance, _line_end, leave_body_out, put_body_in_word
 from core.word_boundary.ink import Blob, analyse_line
 from core.word_boundary.inputs import aya_starts
 from core.word_boundary.separators import split_separators
@@ -72,8 +72,8 @@ class GeometrySearchTests(SimpleTestCase):
                 states = _advance(states, part, ident, words)
                 candidates = []
                 for key, record in exhaustive:
-                    candidates.append((key, _with_mark(record, part)))
-                    candidates.extend(_with_body(record, part, ident, words, key))
+                    candidates.append((key, leave_body_out(record, part)))
+                    candidates.extend(put_body_in_word(record, part, ident, words, key))
                 exhaustive = candidates
                 if seed % 2 and ident == 2:
                     states = _line_end(states)

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from core.word_boundary.calibration import COUNT_SLACK, COUNT_WEIGHT
+from core.word_boundary.calibration import COUNT_SLACK, COUNT_WEIGHT, PIN_PRICE, UNCLAIMED_LETTER_CONFIDENCE
 from core.word_boundary.ink import Blob, LineInk, attach_marks
 from core.word_boundary.inputs import WordInput
 from core.word_boundary.results import WordBox
@@ -200,8 +200,8 @@ def _advance(
     nxt: dict[StateKey, ParseRecord] = {}
     for key, record in states.items():
         if blob.locked_role != "body" and blob.assigned_word_id is None:
-            _merge_record(nxt, key, _with_mark(record, blob))
-        for produced_key, produced in _with_body(record, blob, ident, words, key, allow_full=allow_full):
+            _merge_record(nxt, key, leave_body_out(record, blob))
+        for produced_key, produced in put_body_in_word(record, blob, ident, words, key, allow_full=allow_full):
             _merge_record(nxt, produced_key, produced)
     # Geometry affects only the third rank tier. A worse (cost, deviations)
     # prefix at the same word/count can never beat the better prefix's suffix.
@@ -224,9 +224,12 @@ def _line_end(states: dict[StateKey, ParseRecord]) -> dict[StateKey, ParseRecord
     return kept
 
 
-def _with_mark(record: ParseRecord, blob: Blob) -> ParseRecord:
+def leave_body_out(record: ParseRecord, blob: Blob) -> ParseRecord:
+    """The blob read as no word's body — a mark. A pinned body is a letter the library
+    is sure of: left out, it costs what reading it as other pieces would."""
+    pin = PIN_PRICE if blob.library_key is not None else 0
     return ParseRecord(
-        cost=record.cost + blob.cost_as_mark,
+        cost=record.cost + blob.cost_as_mark + pin,
         ends=record.ends,
         groups=record.groups,
         current_group=record.current_group,
@@ -241,7 +244,39 @@ def _with_mark(record: ParseRecord, blob: Blob) -> ParseRecord:
     )
 
 
-def _with_body(
+def price_off_count(done: int, want: int, short_weight: int) -> int:
+    """What a word closing on ``done`` PAWs of the ``want`` its spelling demands pays:
+    COUNT_WEIGHT for each one too many, the word's own ``short_weight`` for each one
+    missing — cheaper where its letters are likely to be printed touching."""
+    if done >= want:
+        return COUNT_WEIGHT * (done - want)
+    return short_weight * (want - done)
+
+
+def list_body_counts(blob: Blob) -> list[tuple[int, int]]:
+    """The piece counts a body may be read as, each with its price: its own count; for a
+    pinned body, its pins' count (or one, which its pin then prices); or, where the
+    library says it is pieces printed as one, that many for free and one at the
+    library's price. A person's count or word is never second-guessed."""
+    if blob.library_key is not None and blob.paw_count == 1 and blob.assigned_word_id is None:
+        pinned = len(blob.library_key)
+        return [(pinned, 0)] if pinned == 1 else [(pinned, 0), (1, 0)]
+    if blob.library_paws > 1 and blob.paw_count == 1 and blob.assigned_word_id is None:
+        return [(blob.library_paws, 0), (1, blob.library_paws_price)]
+    return [(blob.paw_count, 0)]
+
+
+def price_pin(blob: Blob, word: WordInput, done: int, paws: int) -> int:
+    """What reading a pinned body as pieces ``done`` to ``done + paws`` of ``word`` costs:
+    nothing when they are its pins, ``PIN_PRICE`` when not — so a pin holds wherever the
+    word repeats its piece, the search's order choosing which. A word given without its
+    pieces has nothing to check."""
+    if blob.library_key is None or not word.pieces:
+        return 0
+    return 0 if word.pieces[done : done + paws] == blob.library_key else PIN_PRICE
+
+
+def put_body_in_word(
     record: ParseRecord,
     blob: Blob,
     ident: int,
@@ -250,7 +285,35 @@ def _with_body(
     *,
     allow_full: bool = False,
 ) -> list[tuple[StateKey, ParseRecord]]:
-    """Every way this component can extend or finish the current word.
+    """Every way this component can extend or finish the current word — for each piece
+    count it may be read as (:func:`list_body_counts`), its pin priced (:func:`price_pin`)."""
+    word_index = state[0]
+    if blob.locked_role == "mark" or word_index >= len(words):
+        return []
+    if blob.assigned_word_id is not None and blob.assigned_word_id != words[word_index].id:
+        return []
+    found: list[tuple[StateKey, ParseRecord]] = []
+    for paws, price in list_body_counts(blob):
+        pin = price_pin(blob, words[word_index], state[1], paws)
+        found += extend_word_with_body(
+            record, blob, ident, words, state, paws=paws, price=price + pin, allow_full=allow_full
+        )
+    return found
+
+
+def extend_word_with_body(
+    record: ParseRecord,
+    blob: Blob,
+    ident: int,
+    words: list[WordInput],
+    state: tuple,
+    *,
+    paws: int,
+    price: int,
+    allow_full: bool = False,
+) -> list[tuple[StateKey, ParseRecord]]:
+    """The body read as ``paws`` pieces at ``price``: closing the current word, or
+    carrying on in it.
 
     A word may close having taken up to COUNT_SLACK blobs more or fewer than its
     spelling demands, priced at COUNT_WEIGHT each. That is what keeps a fused
@@ -258,12 +321,8 @@ def _with_body(
     a boundary, and the next word starts where it should.
     """
     word_index, done = state[:2]
-    if blob.locked_role == "mark" or word_index >= len(words):
-        return []
-    if blob.assigned_word_id is not None and blob.assigned_word_id != words[word_index].id:
-        return []
     want = words[word_index].paws
-    done += blob.paw_count
+    done += paws
     if done > want + COUNT_SLACK:
         return []
 
@@ -271,7 +330,7 @@ def _with_body(
     # line, and a reading now runs across line breaks, so groups and the role mask
     # are keyed by the blob's position in the span's flat reading order.
     group = (*record.current_group, ident)
-    cost = record.cost + blob.cost_as_body
+    cost = record.cost + blob.cost_as_body + price
     body_mask = record.body_mask | (1 << ident)
     left = min(record.current_left, blob.x) if record.current_left is not None else blob.x
     backwards = int(record.previous_end is not None and left >= record.previous_end)
@@ -282,7 +341,7 @@ def _with_body(
             (
                 (word_index + 1, 0),
                 ParseRecord(
-                    cost=cost + COUNT_WEIGHT * abs(done - want),
+                    cost=cost + price_off_count(done, want, words[word_index].short_weight),
                     ends=(*record.ends, left),
                     groups=(*record.groups, group),
                     current_group=(),
@@ -296,7 +355,7 @@ def _with_body(
                 ),
             )
         )
-    if done < want + COUNT_SLACK or allow_full or blob.constrained:
+    if done < want + COUNT_SLACK or allow_full or blob.constrained or paws > 1:
         options.append(
             (
                 (word_index, done),
@@ -388,6 +447,16 @@ def apply_parse_roles(ink: LineInk, parsed: LineParse) -> None:
         elif blob.label in parsed.committed_labels:
             blob.role = "body" if blob.label in parsed.body_labels else "mark"
             blob.role_ambiguous = blob.label in parsed.role_ambiguous_labels
+        elif blob.library_role == "mark" or (
+            blob.library_role == "body" and blob.library_confidence < UNCLAIMED_LETTER_CONFIDENCE
+        ):
+            # No word took it as a letter, and the library says mark — or letter, but
+            # hardly more surely than mark: a mark, which its word's text can use. Not
+            # the preferred role a sukun, a small waw on the writing line or a hamza
+            # under its alef falls back to, which reported every such mark the reading
+            # rightly left out as an orphan letter for the reviewer to undo.
+            blob.role = "mark"
+            blob.role_ambiguous = False
         else:
             blob.role = "body" if blob.preferred == "body" else "mark"
             blob.role_ambiguous = blob.preferred != "mark-only" and not blob.small_for_body
