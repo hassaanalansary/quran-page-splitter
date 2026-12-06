@@ -236,6 +236,7 @@ The app's own log files are in the `production_django_logs` volume: `quran.log` 
 | `client_max_body_size` | `compose/production/nginx/default.conf` | `2g` | The largest upload nginx lets through. The app has no limit of its own. Rebuild `nginx` after a change |
 | `proxy_read_timeout` | the same file | `300s` | How long nginx waits for Django. Exports and bundles are the slow requests |
 | `stop_grace_period` | `docker-compose.production.yml`, `celeryworker` | `10m` | How long a stopping worker may wait for a job to reach its next page |
+| `respondingTimeouts.readTimeout` | `docker-compose.production.yml`, `traefik` | `30m` | How long Traefik may take to read one request, upload included. Traefik's own default of 60 seconds cuts off large PDF uploads with a 502. Run `docker compose up -d traefik` after a change |
 
 After editing an env file, recreate the services that read it:
 
