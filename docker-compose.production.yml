@@ -105,6 +105,11 @@ services:
       - --entrypoints.web.http.redirections.entrypoint.to=web-secure
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.web-secure.address=:443
+      # How long Traefik may take to read one whole request, body included. Its
+      # default is 60 seconds, which cuts off a mushaf PDF upload part-way: the
+      # browser gets a 502. 30 minutes is about 2 GB (nginx's
+      # client_max_body_size) at a 10 Mbit/s upload.
+      - --entrypoints.web-secure.transport.respondingTimeouts.readTimeout=30m
       - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?Set ACME_EMAIL in .envs/.production/server.env}
       - --certificatesresolvers.letsencrypt.acme.storage=/etc/traefik/acme/acme.json
       - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
