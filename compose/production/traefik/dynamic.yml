@@ -1,7 +1,10 @@
 # What Traefik routes, read through its file provider. `{{ env "APP_DOMAIN" }}` is
 # filled in by Traefik from the container's environment (docker-compose.production.yml).
+# The whole file is a Go template with the sprig functions (env, splitList, trim),
+# so the redirect block below exists only when REDIRECT_DOMAINS is set.
 http:
   routers:
+    # The app, on its one name. Django sees no other.
     app:
       rule: 'Host(`{{ env "APP_DOMAIN" }}`)'
       entryPoints:
@@ -9,6 +12,30 @@ http:
       service: nginx
       tls:
         certResolver: letsencrypt
+{{- with env "REDIRECT_DOMAINS" }}
+    # Every name in REDIRECT_DOMAINS, such as the bare domain when the app lives
+    # on a subdomain. They share one certificate of their own, so a name whose
+    # DNS record is missing fails only this certificate, never the app's.
+    redirect-domains:
+      rule: '{{ range $index, $domain := splitList "," . }}{{ if $index }} || {{ end }}Host(`{{ trim $domain }}`){{ end }}'
+      entryPoints:
+        - web-secure
+      middlewares:
+        - redirect-to-app-domain
+      # Never reached: the middleware answers first. Traefik wants a service on
+      # every router.
+      service: nginx
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    # The same path and query on APP_DOMAIN. Temporary (302), so browsers do not
+    # remember it and the name can serve something else later.
+    redirect-to-app-domain:
+      redirectRegex:
+        regex: '^https?://[^/]+(.*)'
+        replacement: 'https://{{ env "APP_DOMAIN" }}${1}'
+        permanent: false
+{{- end }}
   services:
     nginx:
       loadBalancer:

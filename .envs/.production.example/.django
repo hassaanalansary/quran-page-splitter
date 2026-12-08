@@ -10,7 +10,8 @@
 SECRET_KEY=CHANGE-ME
 DEBUG=False
 # The domain the site answers on, with no scheme. The same value as APP_DOMAIN in
-# server.env.
+# server.env, and only that: the names in REDIRECT_DOMAINS are redirected by
+# Traefik and never reach Django.
 ALLOWED_HOSTS=CHANGE-ME.example.com
 # The same domain with https:// in front. Django checks the Origin of every write
 # against it.

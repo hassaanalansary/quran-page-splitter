@@ -99,6 +99,8 @@ services:
       - nginx
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .envs/.production/server.env}
+      # Optional. Names that redirect to APP_DOMAIN (compose/production/traefik/dynamic.yml).
+      REDIRECT_DOMAINS: ${REDIRECT_DOMAINS:-}
     command:
       - --providers.file.filename=/etc/traefik/dynamic.yml
       - --entrypoints.web.address=:80

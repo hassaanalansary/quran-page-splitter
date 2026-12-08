@@ -30,9 +30,46 @@ The files were built and run in the cloud, but never on a real server with a rea
 ## What the server needs
 
 - Linux with Docker Engine and the Compose plugin (`docker compose version` answers).
-- A domain whose DNS record points at the server. Let's Encrypt checks the domain over port 80, so the record must exist before the first start.
+- A domain whose DNS record points at the server, set up as in [The domain](#the-domain). Let's Encrypt checks the domain over port 80, so the record must exist before the first start.
 - Ports 80 and 443 open to the internet. No other port is published.
 - `git`, to fetch the code.
+
+## The domain
+
+`quran-tools.org` is registered at Cloudflare, and Cloudflare serves its DNS. The app runs on `satr.quran-tools.org`, and the bare domain sends visitors there.
+
+| Name | Type | Content | Proxy status | What it is |
+|---|---|---|---|---|
+| `satr.quran-tools.org` | A | `164.92.146.115` | DNS only | The app: `APP_DOMAIN` |
+| `quran-tools.org` | A | `164.92.146.115` | DNS only | Redirects to the app: `REDIRECT_DOMAINS` |
+
+To check that a record is live, look it up. It should print the server's address:
+
+```bash
+dig +short satr.quran-tools.org A
+```
+
+**Keep every record on "DNS only" (the grey cloud).** With Cloudflare's proxy on (the orange cloud), every request passes through Cloudflare first, and three things break:
+
+- Cloudflare's free plan refuses any request over 100 MB, so a large mushaf PDF never reaches the server. nginx itself allows 2 GB.
+- Cloudflare gives up on a request after 100 seconds, with error 524. Exports and bundles can take longer.
+- Traefik proves the domain to Let's Encrypt over plain HTTP on port 80. Cloudflare's "Always Use HTTPS" breaks that check, and its "Flexible" SSL mode loops for ever against Traefik's own redirect.
+
+**No AAAA record** unless ports 80 and 443 are open on the server's IPv6 address too. Let's Encrypt tries IPv6 first, and the certificate fails if nothing answers there.
+
+**Only `APP_DOMAIN` reaches Django.** Traefik answers the names in `REDIRECT_DOMAINS` itself, with a temporary redirect to the same path on `APP_DOMAIN`. So the settings name the app's domain everywhere, and the bare domain in one place only:
+
+| Where | Setting | Value |
+|---|---|---|
+| `.envs/.production/server.env` | `APP_DOMAIN` | `satr.quran-tools.org` |
+| the same file | `REDIRECT_DOMAINS` | `quran-tools.org` |
+| `.envs/.production/.django` | `ALLOWED_HOSTS` | `satr.quran-tools.org` |
+| the same file | `CSRF_TRUSTED_ORIGINS` | `https://satr.quran-tools.org` |
+| Google Cloud Console, if you use Google sign-in | Authorized redirect URI | `https://satr.quran-tools.org/_allauth/browser/v1/auth/provider/callback` |
+
+One name for the app means one login session and one Google redirect address. It also keeps Django's one-year HSTS header, which covers subdomains, on `satr.quran-tools.org`, instead of binding every future subdomain of `quran-tools.org` to it. The redirect is temporary (302), so browsers do not remember it, and the bare domain can serve something of its own later.
+
+**To add another name**, such as `www.quran-tools.org`: add its A record as above, add it to the list (`REDIRECT_DOMAINS=quran-tools.org,www.quran-tools.org`), and run `docker compose up -d traefik`. The redirect names share one certificate, separate from the app's: a name whose record is missing fails that certificate, never the app's.
 
 ## First deploy
 
@@ -56,7 +93,7 @@ Then edit the three files and replace every `CHANGE-ME`:
 
 | File | What to set |
 |---|---|
-| `.envs/.production/server.env` | `APP_DOMAIN` (the domain, no scheme) and `ACME_EMAIL` |
+| `.envs/.production/server.env` | `APP_DOMAIN` (the domain, no scheme), `REDIRECT_DOMAINS` (optional) and `ACME_EMAIL`. [The domain](#the-domain) has this server's values |
 | `.envs/.production/.django` | `SECRET_KEY`, `ALLOWED_HOSTS` (the same domain), `CSRF_TRUSTED_ORIGINS` (`https://` + the domain). Email and Google sign-in if you use them |
 | `.envs/.production/.postgres` | `POSTGRES_PASSWORD`. Letters and digits only |
 
@@ -92,10 +129,16 @@ docker compose run --rm django python manage.py seed_quran
 
 or bring your existing data instead: see [Moving your data to the server](#moving-your-data-to-the-server).
 
-**7. Create an admin account.**
+**7. Create an admin account, and name the site.**
 
 ```bash
 docker compose run --rm django python manage.py createsuperuser
+```
+
+allauth puts the name of Django's site in the subject and greeting of every email it sends, and `migrate` creates that site as `example.com`:
+
+```bash
+docker compose run --rm django python manage.py shell -c "from django.contrib.sites.models import Site; Site.objects.update_or_create(id=1, defaults={'domain': 'satr.quran-tools.org', 'name': 'SATR'})"
 ```
 
 **8. Start everything.**
@@ -112,11 +155,11 @@ docker compose ps
 
 Every service should be `running`. Then open `https://<your domain>`. The first request can take up to a minute while Traefik gets the certificate. Check these three, in this order:
 
-1. The site answers on HTTPS, and `http://` redirects to it.
+1. The site answers on HTTPS, and `http://` redirects to it. Each name in `REDIRECT_DOMAINS` lands on it too: `https://quran-tools.org/` on `https://satr.quran-tools.org/`.
 2. `https://<your domain>/admin/` shows the login page **with its styling**. A plain unstyled page means the static files are not served.
 3. Upload a mushaf PDF. A `413` error means the PDF is over nginx's limit: see [Settings worth knowing](#settings-worth-knowing).
 
-If the certificate does not arrive, read Traefik's log. The usual causes are a DNS record that does not point here yet, or a closed port 80.
+If the certificate does not arrive, read Traefik's log. The usual causes are a DNS record that does not point here yet, a record left on Cloudflare's proxy (the orange cloud), or a closed port 80.
 
 ```bash
 docker compose logs traefik
@@ -259,6 +302,7 @@ The image is pinned to one major version in `compose/production/postgres/Dockerf
 The images were built and the stack was started in the cloud, on Linux, without a public domain. So these are untested:
 
 - **The certificate.** Traefik asking Let's Encrypt for a certificate, and renewing it. It needs a real domain that points at the server.
+- **The redirect names.** The `REDIRECT_DOMAINS` part of `compose/production/traefik/dynamic.yml` was only rendered outside Traefik and checked as YAML. Traefik has not read it yet, and the redirect names' certificate has never been issued.
 - **A real mushaf.** Uploading a PDF of real size through Traefik and nginx, and a whole-mushaf run in the worker.
 - **A deploy over a running stack**, with a job in flight.
 - **Email and Google sign-in** from the production domain.
