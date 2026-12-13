@@ -6,6 +6,8 @@ import { baseLanguage } from "@/i18n/config";
 
 import { getSession } from "./auth";
 import { GALLERY_PAGE_SIZE, getGalleryItem, listGallery, type GalleryQuery } from "./gallery";
+import { getGalleryPage, listGalleryPages } from "./galleryPages";
+import { ApiError } from "./http";
 import { getMushaf, getStats, listActivity, listMushafs, listTemplates } from "./mushafs";
 import { getPage, listPages } from "./pages";
 import { getProcessJob, listRuns } from "./processing";
@@ -18,6 +20,8 @@ export const queryKeys = {
   mushafs: ["mushafs"] as const,
   gallery: (query: GalleryQuery) => ["gallery", query] as const,
   galleryItem: (id: string) => ["gallery", id] as const,
+  galleryPages: (id: string) => ["gallery", id, "pages"] as const,
+  galleryPage: (id: string, pageNumber: number) => ["gallery", id, "page", pageNumber] as const,
   mushaf: (id: string) => ["mushaf", id] as const,
   templates: (id: string) => ["mushaf", id, "templates"] as const,
   processedPages: (id: string) => ["mushaf", id, "processed-pages"] as const,
@@ -158,6 +162,45 @@ export function useGalleryItem(id: string, enabled = true) {
     queryFn: ({ signal }) => getGalleryItem(id, signal),
     enabled,
   });
+}
+
+/** A published mushaf's work changes rarely, and the server lets caches keep it
+ * five minutes: the viewer need not ask again sooner. */
+const GALLERY_PAGES_STALE_MS = 5 * 60 * 1000;
+
+/** A 404 is an answer (no such page yet, or not yours to see), not a hiccup. */
+function retryUnlessNotFound(failures: number, error: Error): boolean {
+  return !(error instanceof ApiError && error.status === 404) && failures < 2;
+}
+
+/** Every processed page's summary of a published mushaf, for the viewer. */
+export function useGalleryPages(id: string) {
+  return useQuery({
+    queryKey: queryKeys.galleryPages(id),
+    queryFn: ({ signal }) => listGalleryPages(id, signal),
+    staleTime: GALLERY_PAGES_STALE_MS,
+    retry: retryUnlessNotFound,
+  });
+}
+
+/** One page of a published mushaf as the viewer draws it. */
+export function useGalleryPage(id: string, pageNumber: number, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.galleryPage(id, pageNumber),
+    queryFn: ({ signal }) => getGalleryPage(id, pageNumber, signal),
+    staleTime: GALLERY_PAGES_STALE_MS,
+    retry: retryUnlessNotFound,
+    enabled,
+  });
+}
+
+/** The query `useGalleryPage` makes, for prefetching the pages either side. */
+export function galleryPageQuery(id: string, pageNumber: number) {
+  return {
+    queryKey: queryKeys.galleryPage(id, pageNumber),
+    queryFn: ({ signal }: { signal: AbortSignal }) => getGalleryPage(id, pageNumber, signal),
+    staleTime: GALLERY_PAGES_STALE_MS,
+  };
 }
 
 /** The signed-in user, or `null` when signed out.
