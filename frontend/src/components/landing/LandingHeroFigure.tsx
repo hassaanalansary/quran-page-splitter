@@ -1,9 +1,8 @@
 import { useTranslation } from "react-i18next";
 
+import { DrawnOrnament } from "./DrawnParts";
+import { WORD_BOX } from "./drawnStyles";
 import { HERO_LINES, SURA_TITLE, type DrawnItem } from "./quranSamples";
-
-/** A word's box, as the viewer draws it over a scan. */
-const WORD_BOX = "rounded-[2px] outline outline-[1.5px] outline-offset-1 outline-ov-word";
 
 // The legend sits on the deep band, so its swatches are the overlay colours lifted
 // towards white; on the page above they are drawn as they are.
@@ -86,17 +85,7 @@ export function LandingHeroFigure() {
 }
 
 function DrawnLineItem({ item }: { item: DrawnItem }) {
-  if ("ornament" in item) {
-    // The ornament closes its aya, so the cut comes after it: to its left.
-    return (
-      <span className="inline-flex flex-none items-center gap-1">
-        <span className="inline-flex h-[1.05em] w-[1.05em] items-center justify-center rounded-full border-2 border-ov-ornament text-[0.6em] leading-none">
-          {item.ornament}
-        </span>
-        <span className="h-[1.35em] w-0.5 bg-ov-aya-cut" />
-      </span>
-    );
-  }
+  if ("ornament" in item) return <DrawnOrnament number={item.ornament} />;
   return (
     <span className={`${WORD_BOX} ${item.lit ? "bg-[var(--ov-aya-lit)] px-1" : ""}`}>
       {item.word}

@@ -9,9 +9,9 @@ import { EXPORT_FORMAT_URL, SECTION_BOX } from "./landingStyles";
 const FOOTER_LINK =
   "cursor-pointer border-0 bg-transparent p-0 text-[13.5px] font-medium text-lapis-text no-underline hover:underline";
 
-/** What the name means, then the tutorial, the gallery, the export format, and the
- * other language and theme as words. */
-export function LandingFooter() {
+/** The public pages' footer: what the name means, then the tutorial, the gallery,
+ * the export format, and the other language and theme as words. */
+export function PublicFooter() {
   const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const otherLanguage = baseLanguage(i18n.language) === "ar" ? "en" : "ar";
@@ -22,10 +22,9 @@ export function LandingFooter() {
     >
       <span>{t("landing.footer.meaning")}</span>
       <nav aria-label={t("landing.footer.label")} className="flex flex-wrap gap-x-5 gap-y-2">
-        {/* A plain link until the tutorial's route exists. */}
-        <a href="/tutorial" className={FOOTER_LINK}>
+        <Link to="/tutorial" className={FOOTER_LINK}>
           {t("landing.nav.tutorial")}
-        </a>
+        </Link>
         <Link to="/gallery" className={FOOTER_LINK}>
           {t("landing.nav.gallery")}
         </Link>

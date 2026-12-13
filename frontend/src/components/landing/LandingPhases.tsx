@@ -1,5 +1,7 @@
+import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
+import { PHASES } from "@/components/app/shell/context";
 import { cn } from "@/lib/utils";
 
 import {
@@ -11,19 +13,7 @@ import {
   SECTION_INTRO,
   TEXT_LINK,
 } from "./landingStyles";
-
-// The app's three phases and six steps, named with the same keys the workspace's
-// spine uses, so a step is called the same thing here and inside the app.
-const PHASES = [
-  { phase: "prepare", steps: ["setup", "templates"] },
-  { phase: "linesAyat", steps: ["process", "review", "finalize"] },
-  { phase: "words", steps: ["ink"] },
-] as const;
-
-/** Each step's number in the whole pipeline, counted on across the phases. */
-const STEP_NUMBERS = new Map<string, number>(
-  PHASES.flatMap(({ steps }) => steps).map((step, index) => [step, index + 1]),
-);
+import { STEP_NUMBERS } from "./pipelineSteps";
 
 /** "How it works": the three phases with each step in a sentence, then the tutorial. */
 export function LandingPhases() {
@@ -41,7 +31,7 @@ export function LandingPhases() {
         </h2>
         <p className={`mb-8 max-w-[680px] ${SECTION_INTRO}`}>{t("landing.how.intro")}</p>
         <ol className={`m-0 list-none p-0 ${GRID_OF_300}`}>
-          {PHASES.map(({ phase, steps }, index) => (
+          {PHASES.map(({ key: phase, steps }, index) => (
             <li key={phase} className={`${LANDING_CARD} flex flex-col gap-3`}>
               <h3 className={cn(EYEBROW, "font-bold")}>
                 {t("landing.how.phase", {
@@ -65,10 +55,9 @@ export function LandingPhases() {
             </li>
           ))}
         </ol>
-        {/* A plain link until the tutorial's route exists. */}
-        <a href="/tutorial" className={`mt-6 inline-flex text-[15px] ${TEXT_LINK}`}>
+        <Link to="/tutorial" className={`mt-6 inline-flex text-[15px] ${TEXT_LINK}`}>
           {t("landing.how.tutorialLink")}
-        </a>
+        </Link>
       </div>
     </section>
   );

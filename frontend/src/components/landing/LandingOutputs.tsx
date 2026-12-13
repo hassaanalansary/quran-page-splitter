@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { DrawnMarkedWord } from "./DrawnParts";
+import { LIGHT_CHECKERBOARD } from "./drawnStyles";
 import {
   GRID_OF_280,
   LANDING_CARD,
@@ -9,16 +11,6 @@ import {
   SECTION_INTRO,
 } from "./landingStyles";
 import { AYA_SAMPLE, LINE_SAMPLES, MARKED_WORDS } from "./quranSamples";
-
-/** A transparent line image over a light checkerboard. Light in both themes: the
- * ink is dark, as it is in a real line PNG. */
-const LIGHT_CHECKERBOARD = {
-  backgroundColor: "var(--page)",
-  backgroundImage:
-    "linear-gradient(45deg, var(--band) 25%, transparent 25%, transparent 75%, var(--band) 75%), linear-gradient(45deg, var(--band) 25%, transparent 25%, transparent 75%, var(--band) 75%)",
-  backgroundSize: "14px 14px",
-  backgroundPosition: "0 0, 7px 7px",
-};
 
 const DRAWING = "h-24 rounded-md text-ov-body";
 const DRAWN_PAGE = `${DRAWING} border border-page-frame bg-page`;
@@ -84,22 +76,14 @@ export function LandingOutputs() {
           body={t("landing.what.words.body")}
           format="mushaf-export/v2"
         >
-          {/* Each word set twice in one place: whole, in the mark colour, then its
-              letters alone on top in ink, so only the marks keep their colour. */}
           <div
             aria-hidden="true"
             dir="rtl"
             lang="ar"
             className={`${DRAWN_PAGE} flex items-center justify-center gap-3.5 font-quran text-[30px]`}
           >
-            {MARKED_WORDS.map(({ marked, bare }) => (
-              <span
-                key={marked}
-                className="relative rounded-[2px] text-ov-mark outline outline-[1.5px] outline-offset-1 outline-ov-word"
-              >
-                {marked}
-                <span className="absolute inset-0 text-ov-body">{bare}</span>
-              </span>
+            {MARKED_WORDS.map((word) => (
+              <DrawnMarkedWord key={word.marked} marked={word.marked} bare={word.bare} />
             ))}
           </div>
         </OutputCard>

@@ -17,6 +17,7 @@ export const LANDING_CARD = "rounded-card border border-rule bg-card p-[22px]";
 
 // Cards as many to a row as fit at their least width, never wider than the screen.
 // Written out in full: Tailwind only finds class names it can read in the source.
+export const GRID_OF_220 = "grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))]";
 export const GRID_OF_260 = "grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))]";
 export const GRID_OF_280 = "grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))]";
 export const GRID_OF_300 = "grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))]";

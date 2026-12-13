@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown, Download, Eye } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { VIEWER_SECTION_ID } from "@/components/tutorial/tutorialSections";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -56,13 +57,13 @@ export function ViewerHeader({ item, pageNumber, pageHasLineImages }: Props) {
       </nav>
 
       <div className="flex flex-wrap items-center gap-2">
-        {/* A plain link until the tutorial route exists. */}
-        <a
-          href="/tutorial#viewer"
+        <Link
+          to="/tutorial"
+          hash={VIEWER_SECTION_ID}
           className="inline-flex h-[38px] items-center px-3 text-[13.5px] font-semibold text-ink-2 no-underline hover:text-ink"
         >
           {t("viewer.howToRead")}
-        </a>
+        </Link>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button

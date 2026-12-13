@@ -47,12 +47,16 @@ export const LINE_SAMPLES = ["ٱلْحَمْدُ لِلَّهِ رَبِّ ٱل�
 /** Al-Fatiha 5, as one aya box. */
 export const AYA_SAMPLE = "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ";
 
+/** The end of al-Baqara 2 and the start of 3, either side of an aya cut. */
+export const CUT_SAMPLE = { before: "هُدًى لِّلْمُتَّقِينَ", after: "ٱلَّذِينَ يُؤْمِنُونَ" };
+
 /** Three words of al-Baqara 5, each with its letters alone (the marks taken out),
- * so the drawing can set the marks in their own colour. */
+ * so the drawing can set the marks in their own colour, and the pieces of writing
+ * (PAWs) it prints as: a new piece starts after every letter that does not join on. */
 export const MARKED_WORDS = [
-  { marked: "هُدًى", bare: "هدى" },
-  { marked: "مِّن", bare: "من" },
-  { marked: "رَّبِّهِمْ", bare: "ربهم" },
+  { marked: "هُدًى", bare: "هدى", paws: 2 },
+  { marked: "مِّن", bare: "من", paws: 1 },
+  { marked: "رَّبِّهِمْ", bare: "ربهم", paws: 2 },
 ];
 
 /** The first word of al-Baqara 5, as the export's sample word. */

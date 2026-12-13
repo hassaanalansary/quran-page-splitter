@@ -40,13 +40,12 @@ export function LandingHero() {
             >
               {t("landing.hero.browse")}
             </Link>
-            {/* A plain link until the tutorial's route exists. */}
-            <a
-              href="/tutorial"
+            <Link
+              to="/tutorial"
               className="inline-flex h-12 items-center rounded-control border border-on-deep/40 px-[18px] text-[15px] font-semibold text-on-deep no-underline transition-colors hover:bg-on-deep/10"
             >
               {t("landing.hero.tutorial")}
-            </a>
+            </Link>
           </div>
         </div>
         <LandingHeroFigure />
