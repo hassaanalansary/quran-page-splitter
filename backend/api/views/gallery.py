@@ -10,7 +10,7 @@ import json
 import uuid
 from datetime import datetime
 
-from django.http import FileResponse, HttpRequest, HttpResponse, StreamingHttpResponse
+from django.http import FileResponse, HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.utils.http import content_disposition_header
 from ninja import Router, Schema
 from ninja.security import django_auth
@@ -20,6 +20,8 @@ from api.services import cloning as cloning_service
 from api.services import data_export as data_export_service
 from api.services import export as export_service
 from api.services import gallery as gallery_service
+from api.services import gallery_pages as gallery_pages_service
+from api.views.pages import PageSummaryOut
 
 router = Router(tags=["gallery"])
 
@@ -139,6 +141,39 @@ def gallery_export(
     # Through Django's helper: a mushaf's name is often Arabic, which a plain
     # ``filename="…"`` cannot carry in a header.
     response["Content-Disposition"] = content_disposition_header(as_attachment=True, filename=filename)
+    return response
+
+
+@router.get("/{mushaf_id}/pages", response=list[PageSummaryOut], auth=None)
+def gallery_pages(request: HttpRequest, response: HttpResponse, mushaf_id: uuid.UUID) -> list[dict]:
+    """Every processed page's summary (ayat, lines, suras), for the viewer's page
+    picker and "go to sura"."""
+    pages, cache_control = gallery_pages_service.list_published_pages(mushaf_id, user=optional_user(request))
+    response["Cache-Control"] = cache_control
+    return pages
+
+
+@router.get("/{mushaf_id}/pages/{page_number}/image", auth=None)
+def gallery_page_image(request: HttpRequest, mushaf_id: uuid.UUID, page_number: int) -> HttpResponse:
+    """A page's scan, rendered at the 300 dpi every coordinate is measured in."""
+    png, cache_control = gallery_pages_service.render_published_page_image(
+        mushaf_id, page_number, user=optional_user(request)
+    )
+    response = HttpResponse(png, content_type="image/png")
+    response["Cache-Control"] = cache_control
+    return response
+
+
+@router.get("/{mushaf_id}/pages/{page_number}", auth=None)
+def gallery_page(request: HttpRequest, mushaf_id: uuid.UUID, page_number: int) -> JsonResponse:
+    """Everything the read-only viewer draws for one page: its ``mushaf-export/v2``
+    document (docs/EXPORT_FORMAT.md), its line images' URLs, and its ayat's text and
+    endings. Returned as built, without a schema: the export's format is the contract."""
+    payload, cache_control = gallery_pages_service.build_published_page(
+        mushaf_id, page_number, user=optional_user(request)
+    )
+    response = JsonResponse(payload, json_dumps_params={"ensure_ascii": False})
+    response["Cache-Control"] = cache_control
     return response
 
 

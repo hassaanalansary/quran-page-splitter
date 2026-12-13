@@ -644,6 +644,14 @@ def _page(context: _Context, page: Page, *, images: bool, maps: bool) -> tuple[D
     return document, files
 
 
+def build_page_document(mushaf: Mushaf, page: Page) -> Doc:
+    """One page's ``mushaf-export/v2`` document on its own, as ``pages/page-NNNN.json``
+    holds it in the zip: no line images, no maps. For the public viewer, which draws
+    exactly what a download would carry."""
+    document, _files = _page(_Context.of(mushaf), page, images=False, maps=False)
+    return document
+
+
 # ---------------------------------------------------------------------------
 # The archive
 # ---------------------------------------------------------------------------

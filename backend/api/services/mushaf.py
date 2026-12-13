@@ -523,7 +523,7 @@ def upsert_template(
     return serialize_template(template)
 
 
-def render_page_image(mushaf_id: uuid.UUID, page_number: int, *, user: User) -> bytes:
+def render_page_image(mushaf_id: uuid.UUID, page_number: int, *, user: User | None) -> bytes:
     """Render a logical page to PNG bytes (honoring a per-page source override)."""
     mushaf = get_mushaf(mushaf_id, user=user, write=False)
     validators.validate_page_number(mushaf, page_number)

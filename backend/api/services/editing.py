@@ -30,7 +30,7 @@ def get_page_data(mushaf_id: uuid.UUID, page_number: int, *, user: User) -> dict
     return coordinates.page_to_dict(page)
 
 
-def list_pages(mushaf_id: uuid.UUID, *, user: User) -> list[dict]:
+def list_pages(mushaf_id: uuid.UUID, *, user: User | None) -> list[dict]:
     """Per-page summaries: review state + detection counts (rail map + Pages tab).
 
     ``ayat`` counts aya-closing segments (``has_separator=True``);
