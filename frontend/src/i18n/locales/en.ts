@@ -382,6 +382,109 @@ export const en = {
       note: "An aya that runs over several lines has one box per line. Pick a word to see its marks.",
     },
   },
+  // The public landing page: `/` for visitors signed out, and /about for everyone.
+  landing: {
+    nav: {
+      label: "Sections",
+      what: "What it makes",
+      how: "How it works",
+      tutorial: "Tutorial",
+      gallery: "Gallery",
+      developers: "For developers",
+    },
+    startMushaf: "Start a mushaf",
+    hero: {
+      tagline: "Segmenting Ayat Through Rasm",
+      title: "Keep the printed Mushaf exactly as it was written, and make every aya answer a tap.",
+      body: "SATR turns a scanned Mushaf PDF into transparent line images and the position of every line, aya, word and haraka on the page. A person reviews every step, and the finished work can be published for anyone to see and download.",
+      browse: "See published mushafs",
+      tutorial: "Read the tutorial",
+      figureLabel:
+        "Three lines of Surat al-Baqara with the boxes SATR finds drawn over them: each line, each word, the aya-end ornaments and the aya cuts, with the first aya selected.",
+      legendLabel: "Key",
+      legend: {
+        lines: "Lines",
+        selectedAya: "Selected aya",
+        ayaCuts: "Aya cuts",
+        words: "Words",
+        ornaments: "Ornaments",
+      },
+    },
+    why: {
+      eyebrow: "Why images, not fonts",
+      title: "A printed Mushaf is calligraphy. A font can only come close.",
+      hand: {
+        title: "Every letter is drawn by hand",
+        body: "One letter takes a different shape on every line, and the lines are justified in a way no layout engine reproduces. The scanned page keeps all of it.",
+      },
+      tap: {
+        title: "But a picture can't be tapped",
+        body: "To highlight an aya, jump to a verse or follow audio word by word, an app has to know where everything sits on the page.",
+      },
+      fit: {
+        title: "And a whole page won't fit every screen",
+        body: "Line by line, the image scales to the width and the gaps take the rest, so the page fills any window without stretching.",
+      },
+    },
+    what: {
+      title: "What SATR makes from your PDF",
+      intro: "Three layers of results, each checked by a person before it is exported.",
+      lines: {
+        title: "Lines",
+        body: "Every page cut into transparent line images, trimmed and cleaned by hand, that fill any screen without stretching.",
+      },
+      ayat: {
+        title: "Ayat",
+        body: "A box for every aya and a cut at every aya-end ornament, numbered across pages, for highlighting, audio sync and jumping to a verse.",
+      },
+      words: {
+        title: "Words and harakat",
+        body: "Word boxes over their own ink, and every mark inside them typed: fatha, kasra, shadda, sukun, small letters and pause signs.",
+      },
+    },
+    how: {
+      title: "From a scanned PDF to lines, ayat and words, in three phases",
+      intro:
+        "The engines do the measuring. You check and correct every page, and each page you confirm teaches the word engine for the pages after it.",
+      phase: "Phase {{number}} · {{name}}",
+      stepName: "{{number}}. {{name}}.",
+      steps: {
+        setup: "Upload the PDF and mark the pages where the Quran starts and ends.",
+        templates: "Cut one sura header and one aya-end ornament from the pages.",
+        process: "Run the line engine over a page range in the background.",
+        review: "Correct the lines, aya cuts and sura headers page by page.",
+        finalize: "Trim and erase each line, then export the line images.",
+        ink: "Find where each word ends and type every mark. Confirm the first pages by hand, then process the rest of the mushaf in one batch.",
+      },
+      tutorialLink: "Walk through every step in the tutorial",
+    },
+    gallery: {
+      title: "Published mushafs",
+      intro:
+        "Open any of them to see the work itself: lines, aya boxes, cuts, word boxes and harakat, page by page. No account needed.",
+      all: "Open the full gallery",
+      pages: "{{total}} pages",
+      openViewer: "Open viewer",
+      loadFailed: "Could not load the published mushafs.",
+    },
+    developers: {
+      title: "Built for Mushaf apps",
+      body: "Every box comes twice: in pixels of the page image and in pixels of its line PNG. Two pixel maps per line tell you which word, and which piece of ink, sits under any tap.",
+      coordinates: { name: "Coordinates JSON", detail: "with every aya box" },
+      lines: { name: "Line images", detail: "as transparent PNGs" },
+      export: { name: "Full export", detail: "with words, marks and maps" },
+      formatLink: "Read the export format",
+      sampleLabel:
+        "A word as the full export writes it, and how a position on the page becomes a position in the line PNG.",
+    },
+    footer: {
+      meaning: "SATR · سَطْر, a line of writing",
+      label: "More",
+      exportFormat: "Export format",
+      darkTheme: "Dark theme",
+      lightTheme: "Light theme",
+    },
+  },
   bundle: {
     title: "Work bundle",
     schema: "mushaf-work/v1",

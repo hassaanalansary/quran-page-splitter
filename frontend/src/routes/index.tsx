@@ -17,15 +17,26 @@ import {
   STATE_SECONDARY,
 } from "@/components/app/States";
 import { TopBar } from "@/components/app/TopBar";
+import { LandingPage } from "@/components/landing/LandingPage";
 import { useOtherLanguage } from "@/hooks/use-other-language";
-import { requireSessionOrGallery } from "@/lib/auth/guard";
-import { pageImageUrl, useMushafs, type Mushaf } from "@/lib/api";
+import { loadSession } from "@/lib/auth/guard";
+import { pageImageUrl, useMushafs, useSession, type Mushaf } from "@/lib/api";
 
 export const Route = createFileRoute("/")({
-  component: HomePage,
-  // Anonymous visitors land on the public gallery instead of a sign-in form.
-  beforeLoad: ({ context }) => requireSessionOrGallery(context.queryClient),
+  component: FrontDoor,
+  beforeLoad: async ({ context }) => {
+    await loadSession(context.queryClient);
+  },
 });
+
+/** The front door: signed out, the landing page (also at /about), so a stranger
+ * first learns what this is; signed in, the library of their mushafs. Read from the
+ * session query rather than decided once, so signing out here shows the landing
+ * page without a reload. */
+function FrontDoor() {
+  const { data: user } = useSession();
+  return user ? <HomePage /> : <LandingPage path="/" />;
+}
 
 function HomePage() {
   const { t } = useTranslation();

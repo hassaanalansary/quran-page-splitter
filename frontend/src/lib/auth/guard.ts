@@ -25,27 +25,19 @@ export async function requireSession(queryClient: QueryClient, next: string) {
   return user;
 }
 
-/** Guard for `/`, the app's front door.
+/** Resolve the session without requiring one: the user, or `null` signed out.
  *
- * Unlike `requireSession`, an anonymous visitor is sent to the **gallery**
- * rather than to the sign-in form. A stranger arriving at the site has no
- * reason to make an account before seeing what the thing produces, and a
- * login wall left `/gallery` undiscoverable — nothing linked to it except the
- * header of pages you had to sign in to reach.
- *
- * The gallery's own header carries the sign-in button, so the way in stays one
- * click away.
+ * For pages that show a visitor something else rather than sending them away:
+ * `/` is the landing page signed out and the library signed in, and `/about`
+ * changes its top bar. Resolving it before the route renders means neither
+ * flashes the signed-out version at someone who is signed in.
  */
-export async function requireSessionOrGallery(queryClient: QueryClient) {
-  const user = await queryClient.ensureQueryData({
+export async function loadSession(queryClient: QueryClient) {
+  return queryClient.ensureQueryData({
     queryKey: queryKeys.session,
     queryFn: () => getSession(),
     revalidateIfStale: true,
   });
-  if (!user) {
-    throw redirect({ to: "/gallery" });
-  }
-  return user;
 }
 
 /** Inverse guard for the /auth/* pages: someone who already has a session has

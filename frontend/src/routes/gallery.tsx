@@ -11,8 +11,8 @@ import { TopBar } from "@/components/app/TopBar";
  * `tsc` will not warn you about it either.
  *
  * Public — deliberately no `beforeLoad` guard. Anyone may browse and download;
- * only copying needs an account. This is also where anonymous visitors to `/`
- * are sent, so it doubles as the app's landing page.
+ * only copying needs an account. The landing page (`/` signed out, and `/about`)
+ * leads here.
  */
 export const Route = createFileRoute("/gallery")({ component: GalleryLayout });
 

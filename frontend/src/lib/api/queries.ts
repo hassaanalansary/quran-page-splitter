@@ -20,6 +20,7 @@ export const queryKeys = {
   mushafs: ["mushafs"] as const,
   gallery: (query: GalleryQuery) => ["gallery", query] as const,
   galleryItem: (id: string) => ["gallery", id] as const,
+  galleryNewest: (limit: number) => ["gallery", "newest", limit] as const,
   galleryPages: (id: string) => ["gallery", id, "pages"] as const,
   galleryPage: (id: string, pageNumber: number) => ["gallery", id, "page", pageNumber] as const,
   mushaf: (id: string) => ["mushaf", id] as const,
@@ -153,6 +154,16 @@ export function useGallery(query: GalleryQuery) {
     // A new filter keeps the old cards up until the new ones land, so the grid
     // does not flash to skeletons on every keystroke.
     placeholderData: keepPreviousData,
+  });
+}
+
+/** The newest few published mushafs, for the landing page's strip. Under the
+ * "gallery" key like the rest, so publishing or unpublishing refreshes it too. */
+export function useNewestPublished(limit: number) {
+  return useQuery({
+    queryKey: queryKeys.galleryNewest(limit),
+    queryFn: ({ signal }) => listGallery({ sort: "published", limit, offset: 0 }, signal),
+    staleTime: 5 * 60 * 1000,
   });
 }
 
