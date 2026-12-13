@@ -32,6 +32,7 @@ from api import i18n
 from api.models import INK_CROPPED_PNG_SIZES, PAGE_SIZED_PNG_SIZES, ActivityTypeChoices, Line, Page, Segment
 from api.services import activity, coordinates, pdf
 from api.services import mushaf as mushaf_service
+from api.services.media_urls import build_versioned_media_url
 from core.imaging import apply_eraser_stroke, find_edge_ink, find_ink, make_transparent
 
 #: Keep small archives in RAM; larger ones spill to a temp file on disk.
@@ -62,7 +63,7 @@ def export_lines(*, user: User, mushaf_id: uuid.UUID, page_number: int) -> dict:
     for line in lines:
         rgba = render_line_image(image, line, column)
         if str(line.pk) in erased:
-            cut_erased(rgba, _origin(line, column), erased[str(line.pk)])
+            cut_erased(rgba, find_line_image_origin(line, column), erased[str(line.pk)])
         trim_top = trim_bottom = 0
         if mushaf.line_png_size in INK_CROPPED_PNG_SIZES:
             rgba, trim_top, trim_bottom = crop_to_ink_rows(rgba)
@@ -80,15 +81,24 @@ def export_lines(*, user: User, mushaf_id: uuid.UUID, page_number: int) -> dict:
         # page (and through it the mushaf) once per line.
         line.page = page
         if canvas:
-            rgba = _pad_to(rgba, canvas)
+            rgba = pad_image_to_size(rgba, canvas)
         # Saved with the PNG below (line_png.save saves the row).
         line.line_png_trim_top, line.line_png_trim_bottom = trim_top, trim_bottom
-        png_bytes = _to_png_bytes(rgba)
+        png_bytes = encode_png_bytes(rgba)
         filename = f"page-{page_number:04d}/line-{line.line_number:02d}.png"
-        if line.line_png:
-            line.line_png.delete(save=False)
+        # The storage saves over a name already taken, so a re-export replaces the
+        # file in place. A row still pointing at a name from an older media layout
+        # would leave that file behind, so it goes once the new one is saved.
+        previous = line.line_png.name
         line.line_png.save(filename, ContentFile(png_bytes), save=True)
-        exported.append({"line_number": line.line_number, "line_png": line.line_png.url})
+        if previous and previous != line.line_png.name:
+            line.line_png.storage.delete(previous)
+        exported.append(
+            {
+                "line_number": line.line_number,
+                "line_png": build_versioned_media_url(line.line_png.name, line.updated_at),
+            }
+        )
 
     activity.emit(
         mushaf,
@@ -200,7 +210,7 @@ def _safe_filename(name: str) -> str:
     return cleaned.strip("-") or "mushaf"
 
 
-def _pad_to(rgba: Image.Image, size: tuple[int, int]) -> Image.Image:
+def pad_image_to_size(rgba: Image.Image, size: tuple[int, int]) -> Image.Image:
     """Centre ``rgba`` on a fully transparent canvas of ``size``.
 
     Padding only ever *adds* space — the caller sizes the canvas from the
@@ -230,7 +240,8 @@ def crop_to_ink_rows(rgba: Image.Image) -> tuple[Image.Image, int, int]:
     return rgba.crop((0, top, rgba.width, last + 1)), top, rgba.height - 1 - last
 
 
-def _to_png_bytes(rgba: Image.Image) -> bytes:
+def encode_png_bytes(rgba: Image.Image) -> bytes:
+    """A line image as PNG file bytes."""
     buffer = io.BytesIO()
     rgba.save(buffer, format="PNG")
     return buffer.getvalue()
@@ -276,13 +287,13 @@ def line_crop_box(image: Image.Image, line: Line, column: dict | None) -> tuple[
     """
     col_x = column["x"] if column else line.bbox_x
     col_w = column["w"] if column else line.bbox_w
-    left, top = _origin(line, column)
+    left, top = find_line_image_origin(line, column)
     right = min(image.width, col_x + col_w)
     bottom = min(image.height, line.bbox_y + line.bbox_h)
     return left, top, right, bottom
 
 
-def _origin(line: Line, column: dict | None) -> tuple[int, int]:
+def find_line_image_origin(line: Line, column: dict | None) -> tuple[int, int]:
     """The page x and y of a line image's top-left pixel, as ``render_line_image`` cuts it."""
     return max(0, column["x"] if column else line.bbox_x), max(0, line.bbox_y)
 

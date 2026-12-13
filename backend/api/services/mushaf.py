@@ -7,7 +7,6 @@ plain dicts also lives here so the engine and views stay decoupled from models.
 import logging
 import uuid
 
-from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import UploadedFile
 from django.db.models import Count, Exists, OuterRef, Q, Sum
@@ -30,6 +29,7 @@ from api.models import (
     VisibilityChoices,
 )
 from api.services import activity, pdf
+from api.services.media_urls import build_media_url, build_versioned_media_url
 from quran.models import Rawi, SuraAyaCount
 
 logger = logging.getLogger(__name__)
@@ -39,13 +39,6 @@ THUMBNAIL_DPI = 50
 #: How many of the latest checked pages must share a padding before it becomes the
 #: mushaf's usual one, applied to each page that opens in Finalize with none yet.
 USUAL_PADDING_STREAK = 3
-
-
-def _media_url(name: str | None) -> str | None:
-    """Absolute (leading-slash) media URL for a stored file name, or None."""
-    if not name:
-        return None
-    return "/" + (settings.MEDIA_URL + name).lstrip("/")
 
 
 def generate_thumbnail(mushaf: Mushaf) -> None:
@@ -111,7 +104,7 @@ def get_page(mushaf: Mushaf, page_number: int, *, message: str = "page_not_found
     return page
 
 
-def _serialize(row: dict) -> dict:
+def serialize_mushaf_row(row: dict) -> dict:
     """Shape an annotated ``.values()`` row into the API representation."""
     first = row["first_quran_pdf_page"]
     last = row["last_quran_pdf_page"]
@@ -125,7 +118,7 @@ def _serialize(row: dict) -> dict:
         "logical_page_count": last - first + 1,
         "processed_page_count": row["processed_page_count"],
         "reviewed_page_count": row["reviewed_page_count"],
-        "thumbnail_url": _media_url(row["thumbnail"]),
+        "thumbnail_url": build_media_url(row["thumbnail"]),
         "visibility": row["visibility"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
@@ -155,7 +148,7 @@ def list_mushafs(*, user: User, qiraa: str | None = None, pdf_sha256: str | None
         rows = rows.filter(rawi__name__iexact=qiraa)
     if pdf_sha256:
         rows = rows.filter(pdf_sha256=pdf_sha256)
-    return [_serialize(row) for row in rows]
+    return [serialize_mushaf_row(row) for row in rows]
 
 
 def get_mushaf_dict(mushaf_id: uuid.UUID, *, user: User) -> dict:
@@ -171,7 +164,7 @@ def get_mushaf_dict(mushaf_id: uuid.UUID, *, user: User) -> dict:
     )
     if row is None:
         raise HttpError(404, i18n.t("mushaf_not_found"))
-    return _serialize(row)
+    return serialize_mushaf_row(row)
 
 
 def get_mushaf_detail(mushaf_id: uuid.UUID, *, user: User) -> dict:
@@ -190,7 +183,7 @@ def get_mushaf_detail(mushaf_id: uuid.UUID, *, user: User) -> dict:
         counting_system = {"name": system.name, "name_arabic": system.name_arabic, "total_ayat": total or 0}
 
     data["counting_system"] = counting_system
-    data["pdf_url"] = _media_url(mushaf.pdf_file.name) if mushaf.pdf_file else None
+    data["pdf_url"] = build_media_url(mushaf.pdf_file.name)
     data["pdf_file_size"] = mushaf.pdf_file.size if mushaf.pdf_file else 0
     data["pdf_original_name"] = mushaf.pdf_original_name
     # So the details page can show the publish control without a second request.
@@ -360,9 +353,10 @@ def create_mushaf(
         # free — the same move services/cloning.py uses to duplicate a mushaf,
         # and what _delete_if_unshared already expects to find.
         #
-        # Two identical uploads racing here both miss and both write, leaving a
-        # suffixed second copy. That is exactly today's behaviour, so the race
-        # costs nothing that locking every upload would be worth.
+        # Two identical uploads racing here both miss and both write the same
+        # name, the second replacing the first with the same bytes. At worst the
+        # first one's thumbnail render reads a half-written file and fails, which
+        # is best-effort anyway, so locking every upload would not be worth it.
         mushaf.pdf_file.name = twin.pdf_file.name
     else:
         mushaf.pdf_file.save(f"{sha}.pdf", ContentFile(data), save=False)
@@ -466,11 +460,13 @@ def delete_mushaf(mushaf_id: uuid.UUID, *, user: User) -> None:
     mushaf.delete()
 
 
-def _serialize_template(template: Template) -> dict:
+def serialize_template(template: Template) -> dict:
+    """A template as the API shows it. A re-captured crop is saved over its old file,
+    so the image URL carries a version (``build_versioned_media_url``)."""
     return {
         "id": template.id,
         "type": template.type,
-        "image_url": _media_url(template.image.name) or "",
+        "image_url": build_versioned_media_url(template.image.name, template.updated_at) or "",
         "ignore_rects": template.ignore_rects,
     }
 
@@ -478,7 +474,7 @@ def _serialize_template(template: Template) -> dict:
 def list_templates(mushaf_id: uuid.UUID, *, user: User) -> list[dict]:
     """All saved templates for a mushaf (so the editor can rehydrate on revisit)."""
     mushaf = get_mushaf(mushaf_id, user=user, write=False)
-    return [_serialize_template(t) for t in mushaf.templates.order_by("type")]
+    return [serialize_template(t) for t in mushaf.templates.order_by("type")]
 
 
 def upsert_template(
@@ -512,9 +508,10 @@ def upsert_template(
         mushaf=mushaf, type=template_type, defaults={"ignore_rects": ignore_rect}
     )
     if image is not None:
-        # Django suffixes a new upload rather than overwriting, so every redrawn
-        # crop used to leave its predecessor behind forever. Only the row's
-        # current image is ever read, so the one it replaced can go.
+        # The storage saves over a name already taken, so a redrawn crop normally
+        # replaces "<type>.png" in place. A row saved before that may still point
+        # at a suffixed copy ("<type>_AbC1234.png"), which the new save leaves
+        # behind. Only the row's current image is ever read, so that one can go.
         superseded = template.image.name
         template.image.save(f"{template_type}.png", image, save=True)
         if superseded and superseded != template.image.name:
@@ -523,7 +520,7 @@ def upsert_template(
             except OSError:
                 logger.warning("Could not delete superseded template image %s", superseded)
     activity.emit(mushaf, ActivityTypeChoices.TEMPLATE_SAVED, {"template_type": template_type}, actor=user)
-    return _serialize_template(template)
+    return serialize_template(template)
 
 
 def render_page_image(mushaf_id: uuid.UUID, page_number: int, *, user: User) -> bytes:

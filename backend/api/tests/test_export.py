@@ -1,7 +1,9 @@
 """Tests for export.export_lines (transparent line PNGs) + the coordinates document."""
 
 import zipfile
+from pathlib import Path
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 from ninja.errors import HttpError
@@ -77,7 +79,26 @@ class ExportLinesTests(MediaTestCase):
     def test_exported_png_url_on_page_data(self):
         export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         data = coordinates.page_to_dict(self.page)
-        self.assertTrue(data["lines"][0]["line_png"].startswith(f"/media/mushafs/{self.mushaf.id}/lines/"))
+        line = self.page.lines.get(line_number=1)
+        self.assertEqual(
+            data["lines"][0]["line_png"],
+            f"/media/{line.line_png.name}?v={int(line.updated_at.timestamp() * 1000)}",
+        )
+
+    def test_re_export_saves_over_the_same_file(self):
+        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        name = self.page.lines.get(line_number=1).line_png.name
+        result = export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        line = self.page.lines.get(line_number=1)
+        self.assertEqual(line.line_png.name, name)
+        folder = Path(settings.MEDIA_ROOT) / Path(name).parent
+        self.assertEqual([path.name for path in folder.iterdir()], ["line-01.png"])
+        # The URL carries the version of this export, so a browser that kept the
+        # first cut fetches the new one.
+        self.assertEqual(
+            result["lines"][0]["line_png"],
+            f"/media/{name}?v={int(line.updated_at.timestamp() * 1000)}",
+        )
 
     def test_zip_bundles_exported_lines(self):
         export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())

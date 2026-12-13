@@ -1,7 +1,9 @@
 """Tests for api.services.mushaf (ORM + file handling)."""
 
 import uuid
+from pathlib import Path
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from ninja.errors import HttpError
 
@@ -340,7 +342,18 @@ class TemplateTests(MediaTestCase):
         first = self._upsert("aya_separator")
         updated = self._upsert("aya_separator", image=False, x=5, y=6, w=7, h=8)
         self.assertEqual(updated["ignore_rects"], {"x": 5, "y": 6, "w": 7, "h": 8})
-        self.assertEqual(updated["image_url"], first["image_url"])
+        # Same file; only the version after "?" moves, because the row changed.
+        self.assertEqual(updated["image_url"].split("?")[0], first["image_url"].split("?")[0])
+
+    def test_recapture_saves_over_the_same_file(self):
+        self._upsert("aya_separator")
+        name = Template.objects.get(mushaf_id=self.mushaf_id, type="aya_separator").image.name
+        out = self._upsert("aya_separator")
+        template = Template.objects.get(mushaf_id=self.mushaf_id, type="aya_separator")
+        self.assertEqual(template.image.name, name)
+        folder = Path(settings.MEDIA_ROOT) / Path(name).parent
+        self.assertEqual([path.name for path in folder.iterdir()], ["aya_separator.png"])
+        self.assertEqual(out["image_url"], f"/media/{name}?v={int(template.updated_at.timestamp() * 1000)}")
 
     def test_image_required_to_create(self):
         with self.assertRaises(HttpError):

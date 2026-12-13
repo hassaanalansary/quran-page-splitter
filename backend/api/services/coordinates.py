@@ -16,11 +16,11 @@ boxes, types, cuts, ``has_separator`` — and the walk turns that into numbers o
 
 from dataclasses import dataclass, field
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Prefetch, QuerySet
 
 from api.models import Line, LineTypeChoices, Mushaf, Page, ProcessingRun, Segment
+from api.services.media_urls import build_versioned_media_url
 from quran.models import SuraAyaCount
 
 # Engine line-type string -> DB LineTypeChoices value.
@@ -115,11 +115,12 @@ def page_to_dict(page: Page) -> dict:
         "lines_finalized": page.lines_finalized,
         "line_padding": page.line_padding,
         "sura_header_padding": page.sura_header_padding,
-        "lines": [_line_to_dict(line) for line in _ordered_lines(page)],
+        "lines": [serialize_line(line) for line in find_page_lines_in_order(page)],
     }
 
 
-def _ordered_lines(page: Page) -> QuerySet[Line]:
+def find_page_lines_in_order(page: Page) -> QuerySet[Line]:
+    """A page's lines by line number, with their segments and erase strokes."""
     return page.lines.order_by("line_number").prefetch_related(
         Prefetch("segments", queryset=Segment.objects.order_by("segment_order")),
         "erase_strokes",
@@ -152,7 +153,8 @@ def page_column(page: Page) -> dict | None:
     return {"x": left, "y": top, "w": right - left, "h": bottom - top}
 
 
-def _line_to_dict(line: Line) -> dict:
+def serialize_line(line: Line) -> dict:
+    """One line, its segments and its erase strokes, as the editor reads them."""
     return {
         "id": str(line.id),
         "line_number": line.line_number,
@@ -178,16 +180,10 @@ def _line_to_dict(line: Line) -> dict:
             {"brush_size": stroke.brush_size, "points": stroke.points} for stroke in line.erase_strokes.all()
         ],
         "erase_edge_ink": line.erase_edge_ink,
-        "line_png": _line_png_url(line),
+        # A re-export saves over the same file, so the URL carries the row's
+        # version (the export saves the row) and the browser fetches the new cut.
+        "line_png": build_versioned_media_url(line.line_png.name, line.updated_at),
     }
-
-
-def _line_png_url(line: Line) -> str | None:
-    """Leading-slash media URL of the exported PNG, or None if never exported."""
-    name = line.line_png.name
-    if not name:
-        return None
-    return "/" + (settings.MEDIA_URL + name).lstrip("/")
 
 
 # ---------------------------------------------------------------------------
@@ -238,7 +234,7 @@ def _exit_state(page: Page) -> tuple[int, int]:
 def _renumber_page(page: Page, sura: int, aya: int) -> tuple[bool, tuple[int, int]]:
     line_updates: list[Line] = []
     seg_updates: list[Segment] = []
-    for line in _ordered_lines(page):
+    for line in find_page_lines_in_order(page):
         if line.type == LineTypeChoices.SURA_HEADER and aya != 1:
             sura += 1
             aya = 1
