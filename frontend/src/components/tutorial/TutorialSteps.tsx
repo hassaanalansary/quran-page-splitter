@@ -43,8 +43,8 @@ function useStepContent(step: StepSlug): StepContent {
     { keys: ["V"], label: t("tutorial.keys.selectTool") },
     { keys: ["H"], label: t("tutorial.keys.handTool") },
     { keys: ["Space"], label: t("tutorial.keys.holdToPan") },
-    { keys: ["←"], label: t("tutorial.keys.previousPage") },
-    { keys: ["→"], label: t("tutorial.keys.nextPage") },
+    { keys: ["←"], label: t("tutorial.keys.nextPage") },
+    { keys: ["→"], label: t("tutorial.keys.previousPage") },
     { keys: ["Ctrl+wheel"], label: t("tutorial.keys.zoom") },
   ];
   const undoKeys: KeyRow[] = [
@@ -59,8 +59,8 @@ function useStepContent(step: StepSlug): StepContent {
         items: [t("guide.setup.s1"), t("guide.setup.s2"), t("guide.setup.s3")],
         tip: t("tour.setup.t3_body"),
         keys: [
-          { keys: ["←"], label: t("tutorial.keys.previousPage") },
-          { keys: ["→"], label: t("tutorial.keys.nextPage") },
+          { keys: ["←"], label: t("tutorial.keys.nextPage") },
+          { keys: ["→"], label: t("tutorial.keys.previousPage") },
           { keys: ["Home", "End"], label: t("tutorial.keys.setupEnds") },
         ],
         keysNote: t("tutorial.keys.setupNote"),

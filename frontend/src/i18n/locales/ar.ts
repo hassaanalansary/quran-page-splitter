@@ -526,7 +526,7 @@ export const ar: typeof en = {
       title: "المفاتيح",
       wheel: "عجلة الفأرة",
       previousPage: "الصفحة السابقة",
-      nextPage: "الصفحة التالية",
+      nextPage: "الصفحة التالية، بترتيب المصحف",
       selectTool: "التحديد: ارسم المربع واضبطه",
       handTool: "اليد: اسحب الصفحة",
       holdToPan: "اضغط مطوّلاً للتحريك لحظة",
@@ -554,8 +554,6 @@ export const ar: typeof en = {
       inkEscape: "أبعد السكين، ثم ألغِ التحديد",
       inkSave: "احفظ المسودة",
       inkNote: "مفاتيح الأسهم تتنقّل بين الحبر في وضع البقع.",
-      viewerNext: "الصفحة التالية، بترتيب المصحف",
-      viewerPrevious: "الصفحة السابقة",
       viewerClear: "ألغِ التحديد",
     },
     drawing: {

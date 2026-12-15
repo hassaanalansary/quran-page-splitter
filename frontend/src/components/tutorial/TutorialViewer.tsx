@@ -26,8 +26,8 @@ export function TutorialViewer() {
       </ul>
       <KeyTable
         rows={[
-          { keys: ["←"], label: t("tutorial.keys.viewerNext") },
-          { keys: ["→"], label: t("tutorial.keys.viewerPrevious") },
+          { keys: ["←"], label: t("tutorial.keys.nextPage") },
+          { keys: ["→"], label: t("tutorial.keys.previousPage") },
           { keys: ["Esc"], label: t("tutorial.keys.viewerClear") },
           { keys: ["Ctrl+wheel"], label: t("tutorial.keys.zoom") },
         ]}

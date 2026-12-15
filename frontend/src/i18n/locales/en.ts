@@ -543,7 +543,7 @@ export const en = {
       title: "Keys",
       wheel: "wheel",
       previousPage: "Previous page",
-      nextPage: "Next page",
+      nextPage: "Next page, in the mushaf's order",
       selectTool: "Select: draw and adjust the box",
       handTool: "Hand: drag the page around",
       holdToPan: "Hold to pan for a moment",
@@ -571,8 +571,6 @@ export const en = {
       inkEscape: "Put the knife away, then clear the selection",
       inkSave: "Save the draft",
       inkNote: "The arrow keys move through the ink in Blobs mode.",
-      viewerNext: "The next page, in the mushaf's order",
-      viewerPrevious: "The previous page",
       viewerClear: "Clear the selection",
     },
     drawing: {
