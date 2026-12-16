@@ -4,7 +4,11 @@ import inkBlobsModeImage from "@/assets/tutorial/ink-blobs-mode.png";
 import linesTrimAndEraseImage from "@/assets/tutorial/lines-trim-and-erase.png";
 import processSettingsImage from "@/assets/tutorial/process-settings.png";
 import reviewLineAndCutsImage from "@/assets/tutorial/review-line-and-cuts.png";
-import setupPageRangeImage from "@/assets/tutorial/setup-page-range.png";
+import setupMarkFirstPageImage from "@/assets/tutorial/setup-mark-first-page.png";
+import setupMarkLastPageImage from "@/assets/tutorial/setup-mark-last-page.png";
+import templatesAyaSeparatorImage from "@/assets/tutorial/templates-aya-separator.png";
+import templatesRubHizbSymbolImage from "@/assets/tutorial/templates-rub-hizb-symbol.png";
+import templatesSajdaSymbolImage from "@/assets/tutorial/templates-sajda-symbol.png";
 import templatesSuraHeaderImage from "@/assets/tutorial/templates-sura-header.png";
 
 import type { StepSlug } from "@/components/app/details/helpers";
@@ -15,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { TUTORIAL_HEADING, TutorialCard } from "./TutorialCard";
 import { KeyTable, type KeyRow } from "./TutorialKeys";
+import { StepScreenshots, type StepImage } from "./TutorialScreenshots";
 import { STEP_SECTION_IDS } from "./tutorialSections";
 
 /** What one step's section says. Steps 1 to 5 read the in-app guide's own strings
@@ -26,8 +31,8 @@ interface StepContent {
   tip: string;
   keys: KeyRow[];
   keysNote?: string;
-  /** A screenshot of the step, at the window size it was taken. */
-  screenshot: string;
+  /** Screenshots of the step, in the order its list goes through them. */
+  screenshots: StepImage[];
 }
 
 // Every shortcut below was checked against its handler:
@@ -63,7 +68,18 @@ function useStepContent(step: StepSlug): StepContent {
           { keys: ["Home", "End"], label: t("tutorial.keys.setupEnds") },
         ],
         keysNote: t("tutorial.keys.setupNote"),
-        screenshot: setupPageRangeImage,
+        screenshots: [
+          {
+            src: setupMarkFirstPageImage,
+            alt: t("tutorial.screenshots.setupFirst"),
+            label: t("tutorial.screenshotLabels.setupFirst"),
+          },
+          {
+            src: setupMarkLastPageImage,
+            alt: t("tutorial.screenshots.setupLast"),
+            label: t("tutorial.screenshotLabels.setupLast"),
+          },
+        ],
       };
     case "templates":
       return {
@@ -77,7 +93,28 @@ function useStepContent(step: StepSlug): StepContent {
         ],
         tip: t("tour.templates.t2_body"),
         keys: pageStageKeys,
-        screenshot: templatesSuraHeaderImage,
+        screenshots: [
+          {
+            src: templatesSuraHeaderImage,
+            alt: t("tutorial.screenshots.templates"),
+            label: t("templates.name_sura_header"),
+          },
+          {
+            src: templatesAyaSeparatorImage,
+            alt: t("tutorial.screenshots.templatesAya"),
+            label: t("templates.name_aya_separator"),
+          },
+          {
+            src: templatesSajdaSymbolImage,
+            alt: t("tutorial.screenshots.templatesSajda"),
+            label: t("templates.name_sajda"),
+          },
+          {
+            src: templatesRubHizbSymbolImage,
+            alt: t("tutorial.screenshots.templatesRub"),
+            label: t("templates.name_rub_hizb"),
+          },
+        ],
       };
     case "process":
       return {
@@ -91,7 +128,7 @@ function useStepContent(step: StepSlug): StepContent {
         ],
         tip: t("tour.process.t4_body"),
         keys: pageStageKeys,
-        screenshot: processSettingsImage,
+        screenshots: [{ src: processSettingsImage, alt: t("tutorial.screenshots.process") }],
       };
     case "review":
       return {
@@ -113,7 +150,7 @@ function useStepContent(step: StepSlug): StepContent {
           { keys: ["Ctrl+wheel"], label: t("tutorial.keys.zoom") },
           ...undoKeys,
         ],
-        screenshot: reviewLineAndCutsImage,
+        screenshots: [{ src: reviewLineAndCutsImage, alt: t("tutorial.screenshots.review") }],
       };
     case "finalize":
       return {
@@ -133,7 +170,7 @@ function useStepContent(step: StepSlug): StepContent {
           { keys: ["Ctrl+wheel"], label: t("tutorial.keys.zoom") },
           ...undoKeys,
         ],
-        screenshot: linesTrimAndEraseImage,
+        screenshots: [{ src: linesTrimAndEraseImage, alt: t("tutorial.screenshots.finalize") }],
       };
     case "ink":
       return {
@@ -162,7 +199,7 @@ function useStepContent(step: StepSlug): StepContent {
           ...undoKeys,
         ],
         keysNote: t("tutorial.keys.inkNote"),
-        screenshot: inkBlobsModeImage,
+        screenshots: [{ src: inkBlobsModeImage, alt: t("tutorial.screenshots.ink") }],
       };
   }
 }
@@ -203,24 +240,8 @@ function TutorialStep({ step, phase }: { step: StepSlug; phase: (typeof PHASES)[
           <b className="font-semibold text-gold-text">{t("tutorial.tip")}</b> {content.tip}
         </p>
       </div>
-      <StepScreenshot src={content.screenshot} alt={t(`tutorial.screenshots.${step}`)} />
+      <StepScreenshots images={content.screenshots} title={content.title} />
       <KeyTable rows={content.keys} note={content.keysNote} />
     </TutorialCard>
-  );
-}
-
-/** A whole-window screenshot, as wide as the card. Its interface text is small at
- * this size, so it links to the full-size image. */
-function StepScreenshot({ src, alt }: { src: string; alt: string }) {
-  return (
-    <a href={src} target="_blank" rel="noopener" className="block cursor-zoom-in">
-      <img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        className="block h-auto w-full rounded-lg border border-rule shadow-[var(--shadow-card)]"
-      />
-    </a>
   );
 }

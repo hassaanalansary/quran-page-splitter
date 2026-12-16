@@ -72,9 +72,13 @@ function SignInPanel() {
 
   return (
     <>
-      <div className="flex items-center gap-[18px]">
+      <Link
+        to="/"
+        aria-label={t("topBar.home")}
+        className="flex items-center gap-[18px] self-start text-on-deep no-underline transition-opacity hover:opacity-90"
+      >
         <SatrSymbol size={72} />
-        <div role="img" aria-label={t("common.appName")} className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <SatrWordmark height={31.68} />
           <span className="text-[14px] text-on-deep-2">
             <span lang="ar" className="font-quran text-[18px]">
@@ -83,7 +87,7 @@ function SignInPanel() {
             · {t("auth.panel.meaning")}
           </span>
         </div>
-      </div>
+      </Link>
       <p className="m-0 max-w-[460px] font-display text-[26px] font-medium leading-[1.35]">
         {t("auth.panel.tagline")}
       </p>

@@ -5,7 +5,9 @@ import { GRID_OF_220 } from "@/components/landing/landingStyles";
 
 import { TUTORIAL_HEADING, TutorialCard } from "./TutorialCard";
 
-const NEEDS = ["pdf", "account", "qiraa"] as const;
+// In the order you meet them: the account comes first, then the PDF and the qiraa,
+// which are picked in the same form when the mushaf is created.
+const NEEDS = ["account", "pdf", "qiraa"] as const;
 
 /** "Before you start": what you need, where the in-app guides are, and Ctrl on a Mac. */
 export function TutorialStart() {

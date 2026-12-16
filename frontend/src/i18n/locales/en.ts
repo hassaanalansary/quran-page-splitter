@@ -574,8 +574,16 @@ export const en = {
     },
     // Alt text for each step's screenshot, keyed by step.
     screenshots: {
-      setup:
-        "The Setup step: the PDF's pages in a filmstrip that runs right to left, and the first and last Quran pages entered beside it.",
+      setupFirst:
+        "Setup on a new mushaf: the range is still the whole PDF, and al-Fatiha, on PDF page 2 after the cover, is about to be set as the first Quran page.",
+      setupLast:
+        "Then PDF page 522, the last with Quran text, is about to be set as the last page. The first is already marked, and the new range is waiting to be saved.",
+      templatesAya:
+        "The aya separator: a tight box around one ۝, and in the panel the number inside it marked as the variable area, so every aya's marker is found whatever its number.",
+      templatesSajda:
+        "The sajda symbol, which is optional, boxed where it is printed among the words, with its crop in the panel.",
+      templatesRub:
+        "The rub' al-hizb symbol, which is optional, boxed among the words, with its crop in the panel.",
       templates:
         "The Templates step: a tight box around a sura header, and the captured header in the panel with its variable area, the sura's name and number, marked in red.",
       process:
@@ -585,6 +593,18 @@ export const en = {
       finalize:
         "The Lines step on al-Fatiha: the third line selected, showing how tall it is, beside its padding, Erase edge ink and the eraser.",
       ink: "The Ink step in Blobs mode: every word boxed with its PAW count, bodies in black and marks in teal, and a selected pause sign being typed in the panel below.",
+    },
+    // The short names a step's screenshots go by, when it has several.
+    screenshotLabels: {
+      setupFirst: "The first Quran page",
+      setupLast: "The last Quran page",
+    },
+    // The filmstrip and the dialog that show a step's screenshots.
+    images: {
+      label: "Screenshots of this step",
+      previous: "Previous screenshot",
+      next: "Next screenshot",
+      count: "{{n}} of {{total}}",
     },
     publish: {
       title: "Export and publish",
@@ -2279,6 +2299,7 @@ export const en = {
     },
     stepEyebrow: "Step {{n}} · {{name}}",
     gotIt: "Got it",
+    openTutorial: "This step in the tutorial",
   },
   tips: {
     firstPage:

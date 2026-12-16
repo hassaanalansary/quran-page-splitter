@@ -1,10 +1,12 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { Link } from "@tanstack/react-router";
 import { HelpCircle, Lightbulb } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { DIALOG_PRIMARY, SatrDialogClose, SatrDialogFrame } from "@/components/app/SatrDialog";
 import { PHASES, useShellStep } from "@/components/app/shell/context";
+import { STEP_SECTION_IDS } from "@/components/tutorial/tutorialSections";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { OPEN_GUIDE_EVENT } from "@/lib/guide";
 import { readFlag, writeFlag } from "@/lib/prefs";
@@ -111,20 +113,32 @@ function GuideDialog({ items, onReplayTour }: { items: string[]; onReplayTour?: 
           ))}
         </ol>
         <div className="flex flex-none items-center justify-between gap-3 border-t border-rule-soft bg-sheet px-5 py-3">
-          {onReplayTour ? (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onReplayTour();
-              }}
-              className="h-[38px] cursor-pointer px-1 text-[13.5px] font-semibold text-lapis-text hover:underline"
-            >
-              {t("guide.replayTour")}
-            </button>
-          ) : (
-            <span />
-          )}
+          <div className="flex flex-wrap items-center gap-x-4">
+            {onReplayTour && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onReplayTour();
+                }}
+                className="h-[38px] cursor-pointer px-1 text-[13.5px] font-semibold text-lapis-text hover:underline"
+              >
+                {t("guide.replayTour")}
+              </button>
+            )}
+            {/* In a new tab, so the step's canvas and any unsaved work stay put. */}
+            {step && (
+              <Link
+                to="/tutorial"
+                hash={STEP_SECTION_IDS[step]}
+                target="_blank"
+                rel="noopener"
+                className="inline-flex h-[38px] items-center px-1 text-[13.5px] font-semibold text-lapis-text no-underline hover:underline"
+              >
+                {t("guide.openTutorial")}
+              </Link>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setOpen(false)}
