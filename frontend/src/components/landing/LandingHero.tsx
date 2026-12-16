@@ -1,13 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
+import { TextWithAppName } from "@/components/app/TextWithAppName";
 import { OrnamentStrip } from "@/components/app/Ornament";
 
 import { LandingHeroFigure } from "./LandingHeroFigure";
 import { SECTION_BOX } from "./landingStyles";
 
 /** The deep band at the top: the name and what it stands for, the headline, what
- * SATR does, the two ways on (the gallery, the tutorial) and a drawn page. */
+ * SATR does, the two ways on (the gallery, the tutorial) and a real processed page. */
 export function LandingHero() {
   const { t, i18n } = useTranslation();
 
@@ -31,7 +32,7 @@ export function LandingHero() {
             {t("landing.hero.title")}
           </h1>
           <p className="m-0 max-w-[560px] text-[17px] leading-[1.6] text-on-deep-2 sm:text-[18px]">
-            {t("landing.hero.body")}
+            <TextWithAppName text={t("landing.hero.body")} onDeep />
           </p>
           <div className="mt-1.5 flex flex-wrap gap-3">
             <Link

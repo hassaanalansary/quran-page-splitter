@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
+import { TextWithAppName } from "@/components/app/TextWithAppName";
 import { baseLanguage } from "@/i18n/config";
 import { setThemePreference, useTheme } from "@/lib/theme";
 
@@ -20,7 +21,9 @@ export function PublicFooter() {
     <footer
       className={`${SECTION_BOX} flex flex-wrap items-center justify-between gap-x-7 gap-y-3 pb-10 pt-8 text-[13.5px] text-ink-3`}
     >
-      <span>{t("landing.footer.meaning")}</span>
+      <span>
+        <TextWithAppName text={t("landing.footer.meaning")} />
+      </span>
       <nav aria-label={t("landing.footer.label")} className="flex flex-wrap gap-x-5 gap-y-2">
         <Link to="/tutorial" className={FOOTER_LINK}>
           {t("landing.nav.tutorial")}

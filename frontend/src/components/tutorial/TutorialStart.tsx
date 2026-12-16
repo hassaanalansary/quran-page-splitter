@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { TextWithAppName } from "@/components/app/TextWithAppName";
 import { GRID_OF_220 } from "@/components/landing/landingStyles";
 
 import { TUTORIAL_HEADING, TutorialCard } from "./TutorialCard";
@@ -22,7 +23,7 @@ export function TutorialStart() {
               {t(`tutorial.start.${need}.title`)}
             </h3>
             <p className="m-0 text-[14px] leading-[1.55] text-ink-2">
-              {t(`tutorial.start.${need}.body`)}
+              <TextWithAppName text={t(`tutorial.start.${need}.body`)} />
             </p>
           </div>
         ))}

@@ -399,16 +399,9 @@ export const en = {
       body: "SATR turns a scanned Mushaf PDF into transparent line images and the position of every line, aya, word and haraka on the page. A person reviews every step, and the finished work can be published for anyone to see and download.",
       browse: "See published mushafs",
       tutorial: "Read the tutorial",
-      figureLabel:
-        "Three lines of Surat al-Baqara with the boxes SATR finds drawn over them: each line, each word, the aya-end ornaments and the aya cuts, with the first aya selected.",
-      legendLabel: "Key",
-      legend: {
-        lines: "Lines",
-        selectedAya: "Selected aya",
-        ayaCuts: "Aya cuts",
-        words: "Words",
-        ornaments: "Ornaments",
-      },
+      imageAlt:
+        "The first three ayat of Surat al-Baqara on a scanned Mushaf page, with a box around every word.",
+      caption: "A real page, with every word boxed by SATR.",
     },
     why: {
       eyebrow: "Why images, not fonts",
@@ -432,14 +425,20 @@ export const en = {
       lines: {
         title: "Lines",
         body: "Every page cut into transparent line images, trimmed and cleaned by hand, that fill any screen without stretching.",
+        imageAlt:
+          "The Lines step with the middle line selected: its box marks where the line image starts and ends, and how tall it is in pixels.",
       },
       ayat: {
         title: "Ayat",
         body: "A box for every aya and a cut at every aya-end ornament, numbered across pages, for highlighting, audio sync and jumping to a verse.",
+        imageAlt:
+          "Three lines of Surat al-Baqara in the Review step: a cut after each aya-end ornament and a number on every part of an aya, with the middle line selected.",
       },
       words: {
         title: "Words and harakat",
         body: "Word boxes over their own ink, and every mark inside them typed: fatha, kasra, shadda, sukun, small letters and pause signs.",
+        imageAlt:
+          "Three lines of Surat al-Baqara with the page faded but for one word, each of its marks in its own colour.",
       },
     },
     how: {
@@ -573,11 +572,19 @@ export const en = {
       inkNote: "The arrow keys move through the ink in Blobs mode.",
       viewerClear: "Clear the selection",
     },
-    drawing: {
-      first: "First",
-      last: "Last",
-      templates: "Blue: the capture · red: the variable area",
-      lines: "{{file}} · drag the blue edges to trim",
+    // Alt text for each step's screenshot, keyed by step.
+    screenshots: {
+      setup:
+        "The Setup step: the PDF's pages in a filmstrip that runs right to left, and the first and last Quran pages entered beside it.",
+      templates:
+        "The Templates step: a tight box around a sura header, and the captured header in the panel with its variable area, the sura's name and number, marked in red.",
+      process:
+        "The Process step: a page beside the page range, the sura and aya it starts at, and the detection settings.",
+      review:
+        "The Review step: the page's lines with a number on every part of an aya and the aya cuts in red; the third line is selected and open in the panel with its separator.",
+      finalize:
+        "The Lines step on al-Fatiha: the third line selected, showing how tall it is, beside its padding, Erase edge ink and the eraser.",
+      ink: "The Ink step in Blobs mode: every word boxed with its PAW count, bodies in black and marks in teal, and a selected pause sign being typed in the panel below.",
     },
     publish: {
       title: "Export and publish",

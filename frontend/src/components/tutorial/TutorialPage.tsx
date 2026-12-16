@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
+import { TextWithAppName } from "@/components/app/TextWithAppName";
 import { OrnamentStrip } from "@/components/app/Ornament";
 import { SECTION_BOX } from "@/components/landing/landingStyles";
 import {
@@ -28,7 +29,7 @@ export function TutorialPage() {
     <div className="min-h-screen bg-paper text-ink">
       <PublicTopBar navLabel={t("tutorial.nav.label")}>
         <Link to="/about" className={PUBLIC_NAV_LINK}>
-          {t("tutorial.nav.about")}
+          <TextWithAppName text={t("tutorial.nav.about")} />
         </Link>
         <Link to="/tutorial" aria-current="page" className={PUBLIC_NAV_CURRENT}>
           {t("landing.nav.tutorial")}

@@ -1,5 +1,11 @@
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+
+import inkBlobsModeImage from "@/assets/tutorial/ink-blobs-mode.png";
+import linesTrimAndEraseImage from "@/assets/tutorial/lines-trim-and-erase.png";
+import processSettingsImage from "@/assets/tutorial/process-settings.png";
+import reviewLineAndCutsImage from "@/assets/tutorial/review-line-and-cuts.png";
+import setupPageRangeImage from "@/assets/tutorial/setup-page-range.png";
+import templatesSuraHeaderImage from "@/assets/tutorial/templates-sura-header.png";
 
 import type { StepSlug } from "@/components/app/details/helpers";
 import { PHASES } from "@/components/app/shell/context";
@@ -8,14 +14,6 @@ import { STEP_NUMBERS } from "@/components/landing/pipelineSteps";
 import { cn } from "@/lib/utils";
 
 import { TUTORIAL_HEADING, TutorialCard } from "./TutorialCard";
-import {
-  InkDrawing,
-  LinesDrawing,
-  ProcessDrawing,
-  ReviewDrawing,
-  SetupDrawing,
-  TemplatesDrawing,
-} from "./TutorialDrawings";
 import { KeyTable, type KeyRow } from "./TutorialKeys";
 import { STEP_SECTION_IDS } from "./tutorialSections";
 
@@ -28,7 +26,8 @@ interface StepContent {
   tip: string;
   keys: KeyRow[];
   keysNote?: string;
-  drawing: ReactNode;
+  /** A screenshot of the step, at the window size it was taken. */
+  screenshot: string;
 }
 
 // Every shortcut below was checked against its handler:
@@ -64,7 +63,7 @@ function useStepContent(step: StepSlug): StepContent {
           { keys: ["Home", "End"], label: t("tutorial.keys.setupEnds") },
         ],
         keysNote: t("tutorial.keys.setupNote"),
-        drawing: <SetupDrawing />,
+        screenshot: setupPageRangeImage,
       };
     case "templates":
       return {
@@ -78,7 +77,7 @@ function useStepContent(step: StepSlug): StepContent {
         ],
         tip: t("tour.templates.t2_body"),
         keys: pageStageKeys,
-        drawing: <TemplatesDrawing />,
+        screenshot: templatesSuraHeaderImage,
       };
     case "process":
       return {
@@ -92,7 +91,7 @@ function useStepContent(step: StepSlug): StepContent {
         ],
         tip: t("tour.process.t4_body"),
         keys: pageStageKeys,
-        drawing: <ProcessDrawing />,
+        screenshot: processSettingsImage,
       };
     case "review":
       return {
@@ -114,7 +113,7 @@ function useStepContent(step: StepSlug): StepContent {
           { keys: ["Ctrl+wheel"], label: t("tutorial.keys.zoom") },
           ...undoKeys,
         ],
-        drawing: <ReviewDrawing />,
+        screenshot: reviewLineAndCutsImage,
       };
     case "finalize":
       return {
@@ -134,7 +133,7 @@ function useStepContent(step: StepSlug): StepContent {
           { keys: ["Ctrl+wheel"], label: t("tutorial.keys.zoom") },
           ...undoKeys,
         ],
-        drawing: <LinesDrawing />,
+        screenshot: linesTrimAndEraseImage,
       };
     case "ink":
       return {
@@ -163,7 +162,7 @@ function useStepContent(step: StepSlug): StepContent {
           ...undoKeys,
         ],
         keysNote: t("tutorial.keys.inkNote"),
-        drawing: <InkDrawing />,
+        screenshot: inkBlobsModeImage,
       };
   }
 }
@@ -186,28 +185,42 @@ function TutorialStep({ step, phase }: { step: StepSlug; phase: (typeof PHASES)[
 
   return (
     <TutorialCard id={id} className="gap-6">
-      <div className="flex flex-wrap gap-6">
-        <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-3">
-          <p className={cn(EYEBROW, "font-bold")}>
-            {t("guide.stepEyebrow", { n: STEP_NUMBERS.get(step), name: t(`shell.phase.${phase}`) })}
-          </p>
-          <h2 id={`${id}-heading`} className={TUTORIAL_HEADING}>
-            {content.title}
-          </h2>
-          <ol className="m-0 flex list-decimal flex-col gap-2 ps-5 text-[15px] leading-[1.55] text-ink-2 marker:text-ink-4">
-            {content.items.map((item) => (
-              <li key={item} className="ps-1">
-                {item}
-              </li>
-            ))}
-          </ol>
-          <p className="m-0 rounded-control bg-gold-wash px-3 py-2.5 text-[13.5px] leading-normal text-ink-2">
-            <b className="font-semibold text-gold-text">{t("tutorial.tip")}</b> {content.tip}
-          </p>
-        </div>
-        {content.drawing}
+      <div className="flex min-w-0 max-w-[720px] flex-col gap-3">
+        <p className={cn(EYEBROW, "font-bold")}>
+          {t("guide.stepEyebrow", { n: STEP_NUMBERS.get(step), name: t(`shell.phase.${phase}`) })}
+        </p>
+        <h2 id={`${id}-heading`} className={TUTORIAL_HEADING}>
+          {content.title}
+        </h2>
+        <ol className="m-0 flex list-decimal flex-col gap-2 ps-5 text-[15px] leading-[1.55] text-ink-2 marker:text-ink-4">
+          {content.items.map((item) => (
+            <li key={item} className="ps-1">
+              {item}
+            </li>
+          ))}
+        </ol>
+        <p className="m-0 rounded-control bg-gold-wash px-3 py-2.5 text-[13.5px] leading-normal text-ink-2">
+          <b className="font-semibold text-gold-text">{t("tutorial.tip")}</b> {content.tip}
+        </p>
       </div>
+      <StepScreenshot src={content.screenshot} alt={t(`tutorial.screenshots.${step}`)} />
       <KeyTable rows={content.keys} note={content.keysNote} />
     </TutorialCard>
+  );
+}
+
+/** A whole-window screenshot, as wide as the card. Its interface text is small at
+ * this size, so it links to the full-size image. */
+function StepScreenshot({ src, alt }: { src: string; alt: string }) {
+  return (
+    <a href={src} target="_blank" rel="noopener" className="block cursor-zoom-in">
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        className="block h-auto w-full rounded-lg border border-rule shadow-[var(--shadow-card)]"
+      />
+    </a>
   );
 }
