@@ -61,3 +61,15 @@ OPENCV_ACCEL=cpu
 #   https://CHANGE-ME.example.com/_allauth/browser/v1/auth/provider/callback
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
+
+
+# --- Cloudflare R2 (S3-compatible file storage) ---------------------------
+# One public bucket for every upload and export, served at R2_PUBLIC_DOMAIN.
+# The keys come from an Account API token with Object Read & Write on that
+# bucket (R2 > API Tokens). The token's "Token value" is not needed here.
+# The endpoint holds the Cloudflare account ID, not the bucket name.
+# R2_ENDPOINT_URL=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+# R2_ACCESS_KEY_ID=
+# R2_SECRET_ACCESS_KEY=
+# R2_BUCKET_NAME=satr-media
+# R2_PUBLIC_DOMAIN=files.quran-tools.org
