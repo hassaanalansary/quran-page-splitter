@@ -11,7 +11,6 @@ import { FormatContents } from "./FormatContents";
 import { FormatCoordinates, FormatLineImages } from "./FormatCoordinates";
 import { FormatDownloads, FormatWhere } from "./FormatDownloads";
 import { FormatFullExport } from "./FormatFullExport";
-import { FormatHeights } from "./FormatHeights";
 import { FormatManifest } from "./FormatManifest";
 import { FormatMaps } from "./FormatMaps";
 import { FormatPageFile } from "./FormatPageFile";
@@ -65,7 +64,6 @@ export function ExportFormatPage() {
         <div className="flex min-w-0 flex-1 flex-col gap-7">
           <FormatDownloads />
           <FormatWhere />
-          <FormatHeights />
           <FormatCoordinates />
           <FormatLineImages />
           <FormatFullExport />

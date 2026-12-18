@@ -3,7 +3,6 @@
 export const FORMAT_SECTIONS = [
   { id: "downloads", inExport: false },
   { id: "where", inExport: false },
-  { id: "heights", inExport: false },
   { id: "coordinates", inExport: false },
   { id: "line-images", inExport: false },
   { id: "export", inExport: true },
@@ -19,7 +18,6 @@ export type FormatSectionId = (typeof FORMAT_SECTIONS)[number]["id"];
 export const FORMAT_SECTION_TITLES = {
   downloads: "exportFormat.downloads.title",
   where: "exportFormat.where.title",
-  heights: "exportFormat.heights.title",
   coordinates: "exportFormat.coordinates.title",
   "line-images": "exportFormat.lines.title",
   export: "exportFormat.full.title",

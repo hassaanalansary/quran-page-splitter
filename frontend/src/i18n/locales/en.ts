@@ -663,9 +663,6 @@ export const en = {
       lines: "One transparent PNG per line.",
       export: "Every line, aya, word and blob, with two pixel maps per line.",
       units: "Every coordinate is in pixels, with y running down, on the page rendered at 300 dpi.",
-      changedTitle: "Changed on 18 December 2026",
-      changedBody:
-        "Aya, word and line rectangles on the page used to take their height from the line's cut. Once a line had been padded in the Lines step, its rectangles reached halfway into the lines around it. They now take the line's band, and inside a line PNG they span the whole PNG. No field was added or renamed, so the schema names are unchanged.",
     },
     where: {
       title: "Where to get them",
@@ -676,20 +673,8 @@ export const en = {
       export: "{{label}} is `export.zip`, for the whole mushaf or the page in view.",
       owner:
         "The owner of a mushaf has the same three on its {{tab}} tab, and the {{step}} step has {{download}} for the page in hand.",
-      http: "Over HTTP, a published mushaf needs no sign-in. For your own unpublished mushafs, use `/api/mushafs/…` in place of `/api/gallery/…`.",
+      http: "Over HTTP, a published mushaf needs no sign-in. `{id}` is the id in its gallery address, `/gallery/{id}`.",
       httpLabel: "The download addresses",
-    },
-    heights: {
-      title: "How tall a line is: band and cut",
-      intro: "Each line has two boxes, and they answer different questions.",
-      drawing:
-        "Three lines of a page. The middle line's band runs from the valley above it to the valley below; its cut is padded past both into the lines around it.",
-      bandLegend: "The band",
-      cutLegend: "The cut",
-      valleyLegend: "A valley between lines",
-      band: "The band is the line as detection found it, from the valley above it to the valley below, as corrected in Review. Neighbouring bands meet without overlapping. Every aya, word and line rectangle on the page has its band's top and height.",
-      cut: "The cut is what the Lines step made of the band: trimmed, or padded so no letter is clipped, which often reaches into the lines around it. The line's PNG is cut from it, and the full export gives it as `png.crop`.",
-      png: "Inside a line PNG, the line is the whole PNG. So a line's, aya's or word's rectangle in PNG pixels has y `0` and the PNG's height.",
     },
     coordinates: {
       title: "`coordinates.json`",
@@ -697,7 +682,7 @@ export const en = {
       sampleLabel: "A sample of coordinates.json",
       order: "Ayat are in reading order: line by line, then right to left within a line.",
       split: "An aya that runs over several lines has one rectangle per line.",
-      rect: "A rectangle's `x` and `w` are the aya's stretch of the line; its `y` and `h` are that line's band.",
+      rect: "A rectangle's `x` and `w` are the aya's stretch of the line, and its `y` and `h` are the line's top and height, so neighbouring lines meet without overlapping.",
       counting:
         "`aya` is numbered in the mushaf's own counting (`qiraa`), so it can differ from another riwaya's numbering.",
       omitted: "Pages with no numbered ayat yet are left out.",
@@ -705,7 +690,7 @@ export const en = {
     lines: {
       title: "`lines.zip`",
       sampleLabel: "The files in lines.zip",
-      body: "Each line is a transparent PNG: the page cut at the width of the text column and at the line's cut, with the background taken out, along with anything erased in the Lines and Ink steps. Only lines whose images were exported are in the zip.",
+      body: "Each line is a transparent PNG: the line as you cut it in the Lines step, at the width of the text column, with the background and anything erased in the Lines and Ink steps taken out. Only lines whose images were exported are in the zip.",
       sizeIntro:
         "How tall a PNG is depends on the mushaf's “{{setting}}”, which the full export's manifest gives as `png_size`:",
       caption: "The line image sizes",
@@ -713,10 +698,10 @@ export const en = {
       inApp: "In the app",
       png: "The PNG",
       size: {
-        box: "The cut as it is.",
-        uniform: "The cut, centred in the height of the page's tallest cut.",
-        tight: "The cut, less the empty rows above and below the ink.",
-        tight_uniform: "Tight first, then centred in the height of the page's tallest.",
+        box: "The line as cut in the Lines step.",
+        uniform: "Centred in the height of the page's tallest line image.",
+        tight: "Trimmed to its first and last rows of ink.",
+        tight_uniform: "Trimmed to the ink, then centred in the height of the page's tallest.",
       },
       width: "Whatever the size, a PNG is always as wide as the text column.",
     },
@@ -769,14 +754,14 @@ export const en = {
         paws: "`paws` is how many pieces of writing (PAWs) a body is: `1` normally, `2` or more for bodies printed touching, `0` for a broken fragment.",
         type: "`type` is a mark's type: `fatha`, `kasra`, `damma`, `sukun`, `shadda` and so on, all listed in the manifest with counts. Two types joined by `+`, as in `hamza+kasra`, are two marks printed as one blob. A mark nobody typed has `type: null`.",
         typeBy:
-          "`type_by` is `person`, or `text` when the reading set it from the Quran text and the mushaf's library.",
+          "`type_by` is `person` when someone typed the mark, or `text` when SATR worked it out from the Quran text and the mushaf's library.",
         setBy:
-          "`set_by` says who decided a body or mark's class: `person`, `text`, `learning` or `engine`. On a confirmed page, a person approved every one.",
+          "`set_by` says who decided a body or mark's class: `person`; `text`, from the Quran text; `learning`, from the mushaf's confirmed pages; or `engine`. On a confirmed page, a person approved every one.",
         marks:
           '`marks` appears on a body with marks printed touching it, in one blob: their types, as `"fatha"`, or several joined by `+`.',
         flag: "`flag` says a blob is out of the ordinary: `mixed`, a body with marks touching it; `fused`, several bodies in one blob; `broken`, one letter or mark printed as two blobs, and this is the smaller part; `uncertain`, a person was not sure what it is. Only a person sets `broken` and `uncertain`.",
         erased:
-          "`erased: true` is ink a person erased as noise. It belongs to no word, and the line PNG and both maps are cut without it.",
+          "`erased: true` is ink a person erased as noise. It belongs to no word, and the line PNG and both maps are made without it.",
       },
     },
     spaces: {
@@ -787,21 +772,21 @@ export const en = {
       pngLabel: "A line's png field",
       png: {
         size: "`size` is the PNG's width and height.",
-        crop: "`crop` is the cut it was made from, in page pixels.",
+        crop: "`crop` is the part of the page the PNG was cut from, in page pixels. It is taller than the line when padding was added in the Lines step.",
         offset:
-          "`offset` is where that cut sits inside the PNG. It is not zero only for `uniform` and `tight_uniform`, which centre each cut in the height of the page's tallest.",
+          "`offset` is where that part sits inside the PNG. It is not zero only for `uniform` and `tight_uniform`, which centre each line image in the height of the page's tallest.",
         exported: "`exported` says SATR has a PNG for this line.",
         outdated:
-          "`outdated` is true when the stored PNG no longer matches: its size differs from its placement, or it was cut with different erasures than the page has now. Export the line images again after editing a page's lines.",
+          "`outdated` is true when the line's PNG no longer matches the page: the page's lines or the line image size changed, or ink was erased or restored, after the images were exported. Export the line images again to fix it.",
       },
       formulaIntro: "For any point:",
       formulaLabel: "From page pixels to PNG pixels",
       measured:
         "A blob's `box` and a word's `ink` are measured ink, placed by the formula in both spaces.",
       stretches:
-        "A line's, an aya's and a word's `box` are stretches of the line: their x follows the formula, and their height is the band on the page and the whole PNG in the PNG.",
+        "A line's, an aya's and a word's `box` are stretches of the line: their x follows the formula, and they are as tall as the line on the page and as tall as the PNG in the PNG.",
       exampleIntro:
-        "A worked example. This line's band starts at page y 300 and is 116 rows tall. The Lines step padded it by 8, so it was cut from y 292 for 132 rows, and the page's tallest cut is 140, so the cut sits 4 rows down a 140-row PNG.",
+        "A worked example. This line sits at page y 300 and is 116 rows tall. Its image was cut with 8 rows of padding on each side, from y 292 for 132 rows, and the page's tallest line image is 140 rows, so it sits 4 rows down a 140-row PNG.",
       example: {
         x: "A word whose slot starts at page x 2410 is at 2410 − 100 + 0 = 2310 in the PNG.",
         height: "On the page it is at y 300 for 116 rows; in the PNG, at y 0 for 140.",
@@ -823,7 +808,7 @@ export const en = {
       words: {
         id: "`id` is the word's number in the whole Quran, counted from 1.",
         ref: "`ref` is `sura:aya:position` in the mushaf's own counting.",
-        missing: "A word the stored text does not have (another riwaya's) has `id: null`.",
+        missing: "A word that is not in SATR's Quran text, as in another riwaya, has `id: null`.",
         order: "A line's `words` are in reading order, right to left.",
         box: "A word's `box` is its slot: its stretch of the line, at the line's height.",
         ink: "A word's `ink` fits tightly around its own ink. It is `null` when the word has no blobs.",
@@ -857,7 +842,7 @@ export const en = {
       uncut:
         "Where nobody cut it, the split falls where the two words' boxes meet, at the blob's middle.",
       edges:
-        "The maps hold ink as the engine measured it, so the faint edge of a letter in the PNG may read `0`. When testing where a tap landed, look a pixel or two around it.",
+        "The maps hold ink as SATR measured it, so the faint edge of a letter in the PNG may read `0`. When testing where a tap landed, look a pixel or two around it.",
       browser: "In a browser",
       python: "In Python",
     },
@@ -866,8 +851,7 @@ export const en = {
       schema: "`schema` and `generated_at`.",
       mushaf: "`mushaf`: `id`, `name`, `qiraa`, `pages` and `dpi`.",
       pngSize: "`mushaf.png_size`: `box`, `uniform`, `tight` or `tight_uniform`.",
-      uniform:
-        "`mushaf.uniform_png_size`: true for `uniform` only, kept for readers written before `png_size`.",
+      uniform: "`mushaf.uniform_png_size`: true when `png_size` is `uniform`.",
       contains: "`contains`: whether line images and maps were included.",
       conventions:
         "`coordinates`, `maps`, `classes` and `calibration_states`: this page's conventions, in words.",

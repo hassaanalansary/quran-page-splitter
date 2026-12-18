@@ -125,9 +125,10 @@ Every rectangle is given twice, as [x, y, w, h] with y running down:
           crop and offset being the line's png.crop and png.offset
 
 A line, an aya's part of it and a word's box are as tall as the line. On the page that
-is the line's band, valley to valley as detection found it and Review corrected it, so
-neighbouring lines meet without overlapping. In the PNG it is the whole PNG: y is 0 and
-the height is the PNG's. Blobs and a word's "ink" box are ink, placed by the formula.
+is the line's top and height, so neighbouring lines meet without overlapping; png.crop
+can be taller, when padding was added in the Lines step. In the PNG the box is the whole
+PNG: y is 0 and the height is the PNG's. Blobs and a word's "ink" box are ink, placed by
+the formula.
 
 A blob is one connected piece of ink. Its class is "body" (part of a letter), "mark"
 (anything above, below or beside the letters), "ornament" (an aya-end ring; "aya"
@@ -726,8 +727,9 @@ def _manifest(context: _Context, entries: list[Doc], *, images: bool, maps: bool
             "png": "pixels of the line's PNG: png_x = page_x - png.crop[0] + png.offset[0], and so for y",
             "heights": (
                 "a line, an aya's part of it and a word's box are as tall as the line: on the page, "
-                "its band (valley to valley; neighbouring lines meet, never overlap); in the PNG, "
-                "the whole PNG (y 0, the PNG's height). Blobs and ink boxes are placed by the formula"
+                "the line's top and height (neighbouring lines meet, never overlap; png.crop can be "
+                "taller, with padding); in the PNG, the whole PNG (y 0, the PNG's height). Blobs and "
+                "ink boxes are placed by the formula"
             ),
         },
         "maps": {

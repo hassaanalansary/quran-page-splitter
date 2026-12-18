@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CodeBlock, FormatList, FormatParagraph, FormatSection, FormatTable } from "./FormatParts";
 import { HTTP_SAMPLE } from "./formatSamples";
 
-/** The three downloads, what each holds, and the change that made their heights right. */
+/** The three downloads, what each holds, and the units every coordinate is in. */
 export function FormatDownloads() {
   const { t } = useTranslation();
 
@@ -24,12 +24,6 @@ export function FormatDownloads() {
         ]}
       />
       <FormatParagraph text={t("exportFormat.downloads.units")} />
-      <div className="flex flex-col gap-1.5 rounded-lg border border-gold/40 bg-gold-wash px-4 py-3.5">
-        <p className="m-0 text-[14px] font-semibold text-gold-text">
-          {t("exportFormat.downloads.changedTitle")}
-        </p>
-        <FormatParagraph text={t("exportFormat.downloads.changedBody")} />
-      </div>
     </FormatSection>
   );
 }

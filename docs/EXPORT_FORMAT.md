@@ -14,12 +14,6 @@ There are three downloads:
 
 Every coordinate is in pixels, y running down, with the page rendered at **300 dpi**.
 
-**What changed on 2026-12-18.** Aya, word and line rectangles on the page used to take
-their height from the line's cut. Once the Lines step had padded a cut, the rectangles
-reached halfway into the neighbouring lines. They now take the line's band (section 1),
-and in a line PNG they span the whole PNG. No field was added or renamed, so the schema
-names stay as they were.
-
 ---
 
 ## 1. Where to get them
@@ -34,8 +28,8 @@ names stay as they were.
 The owner of a mushaf has the same three on its *Export* tab. The Ink step also has
 *Download this page's data (.zip)*.
 
-**Over HTTP.** A published mushaf needs no sign-in; for your own unpublished mushafs,
-use `/api/mushafs/…` instead of `/api/gallery/…`.
+**Over HTTP.** A published mushaf needs no sign-in. `{id}` is the id in its gallery
+address, `/gallery/{id}`.
 
 ```
 GET /api/gallery/{id}/coordinates                 coordinates.json
@@ -47,32 +41,9 @@ GET /api/gallery/{id}/export.zip?page=7           one page
                                &maps=false        without the pixel maps
 ```
 
-## 2. How tall a line is: band and cut
-
-A line has two boxes, and they answer different questions.
-
-```
- valley ───────────────────────────────  ┐
-          لِلْمُتَّقِينَ ٱلَّذِينَ يُؤْمِنُونَ       │ band: valley to valley
- valley ───────────────────────────────  ┘
-   ┌───────────────────────────────────┐   cut: the band trimmed or padded
-   │   ...                             │   in the Lines step; the PNG is cut here
-   └───────────────────────────────────┘
-```
-
-- **The band** is the line as detection found it, from the valley above it to the valley
-  below, and as Review corrected it. Neighbouring bands meet without overlapping. Every
-  aya, word and line rectangle **on the page** has the band's top and height.
-- **The cut** is what the Lines step made of the band: trimmed, or padded so that no
-  letter is clipped. Padding often reaches into the lines around it. The line's PNG is
-  cut from it, and a full export gives it as `png.crop`.
-
-**Inside a line PNG, the line is the whole PNG.** So a line's, aya's or word's rectangle
-in PNG pixels has y 0 and the PNG's height.
-
 ---
 
-## 3. `coordinates.json` (`aya-bbox/v1`)
+## 2. `coordinates.json` (`aya-bbox/v1`)
 
 For highlighting an aya, syncing audio and jumping to a verse.
 
@@ -95,15 +66,15 @@ For highlighting an aya, syncing audio and jumping to a verse.
 
 - Ayat are in reading order: line by line, then right to left within a line.
 - An aya split across lines has one rect per line.
-- A rect's `x` and `w` are the aya's stretch of the line. Its `y` and `h` are that line's
-  band (section 2).
+- A rect's `x` and `w` are the aya's stretch of the line. Its `y` and `h` are the line's
+  top and height, so neighbouring lines meet without overlapping.
 - `aya` is counted in the mushaf's own counting system (`qiraa`), so it may differ from
   another riwaya's numbering.
 - Pages with no numbered ayat yet are left out.
 
 ---
 
-## 4. `lines.zip`
+## 3. `lines.zip`
 
 ```
 page-0007/line-01.png
@@ -111,25 +82,25 @@ page-0007/line-02.png
 …
 ```
 
-Each line is a transparent PNG: the page cut at the text column's width and the line's
-cut (section 2), with the background removed. Anything erased in the Lines and Ink
-steps is gone too. Only lines whose images were exported are in the zip.
+Each line is a transparent PNG: the line as you cut it in the Lines step, at the width of
+the text column, with the background and anything erased in the Lines and Ink steps taken
+out. Only lines whose images were exported are in the zip.
 
 How tall a PNG is depends on the mushaf's *Line image size* (`png_size` in a full
 export):
 
-| `png_size`      | in the app                             | the PNG                                          |
-|-----------------|----------------------------------------|--------------------------------------------------|
-| `box`           | Each line's own box                    | the cut as it is                                  |
-| `uniform`       | Same size across the page              | the cut, centred on the page's tallest cut        |
-| `tight`         | Tight to the ink                       | the cut, less the empty rows above and below      |
-| `tight_uniform` | Tight, then same size across the page  | tight first, then centred on the page's tallest   |
+| `png_size`      | in the app                             | the PNG                                                 |
+|-----------------|----------------------------------------|---------------------------------------------------------|
+| `box`           | Each line's own box                    | the line as cut in the Lines step                       |
+| `uniform`       | Same size across the page              | centred in the height of the page's tallest line image  |
+| `tight`         | Tight to the ink                       | trimmed to its first and last rows of ink               |
+| `tight_uniform` | Tight, then same size across the page  | trimmed to the ink, then centred like `uniform`         |
 
 Whatever the size, the width is always the text column.
 
 ---
 
-## 5. `export.zip` (`mushaf-export/v2`)
+## 4. `export.zip` (`mushaf-export/v2`)
 
 Everything the tool knows about a mushaf's pages.
 
@@ -147,7 +118,7 @@ mushaf-export.zip
 - A line PNG is in the zip only once that page's lines were exported.
 - Maps exist only for lines processed in Ink, because they need the blobs.
 
-### 5.1 The words used
+### 4.1 The words used
 
 ```
 page ─┬─ line ─┬─ aya        a stretch of the line belonging to one aya
@@ -175,10 +146,11 @@ The fields:
   `manifest.json` lists every type in the export, with counts.
   - Two types joined by `+`, as in `hamza+kasra`, are two marks printed as one blob.
   - A mark nobody typed has `type: null`.
-- **`type_by`** is `person`, or `text` when the reading set it from the Quran text and
-  the mushaf's library.
-- **`set_by`** says who decided a body or mark's class: `person`, `text`, `learning` or
-  `engine`. On a confirmed page, a person approved every one of them.
+- **`type_by`** is `person` when someone typed the mark, or `text` when SATR worked it
+  out from the Quran text and the mushaf's library.
+- **`set_by`** says who decided a body or mark's class: `person`; `text`, from the Quran
+  text; `learning`, from the mushaf's confirmed pages; or `engine`. On a confirmed page,
+  a person approved every one of them.
 - **`marks`** appears on a body with marks printed touching it, one blob with it: their
   types, as `"fatha"`, or several joined by `+`.
 - **`flag`** says a blob is out of the ordinary:
@@ -190,9 +162,9 @@ The fields:
   `broken` and `uncertain` come only from a person. `mixed` and `fused` also come from
   what the blob holds.
 - **`erased: true`** marks ink a person erased as noise. It belongs to no word, and the
-  line PNG and both maps are cut without it.
+  line PNG and both maps are made without it.
 
-### 5.2 Two coordinate spaces
+### 4.2 Two coordinate spaces
 
 Every rectangle is given twice, as `[x, y, w, h]`:
 
@@ -207,15 +179,16 @@ Each line says where its PNG came from:
 "png": {
   "file":     "lines/page-0007/line-03.png",
   "size":     [2350, 140],              the PNG's width and height
-  "crop":     [100, 292, 2350, 132],    the cut it was made from, in page pixels
-  "offset":   [0, 4],                   where that cut sits inside the PNG
+  "crop":     [100, 292, 2350, 132],    the part of the page it was cut from
+  "offset":   [0, 4],                   where that part sits inside the PNG
   "exported": true,                     the tool has a PNG for this line
   "outdated": false                     the PNG no longer matches: export again
 }
 ```
 
-`offset` is non-zero only for `uniform` and `tight_uniform`, which centre each cut on the
-page's tallest. For any point:
+`crop` is taller than the line when padding was added in the Lines step. `offset` is
+non-zero only for `uniform` and `tight_uniform`, which centre each line image in the
+height of the page's tallest. For any point:
 
 ```
 png_x = page_x - crop_x + offset_x
@@ -227,21 +200,21 @@ Which rectangles follow the formula:
 - **A blob's `box` and a word's `ink`** are measured ink, placed by the formula in both
   spaces.
 - **A line's, an aya's and a word's `box`** are stretches of the line. Their x follows the
-  formula. Their height is the band on the page and the whole PNG in the PNG (section 2).
+  formula; they are as tall as the line on the page, and as tall as the PNG in the PNG.
 
-A worked example. This line's band runs from page y 300 for 116 rows. The Lines step
-padded it by 8, so it was cut from y 292 for 132 rows. Its page's tallest cut is 140, so
-the cut sits 4 rows down a 140-row PNG.
+A worked example. This line sits at page y 300 and is 116 rows tall. Its image was cut
+with 8 rows of padding on each side, from y 292 for 132 rows, and the page's tallest line
+image is 140 rows, so it sits 4 rows down a 140-row PNG.
 
 - A word whose slot starts at page x 2410 is at 2410 − 100 + 0 = 2310 in the PNG.
 - On the page, it is at y 300 for 116 rows; in the PNG, at y 0 for 140.
 - Its ink starts at page y 318: in the PNG that is 318 − 292 + 4 = 30.
 
-`outdated` is true when the stored PNG's size no longer matches its placement, or when
-it was cut with different erasures than the page has now. Export the line images again
-after editing a page's lines.
+`outdated` is true when the line's PNG no longer matches the page: the page's lines or
+the line image size changed, or ink was erased or restored, after the images were
+exported. Export the line images again to fix it.
 
-### 5.3 A page file
+### 4.3 A page file
 
 ```jsonc
 {
@@ -259,7 +232,7 @@ after editing a page's lines.
     {
       "line": 3, "type": "text", "sura": 2,      type: text, sura_header or besmella
       "box": { "page": [100, 300, 2350, 116], "png": [0, 0, 2350, 140] },
-      "png": { … },                     section 5.2
+      "png": { … },                     section 4.2
       "ayat": [
         { "sura": 2, "aya": 5, "ends_here": true,
           "box": { "page": [2120, 300, 330, 116], "png": [2020, 0, 330, 140] } }
@@ -292,7 +265,7 @@ The words:
 
 - **`id`** is the word's number in the whole Quran, counted from 1.
 - **`ref`** is `sura:aya:position` in this mushaf's counting.
-- **A word the stored text does not have** (another riwaya's) has `id: null`.
+- **A word that is not in SATR's Quran text**, as in another riwaya, has `id: null`.
 - **`words`** lists a line's words in reading order, right to left.
 - **A word's `box`** is its slot: its stretch of the line, at the line's height.
 - **A word's `ink`** fits tightly around its own ink. It is `null` without blobs.
@@ -310,7 +283,7 @@ The words:
 
 The export hides nothing; which states to trust is the reading app's call.
 
-### 5.4 The pixel maps
+### 4.4 The pixel maps
 
 Both maps are RGB PNGs **exactly the size of the line PNG**, laid over it pixel for pixel.
 Each pixel holds one number:
@@ -331,8 +304,8 @@ A blob two words share is split between them in the word map:
 - **Where nobody cut it,** the split falls where the words' boxes meet, at the blob's
   middle.
 
-The maps hold ink as the engine measured it, so the faint anti-aliased edge of a letter
-in the PNG may read 0. When hit-testing a tap, look a pixel or two around.
+The maps hold ink as SATR measured it, so the faint edge of a letter in the PNG may
+read 0. When hit-testing a tap, look a pixel or two around.
 
 In a browser:
 
@@ -359,16 +332,15 @@ rgb = np.asarray(Image.open(path).convert("RGB"), dtype=np.uint32)
 values = rgb[..., 0] + 256 * rgb[..., 1] + 65536 * rgb[..., 2]
 ```
 
-### 5.5 The manifest
+### 4.5 The manifest
 
 `manifest.json` holds:
 
 - **`schema`** and **`generated_at`**.
 - **`mushaf`**:
   - `id`, `name`, `qiraa`, `pages`, `dpi`;
-  - `png_size`, one of `box`, `uniform`, `tight` or `tight_uniform` (section 4);
-  - `uniform_png_size`, true for `uniform` only, kept for readers from before
-    `png_size`.
+  - `png_size`, one of `box`, `uniform`, `tight` or `tight_uniform` (section 3);
+  - `uniform_png_size`, true when `png_size` is `uniform`.
 - **`contains`**: whether line images and maps were included.
 - **`coordinates`**, **`maps`**, **`classes`** and **`calibration_states`**: these
   conventions, in words.
@@ -381,7 +353,7 @@ values = rgb[..., 0] + 256 * rgb[..., 1] + 65536 * rgb[..., 2]
   "stale": false, "lines": 15, "words": 128, "blobs": 1012 }
 ```
 
-### 5.6 Size and time
+### 4.6 Size and time
 
 - **A page file:** a page holds about a thousand blobs, so its file is a few hundred
   kilobytes before compression.
