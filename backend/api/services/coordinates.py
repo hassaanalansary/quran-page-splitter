@@ -87,6 +87,9 @@ def _write_engine_line(page: Page, line_data: dict) -> None:
         bbox_y=bbox["y"],
         bbox_w=bbox["w"],
         bbox_h=bbox["h"],
+        # Detection's box is the band, and the cut until Finalize trims or pads it.
+        band_y=bbox["y"],
+        band_h=bbox["h"],
     )
     if engine_type == "text":
         Segment.objects.bulk_create(
@@ -151,6 +154,36 @@ def page_column(page: Page) -> dict | None:
     right = max(line.bbox_x + line.bbox_w for line in lines)
     bottom = max(line.bbox_y + line.bbox_h for line in lines)
     return {"x": left, "y": top, "w": right - left, "h": bottom - top}
+
+
+def find_line_band(line: Line) -> tuple[int, int]:
+    """A line's band as ``(y, h)``: its box as detection found it and Review corrected
+    it, valley to valley. Aya and word heights on the page come from here, never from
+    the cut Finalize trims and pads (``bbox_y``/``bbox_h``), which reaches into the
+    neighbouring lines. A row that never recorded a band has its cut for one."""
+    if line.band_y is None or line.band_h is None:
+        return line.bbox_y, line.bbox_h
+    return line.band_y, line.band_h
+
+
+def find_padding_of_line(line_type: str, line_padding: int | None, sura_header_padding: int | None) -> int | None:
+    """The padding Finalize gave a line of this type, as its page recorded it. The
+    page-wide padding grows every line, headers too, until the headers' own is known."""
+    if line_type == LineTypeChoices.SURA_HEADER and sura_header_padding is not None:
+        return sura_header_padding
+    return line_padding
+
+
+def find_band_from_padding(bbox_y: int, bbox_h: int, padding: int | None) -> tuple[int, int]:
+    """The band under a cut padded by ``padding`` above and below, for rows that never
+    recorded one (a bundle from before bands). The cut itself when there is no padding
+    to take off, or taking it off would leave no line; a hand trim stays in."""
+    if not padding:
+        return bbox_y, bbox_h
+    band_h = bbox_h - 2 * padding
+    if band_h < 1:
+        return bbox_y, bbox_h
+    return max(0, bbox_y + padding), band_h
 
 
 def serialize_line(line: Line) -> dict:

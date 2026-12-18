@@ -159,7 +159,10 @@ def coordinates_json(mushaf_id: uuid.UUID, *, user: User | None) -> tuple[str, d
 
     One entry per aya per page, in reading order (line by line, right-to-left
     within a line). An aya's rects are its segments' boxes: x/w from the segment,
-    y/h from the segment's line. Pages without aya data are omitted.
+    y/h from the band of the segment's line (``coordinates.find_line_band``) — the
+    line as detection found it and Review corrected it, never the cut Finalize trims
+    and pads, which reaches into the neighbouring lines. Pages without aya data are
+    omitted.
     """
     mushaf = mushaf_service.get_mushaf(mushaf_id, user=user, write=False)
     pages = (
@@ -180,6 +183,7 @@ def coordinates_json(mushaf_id: uuid.UUID, *, user: User | None) -> tuple[str, d
         for line in page.lines.all():
             if line.sura_id is None:
                 continue
+            band_y, band_h = coordinates.find_line_band(line)
             for segment in line.segments.all():
                 if segment.aya_number is None:
                     continue
@@ -187,7 +191,7 @@ def coordinates_json(mushaf_id: uuid.UUID, *, user: User | None) -> tuple[str, d
                     (line.sura_id, segment.aya_number),
                     {"sura": line.sura_id, "aya": segment.aya_number, "rects": []},
                 )
-                entry["rects"].append({"x": segment.bbox_x, "y": line.bbox_y, "w": segment.bbox_w, "h": line.bbox_h})
+                entry["rects"].append({"x": segment.bbox_x, "y": band_y, "w": segment.bbox_w, "h": band_h})
         if ayas:
             pages_out.append({"page": page.page_number, "ayas": list(ayas.values())})
 

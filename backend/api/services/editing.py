@@ -137,6 +137,10 @@ def _write_edited_line(page: Page, line_data: dict) -> None:
         bbox_y=line_data["bbox_y"],
         bbox_w=line_data["bbox_w"],
         bbox_h=line_data["bbox_h"],
+        # Review edits the band (``review_data`` serves it), and its save rebuilds the
+        # lines, so the cut starts over from it too.
+        band_y=line_data["bbox_y"],
+        band_h=line_data["bbox_h"],
     )
     segments = line_data.get("segments") or []
     if segments:
@@ -171,7 +175,8 @@ def save_finalize(
     each left as it is when not given — so "mark checked and go on" is one request.
 
     These never affect numbering (segments are independent of line bbox), so no
-    renumber is needed — only the export crop/alpha are affected.
+    renumber is needed — only the export crop/alpha are affected. The band stays as
+    Review left it: a bbox override moves the cut only.
     """
     mushaf = mushaf_service.get_mushaf(mushaf_id, user=user)
     page = mushaf_service.get_page(mushaf, page_number, message="page_no_finalize")
@@ -197,6 +202,10 @@ def save_finalize(
         changed = []
         override = edit.get("bbox_override")
         if override:
+            if line.band_y is None or line.band_h is None:
+                # The cut is about to move: keep the box it moves from as the band.
+                line.band_y, line.band_h = line.bbox_y, line.bbox_h
+                changed += ["band_y", "band_h"]
             line.bbox_y, line.bbox_h = override["y"], override["h"]
             changed += ["bbox_y", "bbox_h"]
         if edit.get("erase_edge_ink") is not None:
@@ -261,7 +270,7 @@ def review_data(mushaf_id: uuid.UUID, *, user: User) -> dict:
     line_rows = (
         Line.objects.filter(page__mushaf=mushaf)
         .order_by("page_id", "line_number")
-        .values("id", "page_id", "type", "sura_id", "bbox_x", "bbox_y", "bbox_w", "bbox_h")
+        .values("id", "page_id", "type", "sura_id", "bbox_x", "bbox_y", "bbox_w", "bbox_h", "band_y", "band_h")
     )
     # Only aya-closing segments become cuts — filter + skinny projection in SQL.
     cut_rows = (
@@ -280,9 +289,11 @@ def review_data(mushaf_id: uuid.UUID, *, user: User) -> dict:
             "type": line_row["type"],
             "sura_number": line_row["sura_id"],
             "bbox_x": line_row["bbox_x"],
-            "bbox_y": line_row["bbox_y"],
+            # Review edits the band, not the cut Finalize trims and pads; the aya
+            # boxes it previews are measured on it, as the exports measure them.
+            "bbox_y": line_row["bbox_y"] if line_row["band_y"] is None else line_row["band_y"],
             "bbox_w": line_row["bbox_w"],
-            "bbox_h": line_row["bbox_h"],
+            "bbox_h": line_row["bbox_h"] if line_row["band_h"] is None else line_row["band_h"],
         }
         if line_row["type"] == LineTypeChoices.TEXT:
             line["cuts"] = cuts_by_line.get(line_row["id"], [])

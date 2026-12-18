@@ -525,9 +525,25 @@ class Line(BaseModel):
         default=0, help_text="Rows a tight export cut off the bottom of the line's box. 0 for any other size."
     )
     bbox_x = models.PositiveIntegerField(help_text="The x coordinate of the bounding box.")
-    bbox_y = models.PositiveIntegerField(help_text="The y coordinate of the bounding box.")
+    bbox_y = models.PositiveIntegerField(
+        help_text="The y coordinate of the bounding box: the line's cut, as Finalize trimmed and padded it."
+    )
     bbox_w = models.PositiveIntegerField(help_text="The width of the bounding box.")
-    bbox_h = models.PositiveIntegerField(help_text="The height of the bounding box.")
+    bbox_h = models.PositiveIntegerField(
+        help_text="The height of the bounding box: the line's cut, as Finalize trimmed and padded it."
+    )
+    band_y = models.PositiveIntegerField(
+        null=True,
+        help_text=(
+            "The top of the line's band: its box as detection found it (valley to valley) "
+            "and Review corrected it. Finalize's trims and padding move bbox_y and leave "
+            "this, so aya and word heights on the page come from here. Null means the "
+            "same as bbox_y."
+        ),
+    )
+    band_h = models.PositiveIntegerField(
+        null=True, help_text="The height of the line's band (see band_y). Null means the same as bbox_h."
+    )
     erase_edge_ink = models.BooleanField(
         default=False,
         help_text=(

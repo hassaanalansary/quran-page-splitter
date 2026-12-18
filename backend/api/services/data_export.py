@@ -23,6 +23,14 @@ Inside the zip::
   starts and ends at the line's first and last inked rows. So
   ``png_x = page_x - crop_x + offset_x``, and so for y.
 
+**How tall a line is.** A line, an aya's part of it and a word's slot are as tall as the
+line, which is a different thing in each space. On the page it is the line's *band*
+(``coordinates.find_line_band``): its box as detection found it, valley to valley, and
+Review corrected it — neighbouring bands meet without overlapping. The PNG is cut from the
+line's *cut* (``png.crop``), which Finalize may have trimmed and padded into the lines
+around it; in the PNG the line is the whole PNG, so those boxes run from y 0 for the PNG's
+height. Blobs and a word's ``ink`` are ink, and are placed by the formula in both spaces.
+
 **Where words and blobs come from.** A page calibrated in Calibrate exports its draft
 as it stands — every blob with its class, its mark type and its words, and the words'
 boxes — and says how far it got (``calibration.state``): ``confirmed`` (approved, and
@@ -116,6 +124,11 @@ Every rectangle is given twice, as [x, y, w, h] with y running down:
   "png"   pixels of the line's PNG:  png_x = page_x - crop_x + offset_x  (and so for y),
           crop and offset being the line's png.crop and png.offset
 
+A line, an aya's part of it and a word's box are as tall as the line. On the page that
+is the line's band, valley to valley as detection found it and Review corrected it, so
+neighbouring lines meet without overlapping. In the PNG it is the whole PNG: y is 0 and
+the height is the PNG's. Blobs and a word's "ink" box are ink, placed by the formula.
+
 A blob is one connected piece of ink. Its class is "body" (part of a letter), "mark"
 (anything above, below or beside the letters), "ornament" (an aya-end ring; "aya"
 names the aya it closes) or "symbol" (a sajda or rub' sign; "symbol" names it). A mark
@@ -163,6 +176,17 @@ class _Placement:
         return {
             "page": [int(x), int(y), int(w), int(h)],
             "png": [int(x - self.left + self.offset_x), int(y - self.top + self.offset_y), int(w), int(h)],
+        }
+
+    def place_slot(self, x: int, w: int, band: tuple[int, int]) -> Doc:
+        """A stretch of the line — the line itself, an aya's part of it, a word's slot.
+        On the page it is as tall as the line's band, valley to valley; in the PNG, as
+        tall as the PNG, which is the line. Never the cut's height on the page: Finalize
+        pads the cut into the neighbouring lines."""
+        band_y, band_h = band
+        return {
+            "page": [int(x), int(band_y), int(w), int(band_h)],
+            "png": [int(x - self.left + self.offset_x), 0, int(w), int(self.canvas[1])],
         }
 
     def describe(self) -> Doc:
@@ -587,18 +611,19 @@ def _page(context: _Context, page: Page, *, images: bool, maps: bool) -> tuple[D
                 for allocation in blob.get("allocations") or []:
                     blob_ids.setdefault(allocation["word_id"], []).append(blob["id"])
 
+        band = coordinates.find_line_band(line)
         entry: Doc = {
             "line": line.line_number,
             "type": line.type,
             "sura": line.sura_id,
-            "box": place.rect(line.bbox_x, line.bbox_y, line.bbox_w, line.bbox_h),
+            "box": place.place_slot(line.bbox_x, line.bbox_w, band),
             "png": png,
             "ayat": [
                 {
                     "sura": line.sura_id,
                     "aya": segment.aya_number,
                     "ends_here": segment.has_separator,
-                    "box": place.rect(segment.bbox_x, line.bbox_y, segment.bbox_w, line.bbox_h),
+                    "box": place.place_slot(segment.bbox_x, segment.bbox_w, band),
                 }
                 for segment in line.segments.all()
                 if segment.aya_number is not None
@@ -608,7 +633,7 @@ def _page(context: _Context, page: Page, *, images: bool, maps: bool) -> tuple[D
                     "id": word["word_id"],
                     "ref": context.ref(word["word_id"]),
                     "text": word["text"],
-                    "box": place.rect(word["end_x"], line.bbox_y, word["start_x"] - word["end_x"], line.bbox_h),
+                    "box": place.place_slot(word["end_x"], word["start_x"] - word["end_x"], band),
                     "ink": (
                         place.rect(box[0], box[1], box[2] - box[0], box[3] - box[1])
                         if (box := ink.get(word["word_id"])) is not None
@@ -699,6 +724,11 @@ def _manifest(context: _Context, entries: list[Doc], *, images: bool, maps: bool
             "rect": "[x, y, w, h], y running down",
             "page": f"pixels of the page image rendered at {pdf.DEFAULT_DPI} dpi",
             "png": "pixels of the line's PNG: png_x = page_x - png.crop[0] + png.offset[0], and so for y",
+            "heights": (
+                "a line, an aya's part of it and a word's box are as tall as the line: on the page, "
+                "its band (valley to valley; neighbouring lines meet, never overlap); in the PNG, "
+                "the whole PNG (y 0, the PNG's height). Blobs and ink boxes are placed by the formula"
+            ),
         },
         "maps": {
             "encoding": "RGB PNG the size of the line PNG; value = R + 256*G + 65536*B, 0 = background",

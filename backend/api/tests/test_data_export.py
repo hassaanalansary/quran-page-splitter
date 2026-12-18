@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 
 from api.models import Line, LinePngSizeChoices, LineWord, Mushaf, VisibilityChoices
 from api.services import calibration_snapshots as snapshots
-from api.services import export, pdf
+from api.services import editing, export, pdf
 from api.tests.helpers import default_user
 from api.tests.test_calibration_api import BODIES, DOT, FUSED, LINE_TOPS, RING, CalibrationApiTestCase, drawn_pages
 
@@ -207,10 +207,33 @@ class PlacementTests(ExportTestCase):
         page = self.page(archive, 1)
         line = page["lines"][0]
         self.assertEqual((line["png"]["size"], line["png"]["offset"]), ([600, 60], [0, 10]))
-        self.assertEqual(line["words"][0]["box"]["png"][1], 10)
+        # A word's slot is the whole PNG; its ink sits 10 rows down, as the padding put it.
+        self.assertEqual(line["words"][0]["box"]["png"][1::2], [0, 60])
+        self.assertEqual(line["words"][0]["ink"]["png"][1], line["words"][0]["ink"]["page"][1] - LINE_TOPS[0] + 10)
         self.assertEqual(self.pixels(archive, line["maps"]["words"])[30, (BODIES[0][0] + BODIES[0][1]) // 2 - 100], 1)
         # The line whose box changed is no longer what the page was processed from.
         self.assertTrue(page["calibration"]["stale"])
+
+    def test_a_padded_cut_leaves_the_band_on_the_page_and_the_png_whole(self):
+        """Finalize pads line 1 by 8 rows above and below. The PNG is cut from the padded
+        box, but on the page the line, its aya and its words stay as tall as its band;
+        in the PNG they are the whole PNG. Ink keeps its place in both."""
+        self.confirm_typed()
+        top = LINE_TOPS[0]
+        editing.save_finalize(
+            user=default_user(),
+            mushaf_id=self.mushaf.id,
+            page_number=1,
+            line_edits=[{"line_number": 1, "bbox_override": {"x": 100, "y": top - 8, "w": 600, "h": 56}}],
+        )
+        line = self.page(self.export(), 1)["lines"][0]
+        self.assertEqual(line["png"]["crop"], [100, top - 8, 600, 56])
+        [aya] = line["ayat"]
+        for box in (line["box"], aya["box"], line["words"][0]["box"]):
+            self.assertEqual(box["page"][1::2], [top, 40])
+            self.assertEqual(box["png"][1::2], [0, 56])
+        dot = next(blob for blob in line["blobs"] if blob["class"] == "mark")
+        self.assertEqual(dot["box"]["png"][1], dot["box"]["page"][1] - (top - 8))
 
     def export_lines_inked_at(self, rows: list[tuple[int, int]]) -> None:
         """Export page 1's line PNGs with ink drawn on each line's ``(first, last)`` rows.

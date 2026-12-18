@@ -67,6 +67,45 @@ class SaveFinalizeTests(OneProcessedPageCase):
         self.assertEqual(stroke.brush_size, 8)
         self.assertEqual(stroke.points, [[1, 2], [3, 4]])
 
+    def test_an_override_moves_the_cut_and_leaves_the_band(self):
+        editing.save_finalize(
+            mushaf_id=self.mushaf.id,
+            page_number=1,
+            line_edits=[{"line_number": 1, "bbox_override": {"x": 10, "y": 2, "w": 80, "h": 46}}],
+            user=default_user(),
+        )
+        line = self.page.lines.get(line_number=1)
+        self.assertEqual((line.bbox_y, line.bbox_h), (2, 46))
+        self.assertEqual(coordinates.find_line_band(line), (10, 30))
+
+    def test_a_line_that_never_recorded_a_band_keeps_its_box_as_one_when_the_cut_moves(self):
+        self.page.lines.update(band_y=None, band_h=None)
+        editing.save_finalize(
+            mushaf_id=self.mushaf.id,
+            page_number=1,
+            line_edits=[{"line_number": 1, "bbox_override": {"x": 10, "y": 2, "w": 80, "h": 46}}],
+            user=default_user(),
+        )
+        line = self.page.lines.get(line_number=1)
+        self.assertEqual((line.band_y, line.band_h), (10, 30))
+
+    def test_review_edits_the_band_and_its_save_makes_it_the_cut_too(self):
+        editing.save_finalize(
+            mushaf_id=self.mushaf.id,
+            page_number=1,
+            line_edits=[{"line_number": 1, "bbox_override": {"x": 10, "y": 2, "w": 80, "h": 46}}],
+            user=default_user(),
+        )
+        [page] = editing.review_data(self.mushaf.id, user=default_user())["pages"]
+        [line] = page["lines"]
+        self.assertEqual((line["bbox_y"], line["bbox_h"]), (10, 30))
+
+        line["line_number"] = 1
+        line["bbox_y"], line["bbox_h"] = 12, 28
+        editing.save_page(user=default_user(), mushaf_id=self.mushaf.id, page_number=1, bbox=page["bbox"], lines=[line])
+        saved = self.page.lines.get(line_number=1)
+        self.assertEqual((saved.bbox_y, saved.bbox_h, saved.band_y, saved.band_h), (12, 28, 12, 28))
+
     def test_strokes_replaced_on_resave(self):
         edits = [{"line_number": 1, "erase_strokes": [{"brush_size": 8, "points": [[1, 2]]}]}]
         editing.save_finalize(mushaf_id=self.mushaf.id, page_number=1, line_edits=edits, user=default_user())
