@@ -2,7 +2,8 @@
 // like the rest of the gallery (backend/api/views/gallery.py, services/gallery_pages.py).
 //
 // A page's data is its `mushaf-export/v2` document, exactly as `pages/page-NNNN.json`
-// sits in the export zip (docs/EXPORT_FORMAT.md), with two additions the viewer reads.
+// sits in the export zip (the /export-format page, docs/EXPORT_FORMAT.md), with two
+// additions the viewer reads.
 
 import { API_BASE, apiGet } from "./http";
 import type { LineType, PageSummary } from "./types";

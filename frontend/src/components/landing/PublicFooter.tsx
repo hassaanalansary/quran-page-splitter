@@ -5,7 +5,7 @@ import { TextWithAppName } from "@/components/app/TextWithAppName";
 import { baseLanguage } from "@/i18n/config";
 import { setThemePreference, useTheme } from "@/lib/theme";
 
-import { EXPORT_FORMAT_URL, SECTION_BOX } from "./landingStyles";
+import { SECTION_BOX } from "./landingStyles";
 
 const FOOTER_LINK =
   "cursor-pointer border-0 bg-transparent p-0 text-[13.5px] font-medium text-lapis-text no-underline hover:underline";
@@ -31,9 +31,9 @@ export function PublicFooter() {
         <Link to="/gallery" className={FOOTER_LINK}>
           {t("landing.nav.gallery")}
         </Link>
-        <a href={EXPORT_FORMAT_URL} target="_blank" rel="noreferrer" className={FOOTER_LINK}>
+        <Link to="/export-format" className={FOOTER_LINK}>
           {t("landing.footer.exportFormat")}
-        </a>
+        </Link>
         <button
           type="button"
           lang={otherLanguage}

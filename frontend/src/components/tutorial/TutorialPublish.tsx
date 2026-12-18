@@ -7,7 +7,7 @@ const DOWNLOADS = [
   { key: "coordinates", format: "aya-bbox/v1" },
   { key: "lines", format: "lines.zip" },
   { key: "export", format: "mushaf-export/v2" },
-  { key: "bundle", format: "mushaf-work/v1" },
+  { key: "bundle", format: "mushaf-work/v2" },
 ] as const;
 
 const CELL = "border-b border-rule-soft px-2.5 py-2.5 align-top";

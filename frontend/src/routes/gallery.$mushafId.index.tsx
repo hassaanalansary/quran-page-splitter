@@ -289,9 +289,17 @@ function DetailBody({ item }: { item: GalleryDetail }) {
         </section>
 
         <section className="flex flex-col gap-3.5">
-          <h2 className="m-0 font-display text-[24px] font-semibold">
-            {t("gallery.detail.downloads")}
-          </h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h2 className="m-0 font-display text-[24px] font-semibold">
+              {t("gallery.detail.downloads")}
+            </h2>
+            <Link
+              to="/export-format"
+              className="text-[14px] font-semibold text-lapis-text no-underline hover:underline"
+            >
+              {t("gallery.detail.formatLink")}
+            </Link>
+          </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4">
             <DownloadCard
               title={t("gallery.detail.coordinatesTitle")}

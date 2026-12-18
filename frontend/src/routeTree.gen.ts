@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TutorialRouteImport } from './routes/tutorial'
 import { Route as GalleryRouteImport } from './routes/gallery'
+import { Route as ExportFormatRouteImport } from './routes/export-format'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as GalleryIndexRouteImport } from './routes/gallery.index'
@@ -39,6 +40,11 @@ const TutorialRoute = TutorialRouteImport.update({
 const GalleryRoute = GalleryRouteImport.update({
   id: '/gallery',
   path: '/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExportFormatRoute = ExportFormatRouteImport.update({
+  id: '/export-format',
+  path: '/export-format',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AboutRoute = AboutRouteImport.update({
@@ -141,6 +147,7 @@ const AuthResetKeyRoute = AuthResetKeyRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/export-format': typeof ExportFormatRoute
   '/gallery': typeof GalleryRouteWithChildren
   '/tutorial': typeof TutorialRoute
   '/auth/forgot': typeof AuthForgotRoute
@@ -164,6 +171,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/export-format': typeof ExportFormatRoute
   '/tutorial': typeof TutorialRoute
   '/auth/forgot': typeof AuthForgotRoute
   '/auth/login': typeof AuthLoginRoute
@@ -185,6 +193,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/export-format': typeof ExportFormatRoute
   '/gallery': typeof GalleryRouteWithChildren
   '/tutorial': typeof TutorialRoute
   '/auth/forgot': typeof AuthForgotRoute
@@ -210,6 +219,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/export-format'
     | '/gallery'
     | '/tutorial'
     | '/auth/forgot'
@@ -233,6 +243,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/export-format'
     | '/tutorial'
     | '/auth/forgot'
     | '/auth/login'
@@ -253,6 +264,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/export-format'
     | '/gallery'
     | '/tutorial'
     | '/auth/forgot'
@@ -277,6 +289,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  ExportFormatRoute: typeof ExportFormatRoute
   GalleryRoute: typeof GalleryRouteWithChildren
   TutorialRoute: typeof TutorialRoute
   AuthForgotRoute: typeof AuthForgotRoute
@@ -301,6 +314,13 @@ declare module '@tanstack/react-router' {
       path: '/gallery'
       fullPath: '/gallery'
       preLoaderRoute: typeof GalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/export-format': {
+      id: '/export-format'
+      path: '/export-format'
+      fullPath: '/export-format'
+      preLoaderRoute: typeof ExportFormatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/about': {
@@ -493,6 +513,7 @@ const MushafsMushafIdRouteWithChildren = MushafsMushafIdRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  ExportFormatRoute: ExportFormatRoute,
   GalleryRoute: GalleryRouteWithChildren,
   TutorialRoute: TutorialRoute,
   AuthForgotRoute: AuthForgotRoute,

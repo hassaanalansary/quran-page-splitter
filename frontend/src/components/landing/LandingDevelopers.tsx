@@ -1,16 +1,19 @@
-import { ExternalLink } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { EXPORT_FORMAT_URL, SECTION_BOX } from "./landingStyles";
+import { SECTION_BOX } from "./landingStyles";
 import { SAMPLE_WORD } from "./quranSamples";
 
-// A word as the full export writes it, with the sample numbers docs/EXPORT_FORMAT.md
-// uses (the line was cut from page x 100, so 2410 on the page is 2310 in the PNG).
+// A word as the full export writes it, with the sample numbers the export-format page
+// and docs/EXPORT_FORMAT.md use: the line was cut from page x 100, so 2410 on the page
+// is 2310 in the PNG; on the page the word is as tall as the line's band (116), in the
+// PNG as tall as the PNG (140).
 const SAMPLE_JSON = `{
   "ref": "2:5:1",
   "text": "${SAMPLE_WORD}",
   "box": { "page": [2410, 300, 186, 116],
-           "png":  [2310,   0, 186, 116] },
+           "png":  [2310,   0, 186, 140] },
   "blobs": [12, 13, 15]
 }
 
@@ -48,15 +51,13 @@ export function LandingDevelopers() {
               </li>
             ))}
           </ul>
-          <a
-            href={EXPORT_FORMAT_URL}
-            target="_blank"
-            rel="noreferrer"
+          <Link
+            to="/export-format"
             className="inline-flex items-center gap-1.5 self-start text-[15px] font-semibold text-gold-on-deep no-underline hover:underline"
           >
             {t("landing.developers.formatLink")}
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+            <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+          </Link>
         </div>
         <figure className="m-0 min-w-0 flex-[1_1_480px]">
           <figcaption className="sr-only">{t("landing.developers.sampleLabel")}</figcaption>

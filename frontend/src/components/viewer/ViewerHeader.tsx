@@ -115,6 +115,10 @@ export function ViewerHeader({ item, pageNumber, pageHasLineImages }: Props) {
                 {t("viewer.download.linesAll")}
               </DropdownMenuItem>
             )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild className={ITEM}>
+              <Link to="/export-format">{t("viewer.download.format")}</Link>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

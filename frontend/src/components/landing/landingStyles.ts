@@ -24,7 +24,3 @@ export const GRID_OF_300 = "grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(300
 
 /** A plain text link in the app's link colour. */
 export const TEXT_LINK = "font-semibold text-lapis-text no-underline hover:underline";
-
-/** Where the full export's format is written up: the repository's own document. */
-export const EXPORT_FORMAT_URL =
-  "https://github.com/hassaanalansary/quran-page-splitter/blob/main/docs/EXPORT_FORMAT.md";
