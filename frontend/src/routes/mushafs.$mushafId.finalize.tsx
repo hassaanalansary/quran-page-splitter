@@ -205,9 +205,6 @@ function FinalizePage() {
     }
   };
   const [builtFor, setBuiltFor] = useState<number | null>(null);
-  // Exported PNGs keep their filename when re-exported, so the browser would
-  // serve the previous cut — this stamp busts that cache.
-  const [pngVersion, setPngVersion] = useState(0);
   const [viewing, setViewing] = useState<number | null>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
 
@@ -273,19 +270,21 @@ function FinalizePage() {
     // Nothing selected: the padding field then acts on the whole page. The view
     // still opens fitted on the first line — the canvas resets it per image.
     setSelected(null);
-    setPngVersion(0);
     setViewing(null);
     setBuiltFor(page);
   }, [pageData, usualPadding, usualSuraHeader, page, builtFor]);
 
   // The page's exported PNGs, from the server — so lines exported in an earlier
-  // session show up as soon as the page opens, not only after a fresh export.
-  const exportedLines: ExportedLine[] = useMemo(() => {
-    const stamp = pngVersion ? `?v=${pngVersion}` : "";
-    return (pageData?.lines ?? [])
-      .filter((l) => l.line_png)
-      .map((l) => ({ line_number: l.line_number, src: `${mediaSrc(l.line_png!)}${stamp}` }));
-  }, [pageData, pngVersion]);
+  // session show up as soon as the page opens, not only after a fresh export. A
+  // re-export keeps the file name, so the server adds a version (`?v=`) that
+  // changes with every export, and the browser never shows the previous cut.
+  const exportedLines: ExportedLine[] = useMemo(
+    () =>
+      (pageData?.lines ?? [])
+        .filter((l) => l.line_png)
+        .map((l) => ({ line_number: l.line_number, src: mediaSrc(l.line_png!) })),
+    [pageData],
+  );
   const exported = useMemo(() => new Set(exportedLines.map((l) => l.line_number)), [exportedLines]);
 
   useEffect(() => {
@@ -377,7 +376,6 @@ function FinalizePage() {
             }
           : prev,
       );
-      setPngVersion(Date.now());
       queryClient.invalidateQueries({ queryKey: queryKeys.stats(mushafId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.mushafs });
       toast.success(t("finalize.exportedToast", { count: res.exported }));

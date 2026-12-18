@@ -11,6 +11,8 @@ wheels/
 # inputs and outputs
 *.png
 *.jpg
+# …but the frontend's own images are part of the app
+!frontend/src/assets/**
 *.pdf
 output/*
 *.log

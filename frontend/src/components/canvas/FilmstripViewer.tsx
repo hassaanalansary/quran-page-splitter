@@ -87,9 +87,11 @@ export function FilmstripViewer({
     }
   }, [page]);
 
+  // The strip runs right to left like a mushaf, so ← goes on to the next page, as
+  // the page pill's left arrow does.
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "ArrowLeft") onPageChange(clamp(page - 1, 1, pageCount));
-    else if (e.key === "ArrowRight") onPageChange(clamp(page + 1, 1, pageCount));
+    if (e.key === "ArrowLeft") onPageChange(clamp(page + 1, 1, pageCount));
+    else if (e.key === "ArrowRight") onPageChange(clamp(page - 1, 1, pageCount));
     else if (e.key === "Home") onPageChange(1);
     else if (e.key === "End") onPageChange(pageCount);
     else return;

@@ -1,6 +1,6 @@
 """Tests for api.services.coordinates (engine coordinate dict -> DB rows)."""
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from api.models import Line, Mushaf, ProcessingRun, Segment
 from api.services import coordinates
@@ -139,3 +139,27 @@ class WriteCoordsToPageTests(TestCase):
         self.assertEqual(page.lines.count(), 1)
         self.assertEqual(Line.objects.filter(page=page).count(), 1)
         self.assertEqual(Segment.objects.filter(line__page=page).count(), 0)
+
+
+class LineBandTests(SimpleTestCase):
+    def test_taking_the_padding_off_gives_the_band_back(self):
+        self.assertEqual(coordinates.find_band_from_padding(92, 56, 8), (100, 40))
+
+    def test_negative_padding_gives_back_what_it_took(self):
+        self.assertEqual(coordinates.find_band_from_padding(104, 32, -4), (100, 40))
+
+    def test_no_padding_or_too_much_leaves_the_cut(self):
+        self.assertEqual(coordinates.find_band_from_padding(92, 56, None), (92, 56))
+        self.assertEqual(coordinates.find_band_from_padding(92, 56, 0), (92, 56))
+        self.assertEqual(coordinates.find_band_from_padding(92, 16, 8), (92, 16))
+
+    def test_headers_take_their_own_padding_once_the_page_recorded_it(self):
+        self.assertEqual(coordinates.find_padding_of_line("sura_header", 10, 4), 4)
+        self.assertEqual(coordinates.find_padding_of_line("sura_header", 10, None), 10)
+        self.assertEqual(coordinates.find_padding_of_line("text", 10, 4), 10)
+
+    def test_a_line_without_a_band_has_its_cut_for_one(self):
+        line = Line(bbox_y=92, bbox_h=56)
+        self.assertEqual(coordinates.find_line_band(line), (92, 56))
+        line.band_y, line.band_h = 100, 40
+        self.assertEqual(coordinates.find_line_band(line), (100, 40))

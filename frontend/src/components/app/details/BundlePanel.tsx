@@ -14,7 +14,7 @@ import {
   type PageSummary,
 } from "@/lib/api";
 
-/** Download / import of the portable work bundle (schema mushaf-work/v1).
+/** Download / import of the portable work bundle (schema mushaf-work/v2).
  *
  * The bundle carries the work but not the PDF — it names the PDF by checksum,
  * and the server refuses an import whose checksum does not match this mushaf.

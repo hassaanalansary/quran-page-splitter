@@ -9,7 +9,10 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TutorialRouteImport } from './routes/tutorial'
 import { Route as GalleryRouteImport } from './routes/gallery'
+import { Route as ExportFormatRouteImport } from './routes/export-format'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as GalleryIndexRouteImport } from './routes/gallery.index'
 import { Route as MushafsMushafIdRouteImport } from './routes/mushafs.$mushafId'
@@ -18,18 +21,35 @@ import { Route as AuthSignupRouteImport } from './routes/auth.signup'
 import { Route as AuthLoginRouteImport } from './routes/auth.login'
 import { Route as AuthForgotRouteImport } from './routes/auth.forgot'
 import { Route as MushafsMushafIdIndexRouteImport } from './routes/mushafs.$mushafId.index'
+import { Route as GalleryMushafIdIndexRouteImport } from './routes/gallery.$mushafId.index'
 import { Route as MushafsMushafIdTemplatesRouteImport } from './routes/mushafs.$mushafId.templates'
 import { Route as MushafsMushafIdSetupRouteImport } from './routes/mushafs.$mushafId.setup'
 import { Route as MushafsMushafIdReviewRouteImport } from './routes/mushafs.$mushafId.review'
 import { Route as MushafsMushafIdProcessRouteImport } from './routes/mushafs.$mushafId.process'
 import { Route as MushafsMushafIdInkRouteImport } from './routes/mushafs.$mushafId.ink'
 import { Route as MushafsMushafIdFinalizeRouteImport } from './routes/mushafs.$mushafId.finalize'
+import { Route as GalleryMushafIdViewRouteImport } from './routes/gallery.$mushafId.view'
 import { Route as AuthVerifyEmailKeyRouteImport } from './routes/auth.verify-email.$key'
 import { Route as AuthResetKeyRouteImport } from './routes/auth.reset.$key'
 
+const TutorialRoute = TutorialRouteImport.update({
+  id: '/tutorial',
+  path: '/tutorial',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GalleryRoute = GalleryRouteImport.update({
   id: '/gallery',
   path: '/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExportFormatRoute = ExportFormatRouteImport.update({
+  id: '/export-format',
+  path: '/export-format',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -72,6 +92,11 @@ const MushafsMushafIdIndexRoute = MushafsMushafIdIndexRouteImport.update({
   path: '/',
   getParentRoute: () => MushafsMushafIdRoute,
 } as any)
+const GalleryMushafIdIndexRoute = GalleryMushafIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => GalleryMushafIdRoute,
+} as any)
 const MushafsMushafIdTemplatesRoute =
   MushafsMushafIdTemplatesRouteImport.update({
     id: '/templates',
@@ -103,6 +128,11 @@ const MushafsMushafIdFinalizeRoute = MushafsMushafIdFinalizeRouteImport.update({
   path: '/finalize',
   getParentRoute: () => MushafsMushafIdRoute,
 } as any)
+const GalleryMushafIdViewRoute = GalleryMushafIdViewRouteImport.update({
+  id: '/view',
+  path: '/view',
+  getParentRoute: () => GalleryMushafIdRoute,
+} as any)
 const AuthVerifyEmailKeyRoute = AuthVerifyEmailKeyRouteImport.update({
   id: '/auth/verify-email/$key',
   path: '/auth/verify-email/$key',
@@ -116,65 +146,82 @@ const AuthResetKeyRoute = AuthResetKeyRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/export-format': typeof ExportFormatRoute
   '/gallery': typeof GalleryRouteWithChildren
+  '/tutorial': typeof TutorialRoute
   '/auth/forgot': typeof AuthForgotRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/signup': typeof AuthSignupRoute
-  '/gallery/$mushafId': typeof GalleryMushafIdRoute
+  '/gallery/$mushafId': typeof GalleryMushafIdRouteWithChildren
   '/mushafs/$mushafId': typeof MushafsMushafIdRouteWithChildren
   '/gallery/': typeof GalleryIndexRoute
   '/auth/reset/$key': typeof AuthResetKeyRoute
   '/auth/verify-email/$key': typeof AuthVerifyEmailKeyRoute
+  '/gallery/$mushafId/view': typeof GalleryMushafIdViewRoute
   '/mushafs/$mushafId/finalize': typeof MushafsMushafIdFinalizeRoute
   '/mushafs/$mushafId/ink': typeof MushafsMushafIdInkRoute
   '/mushafs/$mushafId/process': typeof MushafsMushafIdProcessRoute
   '/mushafs/$mushafId/review': typeof MushafsMushafIdReviewRoute
   '/mushafs/$mushafId/setup': typeof MushafsMushafIdSetupRoute
   '/mushafs/$mushafId/templates': typeof MushafsMushafIdTemplatesRoute
+  '/gallery/$mushafId/': typeof GalleryMushafIdIndexRoute
   '/mushafs/$mushafId/': typeof MushafsMushafIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/export-format': typeof ExportFormatRoute
+  '/tutorial': typeof TutorialRoute
   '/auth/forgot': typeof AuthForgotRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/signup': typeof AuthSignupRoute
-  '/gallery/$mushafId': typeof GalleryMushafIdRoute
   '/gallery': typeof GalleryIndexRoute
   '/auth/reset/$key': typeof AuthResetKeyRoute
   '/auth/verify-email/$key': typeof AuthVerifyEmailKeyRoute
+  '/gallery/$mushafId/view': typeof GalleryMushafIdViewRoute
   '/mushafs/$mushafId/finalize': typeof MushafsMushafIdFinalizeRoute
   '/mushafs/$mushafId/ink': typeof MushafsMushafIdInkRoute
   '/mushafs/$mushafId/process': typeof MushafsMushafIdProcessRoute
   '/mushafs/$mushafId/review': typeof MushafsMushafIdReviewRoute
   '/mushafs/$mushafId/setup': typeof MushafsMushafIdSetupRoute
   '/mushafs/$mushafId/templates': typeof MushafsMushafIdTemplatesRoute
+  '/gallery/$mushafId': typeof GalleryMushafIdIndexRoute
   '/mushafs/$mushafId': typeof MushafsMushafIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/export-format': typeof ExportFormatRoute
   '/gallery': typeof GalleryRouteWithChildren
+  '/tutorial': typeof TutorialRoute
   '/auth/forgot': typeof AuthForgotRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/signup': typeof AuthSignupRoute
-  '/gallery/$mushafId': typeof GalleryMushafIdRoute
+  '/gallery/$mushafId': typeof GalleryMushafIdRouteWithChildren
   '/mushafs/$mushafId': typeof MushafsMushafIdRouteWithChildren
   '/gallery/': typeof GalleryIndexRoute
   '/auth/reset/$key': typeof AuthResetKeyRoute
   '/auth/verify-email/$key': typeof AuthVerifyEmailKeyRoute
+  '/gallery/$mushafId/view': typeof GalleryMushafIdViewRoute
   '/mushafs/$mushafId/finalize': typeof MushafsMushafIdFinalizeRoute
   '/mushafs/$mushafId/ink': typeof MushafsMushafIdInkRoute
   '/mushafs/$mushafId/process': typeof MushafsMushafIdProcessRoute
   '/mushafs/$mushafId/review': typeof MushafsMushafIdReviewRoute
   '/mushafs/$mushafId/setup': typeof MushafsMushafIdSetupRoute
   '/mushafs/$mushafId/templates': typeof MushafsMushafIdTemplatesRoute
+  '/gallery/$mushafId/': typeof GalleryMushafIdIndexRoute
   '/mushafs/$mushafId/': typeof MushafsMushafIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
+    | '/export-format'
     | '/gallery'
+    | '/tutorial'
     | '/auth/forgot'
     | '/auth/login'
     | '/auth/signup'
@@ -183,34 +230,43 @@ export interface FileRouteTypes {
     | '/gallery/'
     | '/auth/reset/$key'
     | '/auth/verify-email/$key'
+    | '/gallery/$mushafId/view'
     | '/mushafs/$mushafId/finalize'
     | '/mushafs/$mushafId/ink'
     | '/mushafs/$mushafId/process'
     | '/mushafs/$mushafId/review'
     | '/mushafs/$mushafId/setup'
     | '/mushafs/$mushafId/templates'
+    | '/gallery/$mushafId/'
     | '/mushafs/$mushafId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
+    | '/export-format'
+    | '/tutorial'
     | '/auth/forgot'
     | '/auth/login'
     | '/auth/signup'
-    | '/gallery/$mushafId'
     | '/gallery'
     | '/auth/reset/$key'
     | '/auth/verify-email/$key'
+    | '/gallery/$mushafId/view'
     | '/mushafs/$mushafId/finalize'
     | '/mushafs/$mushafId/ink'
     | '/mushafs/$mushafId/process'
     | '/mushafs/$mushafId/review'
     | '/mushafs/$mushafId/setup'
     | '/mushafs/$mushafId/templates'
+    | '/gallery/$mushafId'
     | '/mushafs/$mushafId'
   id:
     | '__root__'
     | '/'
+    | '/about'
+    | '/export-format'
     | '/gallery'
+    | '/tutorial'
     | '/auth/forgot'
     | '/auth/login'
     | '/auth/signup'
@@ -219,18 +275,23 @@ export interface FileRouteTypes {
     | '/gallery/'
     | '/auth/reset/$key'
     | '/auth/verify-email/$key'
+    | '/gallery/$mushafId/view'
     | '/mushafs/$mushafId/finalize'
     | '/mushafs/$mushafId/ink'
     | '/mushafs/$mushafId/process'
     | '/mushafs/$mushafId/review'
     | '/mushafs/$mushafId/setup'
     | '/mushafs/$mushafId/templates'
+    | '/gallery/$mushafId/'
     | '/mushafs/$mushafId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
+  ExportFormatRoute: typeof ExportFormatRoute
   GalleryRoute: typeof GalleryRouteWithChildren
+  TutorialRoute: typeof TutorialRoute
   AuthForgotRoute: typeof AuthForgotRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthSignupRoute: typeof AuthSignupRoute
@@ -241,11 +302,32 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/tutorial': {
+      id: '/tutorial'
+      path: '/tutorial'
+      fullPath: '/tutorial'
+      preLoaderRoute: typeof TutorialRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/gallery': {
       id: '/gallery'
       path: '/gallery'
       fullPath: '/gallery'
       preLoaderRoute: typeof GalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/export-format': {
+      id: '/export-format'
+      path: '/export-format'
+      fullPath: '/export-format'
+      preLoaderRoute: typeof ExportFormatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -304,6 +386,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MushafsMushafIdIndexRouteImport
       parentRoute: typeof MushafsMushafIdRoute
     }
+    '/gallery/$mushafId/': {
+      id: '/gallery/$mushafId/'
+      path: '/'
+      fullPath: '/gallery/$mushafId/'
+      preLoaderRoute: typeof GalleryMushafIdIndexRouteImport
+      parentRoute: typeof GalleryMushafIdRoute
+    }
     '/mushafs/$mushafId/templates': {
       id: '/mushafs/$mushafId/templates'
       path: '/templates'
@@ -346,6 +435,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MushafsMushafIdFinalizeRouteImport
       parentRoute: typeof MushafsMushafIdRoute
     }
+    '/gallery/$mushafId/view': {
+      id: '/gallery/$mushafId/view'
+      path: '/view'
+      fullPath: '/gallery/$mushafId/view'
+      preLoaderRoute: typeof GalleryMushafIdViewRouteImport
+      parentRoute: typeof GalleryMushafIdRoute
+    }
     '/auth/verify-email/$key': {
       id: '/auth/verify-email/$key'
       path: '/auth/verify-email/$key'
@@ -363,13 +459,27 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface GalleryMushafIdRouteChildren {
+  GalleryMushafIdViewRoute: typeof GalleryMushafIdViewRoute
+  GalleryMushafIdIndexRoute: typeof GalleryMushafIdIndexRoute
+}
+
+const GalleryMushafIdRouteChildren: GalleryMushafIdRouteChildren = {
+  GalleryMushafIdViewRoute: GalleryMushafIdViewRoute,
+  GalleryMushafIdIndexRoute: GalleryMushafIdIndexRoute,
+}
+
+const GalleryMushafIdRouteWithChildren = GalleryMushafIdRoute._addFileChildren(
+  GalleryMushafIdRouteChildren,
+)
+
 interface GalleryRouteChildren {
-  GalleryMushafIdRoute: typeof GalleryMushafIdRoute
+  GalleryMushafIdRoute: typeof GalleryMushafIdRouteWithChildren
   GalleryIndexRoute: typeof GalleryIndexRoute
 }
 
 const GalleryRouteChildren: GalleryRouteChildren = {
-  GalleryMushafIdRoute: GalleryMushafIdRoute,
+  GalleryMushafIdRoute: GalleryMushafIdRouteWithChildren,
   GalleryIndexRoute: GalleryIndexRoute,
 }
 
@@ -402,7 +512,10 @@ const MushafsMushafIdRouteWithChildren = MushafsMushafIdRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
+  ExportFormatRoute: ExportFormatRoute,
   GalleryRoute: GalleryRouteWithChildren,
+  TutorialRoute: TutorialRoute,
   AuthForgotRoute: AuthForgotRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthSignupRoute: AuthSignupRoute,

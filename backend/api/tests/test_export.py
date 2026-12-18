@@ -1,14 +1,16 @@
 """Tests for export.export_lines (transparent line PNGs) + the coordinates document."""
 
 import zipfile
+from pathlib import Path
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 from ninja.errors import HttpError
 from PIL import Image
 
 from api.models import ActivityEvent, ActivityTypeChoices, LinePngSizeChoices, ProcessingRun
-from api.services import coordinates, export
+from api.services import coordinates, editing, export
 from api.services import mushaf as mushaf_service
 from api.tests.helpers import (
     MediaTestCase,
@@ -77,7 +79,26 @@ class ExportLinesTests(MediaTestCase):
     def test_exported_png_url_on_page_data(self):
         export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         data = coordinates.page_to_dict(self.page)
-        self.assertTrue(data["lines"][0]["line_png"].startswith(f"/media/mushafs/{self.mushaf.id}/lines/"))
+        line = self.page.lines.get(line_number=1)
+        self.assertEqual(
+            data["lines"][0]["line_png"],
+            f"/media/{line.line_png.name}?v={int(line.updated_at.timestamp() * 1000)}",
+        )
+
+    def test_re_export_saves_over_the_same_file(self):
+        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        name = self.page.lines.get(line_number=1).line_png.name
+        result = export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        line = self.page.lines.get(line_number=1)
+        self.assertEqual(line.line_png.name, name)
+        folder = Path(settings.MEDIA_ROOT) / Path(name).parent
+        self.assertEqual([path.name for path in folder.iterdir()], ["line-01.png"])
+        # The URL carries the version of this export, so a browser that kept the
+        # first cut fetches the new one.
+        self.assertEqual(
+            result["lines"][0]["line_png"],
+            f"/media/{name}?v={int(line.updated_at.timestamp() * 1000)}",
+        )
 
     def test_zip_bundles_exported_lines(self):
         export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
@@ -158,6 +179,20 @@ class CoordinatesJsonTests(TestCase):
         # aya 2 spans lines 1 and 2 → both rects grouped under one entry
         self.assertEqual(len(by_key[(1, 2)]["rects"]), 2)
         self.assertEqual(by_key[(1, 2)]["rects"][1], {"x": 5, "y": 45, "w": 195, "h": 30})
+
+    def test_a_padded_cut_leaves_the_aya_heights_alone(self):
+        """Finalize pads line 1 into its neighbours; the ayat on it keep the line's band."""
+        coordinates.renumber_mushaf(self.mushaf)
+        editing.save_finalize(
+            user=default_user(),
+            mushaf_id=self.mushaf.id,
+            page_number=1,
+            line_edits=[{"line_number": 1, "bbox_override": {"x": 5, "y": 2, "w": 200, "h": 46}}],
+        )
+        _, doc = export.coordinates_json(self.mushaf.id, user=default_user())
+        [page] = doc["pages"]
+        by_key = {(a["sura"], a["aya"]): a for a in page["ayas"]}
+        self.assertEqual(by_key[(1, 1)]["rects"], [{"x": 100, "y": 10, "w": 100, "h": 30}])
 
     def test_pages_without_ayas_are_omitted(self):
         empty = bare_mushaf("Coord Empty")

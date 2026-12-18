@@ -106,7 +106,7 @@ def download_lines_zip(request: HttpRequest, mushaf_id: uuid.UUID, page: int | N
 
 @router.get("/{mushaf_id}/bundle")
 def download_bundle(request: HttpRequest, mushaf_id: uuid.UUID) -> FileResponse:
-    """The mushaf's work as a portable zip (schema mushaf-work/v1).
+    """The mushaf's work as a portable zip (schema mushaf-work/v2).
 
     Carries the geometry and templates but not the PDF — it names the PDF by
     sha256 instead, and import refuses unless the target was built from it.

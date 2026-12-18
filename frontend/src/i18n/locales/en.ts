@@ -255,6 +255,8 @@ export const en = {
       fullBody:
         "Every word box, every blob with its role and mark type, and per-line pixel maps. Built while it downloads.",
       downloadFull: "Build & download",
+      formatLink: "What's in these files",
+      openViewer: "Open the viewer",
       noLineImages: "No line images have been exported yet, so that download would be empty.",
     },
     // Publish controls on your own mushaf
@@ -278,9 +280,595 @@ export const en = {
     noMatchSearch: "No mushafs match “{{search}}”",
     clearSearch: "Clear search",
   },
+  // The read-only viewer of a published mushaf (/gallery/<id>/view)
+  viewer: {
+    breadcrumb: "Breadcrumb",
+    readOnly: "Read only",
+    howToRead: "How to read this",
+    downloads: "Downloads",
+    download: {
+      coordinates: "Aya coordinates (JSON)",
+      exportPage: "Words, marks & maps: page {{page}}",
+      exportAll: "Words, marks & maps: whole mushaf",
+      linesPage: "Line images: page {{page}} (.zip)",
+      linesAll: "Line images: whole mushaf (.zip)",
+      format: "What's in these files",
+    },
+    goToSura: "Go to",
+    suraOption: "{{number}} · {{name}}",
+    view: "View",
+    mode: {
+      page: "Page",
+      lines: "Line images",
+    },
+    linesUnavailable: "No line images have been exported for this page.",
+    layersLabel: "Layers",
+    show: "Show",
+    layer: {
+      lines: "Lines",
+      cuts: "Cuts",
+      ayat: "Ayat",
+      words: "Words",
+      harakat: "Harakat",
+    },
+    wordsNotDone: "The words haven't been done for this page yet.",
+    marksNotDone: "No harakat have been marked on this page yet.",
+    canvasLabel: "Page {{page}}",
+    canvas: {
+      loading: "Loading the page…",
+      imageFailed: "Could not load this page's scan.",
+      unprocessed: "This page hasn't been processed yet: only its scan is shown.",
+      dataFailed: "Could not load what was found on this page.",
+    },
+    legend: {
+      lineBox: "Line box",
+      lineCut: "Line cut",
+      ayaCut: "Aya cut",
+      ornament: "Ornament",
+      wordBox: "Word box",
+      haraka: "Haraka",
+    },
+    lineStrips: {
+      suraHeader: "sura header",
+      besmella: "besmella",
+      size: "{{w}} × {{h}} px",
+      alt: "Line {{line}} of page {{page}}",
+      notExported: "This line has no exported image yet.",
+      note: "Each line is a transparent PNG cut at the text column. An app scales the lines to the screen width and lets the gaps between them take the rest of the height.",
+    },
+    inspector: {
+      label: "Details",
+      publishedBy: "published by {{name}}",
+      publishedByYou: "published by you",
+      calibration: {
+        confirmed: "Page {{page}} confirmed",
+        edited: "Page {{page}} edited after confirming",
+        draft: "Page {{page}} not checked yet",
+        none: "Page {{page}} not calibrated",
+      },
+      stale: "Lines moved since",
+      counts: "{{lines}} lines · {{words}} words",
+      ayatOnPage: "Ayat on this page",
+      noAyat: "No ayat were found on this page.",
+      hint: "Tap a word on the page to see its box and every haraka in it, or an ornament to light up its aya.",
+      unprocessed: "Nothing has been found on this page yet: it hasn't been processed.",
+      clear: "Clear",
+    },
+    word: {
+      heading: "Word",
+      target: "Word {{ref}}",
+      reference: "Reference",
+      line: "Line",
+      box: "Box on the page (x, y, w, h)",
+      pngBox: "Box on the line image",
+      ink: "Ink on the page",
+      pngInk: "Ink on the line image",
+      marks: "Harakat and marks: {{count}}",
+      noMarks: "No marks are recorded for this word.",
+      untyped: "Type not set",
+      copy: "Copy this word as JSON",
+      copied: "Copied",
+      copyFailed: "Could not copy to the clipboard.",
+    },
+    aya: {
+      heading: "Aya {{ref}}",
+      target: "Aya {{ref}}",
+      noText: "The aya's text isn't known: this mushaf has no riwaya set.",
+      lines: "Lines",
+      words: "Words",
+      wordsHere: "{{count}} on this page",
+      ends: "Ends",
+      endsHere: "On this page: its ornament is here",
+      endsOn: "On page {{page}}",
+      endsNowhere: "No page closes it yet",
+      note: "An aya that runs over several lines has one box per line. Pick a word to see its marks.",
+    },
+  },
+  // The public landing page: `/` for visitors signed out, and /about for everyone.
+  landing: {
+    nav: {
+      label: "Sections",
+      what: "What it makes",
+      how: "How it works",
+      tutorial: "Tutorial",
+      gallery: "Gallery",
+      developers: "For developers",
+    },
+    startMushaf: "Start a mushaf",
+    hero: {
+      tagline: "Segmenting Ayat Through Rasm",
+      title: "Keep the printed Mushaf exactly as it was written, and make every aya answer a tap.",
+      body: "SATR turns a scanned Mushaf PDF into transparent line images and the position of every line, aya, word and haraka on the page. A person reviews every step, and the finished work can be published for anyone to see and download.",
+      browse: "See published mushafs",
+      tutorial: "Read the tutorial",
+      imageAlt:
+        "The first three ayat of Surat al-Baqara on a scanned Mushaf page, with a box around every word.",
+      caption: "A real page, with every word boxed by SATR.",
+    },
+    why: {
+      eyebrow: "Why images, not fonts",
+      title: "A printed Mushaf is calligraphy. A font can only come close.",
+      hand: {
+        title: "Every letter is drawn by hand",
+        body: "One letter takes a different shape on every line, and the lines are justified in a way no layout engine reproduces. The scanned page keeps all of it.",
+      },
+      tap: {
+        title: "But a picture can't be tapped",
+        body: "To highlight an aya, jump to a verse or follow audio word by word, an app has to know where everything sits on the page.",
+      },
+      fit: {
+        title: "And a whole page won't fit every screen",
+        body: "Line by line, the image scales to the width and the gaps take the rest, so the page fills any window without stretching.",
+      },
+    },
+    what: {
+      title: "What SATR makes from your PDF",
+      intro: "Three layers of results, each checked by a person before it is exported.",
+      lines: {
+        title: "Lines",
+        body: "Every page cut into transparent line images, trimmed and cleaned by hand, that fill any screen without stretching.",
+        imageAlt:
+          "The Lines step with the middle line selected: its box marks where the line image starts and ends, and how tall it is in pixels.",
+      },
+      ayat: {
+        title: "Ayat",
+        body: "A box for every aya and a cut at every aya-end ornament, numbered across pages, for highlighting, audio sync and jumping to a verse.",
+        imageAlt:
+          "Three lines of Surat al-Baqara in the Review step: a cut after each aya-end ornament and a number on every part of an aya, with the middle line selected.",
+      },
+      words: {
+        title: "Words and harakat",
+        body: "Word boxes over their own ink, and every mark inside them typed: fatha, kasra, shadda, sukun, small letters and pause signs.",
+        imageAlt:
+          "Three lines of Surat al-Baqara with the page faded but for one word, each of its marks in its own colour.",
+      },
+    },
+    how: {
+      title: "From a scanned PDF to lines, ayat and words, in three phases",
+      intro:
+        "The engines do the measuring. You check and correct every page, and each page you confirm teaches the word engine for the pages after it.",
+      phase: "Phase {{number}} · {{name}}",
+      stepName: "{{number}}. {{name}}.",
+      steps: {
+        setup: "Upload the PDF and mark the pages where the Quran starts and ends.",
+        templates: "Cut one sura header and one aya-end ornament from the pages.",
+        process: "Run the line engine over a page range in the background.",
+        review: "Correct the lines, aya cuts and sura headers page by page.",
+        finalize: "Trim and erase each line, then export the line images.",
+        ink: "Find where each word ends and type every mark. Confirm the first pages by hand, then process the rest of the mushaf in one batch.",
+      },
+      tutorialLink: "Walk through every step in the tutorial",
+    },
+    gallery: {
+      title: "Published mushafs",
+      intro:
+        "Open any of them to see the work itself: lines, aya boxes, cuts, word boxes and harakat, page by page. No account needed.",
+      all: "Open the full gallery",
+      pages: "{{total}} pages",
+      openViewer: "Open viewer",
+      loadFailed: "Could not load the published mushafs.",
+    },
+    developers: {
+      title: "Built for Mushaf apps",
+      body: "Every box comes twice: in pixels of the page image and in pixels of its line PNG. Two pixel maps per line tell you which word, and which piece of ink, sits under any tap.",
+      coordinates: { name: "Coordinates JSON", detail: "with every aya box" },
+      lines: { name: "Line images", detail: "as transparent PNGs" },
+      export: { name: "Full export", detail: "with words, marks and maps" },
+      formatLink: "Read the export format",
+      sampleLabel:
+        "A word as the full export writes it, and how a position on the page becomes a position in the line PNG.",
+    },
+    footer: {
+      meaning: "SATR · سَطْر, a line of writing",
+      label: "More",
+      exportFormat: "Export format",
+      darkTheme: "Dark theme",
+      lightTheme: "Light theme",
+    },
+  },
+  // The public tutorial (/tutorial). Steps 1 to 5 read guide.* and tour.* as they
+  // are; only Ink has its own shorter text here.
+  tutorial: {
+    nav: {
+      label: "Pages",
+      about: "About SATR",
+    },
+    hero: {
+      eyebrow: "Tutorial",
+      title: "From a Mushaf PDF to published lines, ayat and words",
+      intro:
+        "Six steps in three phases, each building on the one before. You can stop after any phase and download what is done.",
+    },
+    contents: {
+      label: "Tutorial contents",
+      title: "Contents",
+      step: "{{number}} · {{name}}",
+    },
+    start: {
+      title: "Before you start",
+      pdf: {
+        title: "A Mushaf PDF",
+        body: "A clean scan, one Mushaf page to a PDF page. SATR keeps the file once and draws each page from it when it is needed.",
+      },
+      account: {
+        title: "An account",
+        body: "Sign up with email or Google. Your mushafs stay private until you publish one.",
+      },
+      qiraa: {
+        title: "The qiraa",
+        body: "Choose it when you create the mushaf. The ayat are counted the way it counts them, and their numbers are checked against it.",
+      },
+      guideNote:
+        "Every step also has its own guide inside the app: open “{{guide}}” beside the canvas, or “{{tour}}”.",
+      macNote: "On a Mac, Ctrl in the shortcuts below is ⌘.",
+    },
+    steps: {
+      setup: "Setup: mark where the Quran starts and ends",
+      templates: "Templates: cut a sura header and an aya ornament",
+      process: "Process: let the line engine find every line and aya",
+      review: "Review: correct lines, aya cuts and sura headers",
+      finalize: "Lines: trim, clean and export the line images",
+      ink: "Ink: words, letters and every haraka",
+    },
+    tip: "Tip:",
+    // A shorter guide.calibration, for readers new to the step: change both together.
+    ink: {
+      s1: "Process the page. Every blob of ink on its lines is measured and the page is read against the Quran text, with the ayat that run onto the neighbouring pages as context.",
+      s2: "Bodies are near-black and marks teal; ornaments are purple and symbols amber. Each word's badge shows the pieces of writing (PAWs) given to it against those it should have.",
+      s3: "Step through what asks for a look with N. A flag is a signal, never a verdict, and ink without one is not thereby right.",
+      s4: "Give each piece of ink to its word and the word's box follows it: nothing is cut by hand. Where two words share one body, the knife cuts it where the letters meet. Delete erases ink that is only noise.",
+      s5: "Confirm the page once it is right: a confirmed page teaches the next page you process.",
+      tip: "When the readiness meter reads “{{ready}}”, process the rest of the mushaf in one batch instead of page by page.",
+    },
+    keys: {
+      title: "Keys",
+      wheel: "wheel",
+      previousPage: "Previous page",
+      nextPage: "Next page, in the mushaf's order",
+      selectTool: "Select: draw and adjust the box",
+      handTool: "Hand: drag the page around",
+      holdToPan: "Hold to pan for a moment",
+      zoom: "Zoom around the pointer",
+      undo: "Undo",
+      redo: "Redo",
+      selectOrHand: "Select or Hand tool",
+      setupEnds: "The first or last page of the PDF",
+      setupNote: "These work once the filmstrip has focus: click it first.",
+      reviewLines: "The previous or next line",
+      reviewNudge: "Move the selected separator a pixel left or right (with Shift, ten)",
+      reviewRemove: "Remove the selected separator",
+      finalizeTools: "Select, Erase or Hand tool",
+      finalizeErase: "Hold to erase with the brush",
+      inkLook: "The next or previous thing that asks for a look",
+      inkBlob: "The next or previous blob (← goes on, the way Arabic reads)",
+      inkLine: "The next or previous line",
+      inkExtend: "Add the next or previous blob to the selection",
+      inkWord: "The next or previous word",
+      inkRole: "Make the selected ink a body or a mark",
+      inkType: "Type the selected marks",
+      inkAddType: "Add a second type, for two marks printed as one",
+      inkAccept: "Accept the expected type",
+      inkErase: "Erase the selection as noise (again to bring it back)",
+      inkEscape: "Put the knife away, then clear the selection",
+      inkSave: "Save the draft",
+      inkNote: "The arrow keys move through the ink in Blobs mode.",
+      viewerClear: "Clear the selection",
+    },
+    // Alt text for each step's screenshot, keyed by step.
+    screenshots: {
+      setupFirst:
+        "Setup on a new mushaf: the range is still the whole PDF, and al-Fatiha, on PDF page 2 after the cover, is about to be set as the first Quran page.",
+      setupLast:
+        "Then PDF page 522, the last with Quran text, is about to be set as the last page. The first is already marked, and the new range is waiting to be saved.",
+      templatesAya:
+        "The aya separator: a tight box around one ۝, and in the panel the number inside it marked as the variable area, so every aya's marker is found whatever its number.",
+      templatesSajda:
+        "The sajda symbol, which is optional, boxed where it is printed among the words, with its crop in the panel.",
+      templatesRub:
+        "The rub' al-hizb symbol, which is optional, boxed among the words, with its crop in the panel.",
+      templates:
+        "The Templates step: a tight box around a sura header, and the captured header in the panel with its variable area, the sura's name and number, marked in red.",
+      process:
+        "The Process step: a page beside the page range, the sura and aya it starts at, and the detection settings.",
+      review:
+        "The Review step: the page's lines with a number on every part of an aya and the aya cuts in red; the third line is selected and open in the panel with its separator.",
+      finalize:
+        "The Lines step on al-Fatiha: the third line selected, showing how tall it is, beside its padding, Erase edge ink and the eraser.",
+      ink: "The Ink step in Blobs mode: every word boxed with its PAW count, bodies in black and marks in teal, and a selected pause sign being typed in the panel below.",
+    },
+    // The short names a step's screenshots go by, when it has several.
+    screenshotLabels: {
+      setupFirst: "The first Quran page",
+      setupLast: "The last Quran page",
+    },
+    // The filmstrip and the dialog that show a step's screenshots.
+    images: {
+      label: "Screenshots of this step",
+      previous: "Previous screenshot",
+      next: "Next screenshot",
+      count: "{{n}} of {{total}}",
+    },
+    publish: {
+      title: "Export and publish",
+      body: "Open the mushaf's details to download its results, and to publish it. Publishing lists it in the public gallery, where anyone can read it page by page in the viewer, download the results, or copy it into their own account to carry on. A copy never changes your mushaf.",
+      caption: "The four downloads",
+      download: "Download",
+      format: "Format",
+      holds: "Holds",
+      coordinates: { name: "Coordinates", holds: "A box for every aya on every page" },
+      lines: { name: "Line images", holds: "A transparent PNG for every line" },
+      export: {
+        name: "Full export",
+        holds: "Words, marks, ink pieces and two pixel maps per line",
+      },
+      bundle: {
+        name: "Work bundle",
+        holds: "The work without the PDF, to carry into a mushaf made from the same file",
+      },
+    },
+    viewer: {
+      title: "Reading a published mushaf",
+      body: "Anyone can open a published mushaf in the viewer, without an account. It shows all of the work and none of the controls that change it.",
+      layers: "“{{show}}” turns the layers on and off: lines, cuts, ayat, words and harakat.",
+      word: "Click a word to see its reference, its box on the page and in its line image, and every mark in it, and copy it all as JSON.",
+      aya: "Click an aya-end ornament, or anywhere in an aya, to light the aya up across its lines and read its text.",
+      lineImages: "“{{lines}}” shows the page as its exported line images.",
+      notDone: "On a page whose words aren't done yet, Words and Harakat stay off.",
+      cta: "Browse published mushafs",
+    },
+  },
+  // The export format, at /export-format: what each download holds and how to read it.
+  // `Backticks` mark code (a field, a value, a file); keep them, and what is inside them,
+  // exactly as they are in every language.
+  exportFormat: {
+    hero: {
+      eyebrow: "For developers",
+      title: "The export format",
+      intro:
+        "What SATR gives a Mushaf app, and how to read it: the aya coordinates, the line images, and the full export with every word, mark and pixel.",
+    },
+    contents: {
+      label: "On this page",
+      title: "Contents",
+      inExport: "The full export",
+    },
+    downloads: {
+      title: "Three downloads",
+      intro: "Every published mushaf offers three downloads, each a step further than the last:",
+      caption: "The three downloads",
+      download: "Download",
+      schema: "Schema",
+      holds: "What it holds",
+      coordinates: "One entry per aya on each page, with its rectangles on the page.",
+      lines: "One transparent PNG per line.",
+      export: "Every line, aya, word and blob, with two pixel maps per line.",
+      units: "Every coordinate is in pixels, with y running down, on the page rendered at 300 dpi.",
+    },
+    where: {
+      title: "Where to get them",
+      quoted: "“{{label}}”",
+      app: "On a published mushaf's gallery page, under {{downloads}}, or from the {{downloads}} menu in its viewer:",
+      coordinates: "{{label}} is `coordinates.json`.",
+      lines: "{{label}} is `lines.zip`, for the whole mushaf or the page in view.",
+      export: "{{label}} is `export.zip`, for the whole mushaf or the page in view.",
+      owner:
+        "The owner of a mushaf has the same three on its {{tab}} tab, and the {{step}} step has {{download}} for the page in hand.",
+      http: "Over HTTP, a published mushaf needs no sign-in. `{id}` is the id in its gallery address, `/gallery/{id}`.",
+      httpLabel: "The download addresses",
+    },
+    coordinates: {
+      title: "`coordinates.json`",
+      lead: "For highlighting an aya, syncing audio, and jumping to a verse.",
+      sampleLabel: "A sample of coordinates.json",
+      order: "Ayat are in reading order: line by line, then right to left within a line.",
+      split: "An aya that runs over several lines has one rectangle per line.",
+      rect: "A rectangle's `x` and `w` are the aya's stretch of the line, and its `y` and `h` are the line's top and height, so neighbouring lines meet without overlapping.",
+      counting:
+        "`aya` is numbered in the mushaf's own counting (`qiraa`), so it can differ from another riwaya's numbering.",
+      omitted: "Pages with no numbered ayat yet are left out.",
+    },
+    lines: {
+      title: "`lines.zip`",
+      sampleLabel: "The files in lines.zip",
+      body: "Each line is a transparent PNG: the line as you cut it in the Lines step, at the width of the text column, with the background and anything erased in the Lines and Ink steps taken out. Only lines whose images were exported are in the zip.",
+      sizeIntro:
+        "How tall a PNG is depends on the mushaf's “{{setting}}”, which the full export's manifest gives as `png_size`:",
+      caption: "The line image sizes",
+      value: "png_size",
+      inApp: "In the app",
+      png: "The PNG",
+      size: {
+        box: "The line as cut in the Lines step.",
+        uniform: "Centred in the height of the page's tallest line image.",
+        tight: "Trimmed to its first and last rows of ink.",
+        tight_uniform: "Trimmed to the ink, then centred in the height of the page's tallest.",
+      },
+      width: "Whatever the size, a PNG is always as wide as the text column.",
+    },
+    full: {
+      title: "`export.zip`",
+      lead: "Everything SATR knows about a mushaf's pages.",
+      sampleLabel: "The files in export.zip",
+      files: {
+        readme: "`README.txt`: a short version of this page.",
+        manifest: "`manifest.json`: the mushaf, the conventions, and one entry per page.",
+        pages:
+          "`pages/`: one file per page, with its lines, and each line's ayat, words and blobs.",
+        lines: "`lines/`: the line images, as `lines.zip` has them.",
+        wordMaps: "`maps/words/`: each pixel of ink → its word.",
+        blobMaps: "`maps/blobs/`: each pixel of ink → its blob.",
+      },
+      when: "A line's PNG is in the zip once its page's lines have been exported. Maps exist only for lines processed in Ink, because they are made from the blobs.",
+    },
+    blobs: {
+      title: "The words used",
+      aya: "An aya, on a line, is the stretch of the line that belongs to it.",
+      word: "A word is a word of the Quran text, with its slot on the line and its ink.",
+      blob: "A blob is one connected piece of ink: neither a letter nor a word.",
+      classIntro: "A blob's `class` says what it is:",
+      caption: "The blob classes",
+      class: "class",
+      what: "What it is",
+      fields: "Its own fields",
+      classes: {
+        body: {
+          what: "A letter's body, often several letters joined.",
+          fields: "`words`, `paws`, `set_by`, `marks`, `flag`",
+        },
+        mark: {
+          what: "Anything above, below or beside the letters.",
+          fields: "`words`, `type`, `type_by`, `set_by`, `flag`",
+        },
+        ornament: {
+          what: "An aya-end ring.",
+          fields: '`aya`: the aya it closes, as `"2:5"`',
+        },
+        symbol: {
+          what: "A sajda or rub' al-hizb sign.",
+          fields: "`symbol`: which sign",
+        },
+      },
+      field: {
+        words:
+          "`words` lists the ids of the words a blob belongs to. A body printed touching across a word break belongs to two.",
+        paws: "`paws` is how many pieces of writing (PAWs) a body is: `1` normally, `2` or more for bodies printed touching, `0` for a broken fragment.",
+        type: "`type` is a mark's type: `fatha`, `kasra`, `damma`, `sukun`, `shadda` and so on, all listed in the manifest with counts. Two types joined by `+`, as in `hamza+kasra`, are two marks printed as one blob. A mark nobody typed has `type: null`.",
+        typeBy:
+          "`type_by` is `person` when someone typed the mark, or `text` when SATR worked it out from the Quran text and the mushaf's library.",
+        setBy:
+          "`set_by` says who decided a body or mark's class: `person`; `text`, from the Quran text; `learning`, from the mushaf's confirmed pages; or `engine`. On a confirmed page, a person approved every one.",
+        marks:
+          '`marks` appears on a body with marks printed touching it, in one blob: their types, as `"fatha"`, or several joined by `+`.',
+        flag: "`flag` says a blob is out of the ordinary: `mixed`, a body with marks touching it; `fused`, several bodies in one blob; `broken`, one letter or mark printed as two blobs, and this is the smaller part; `uncertain`, a person was not sure what it is. Only a person sets `broken` and `uncertain`.",
+        erased:
+          "`erased: true` is ink a person erased as noise. It belongs to no word, and the line PNG and both maps are made without it.",
+      },
+    },
+    spaces: {
+      title: "Two coordinate spaces",
+      lead: "Every rectangle is given twice, as `[x, y, w, h]`: in the page image's pixels, and in the pixels of its line's PNG.",
+      boxLabel: "A rectangle in both spaces",
+      pngIntro: "Each line says where its PNG came from:",
+      pngLabel: "A line's png field",
+      png: {
+        size: "`size` is the PNG's width and height.",
+        crop: "`crop` is the part of the page the PNG was cut from, in page pixels. It is taller than the line when padding was added in the Lines step.",
+        offset:
+          "`offset` is where that part sits inside the PNG. It is not zero only for `uniform` and `tight_uniform`, which centre each line image in the height of the page's tallest.",
+        exported: "`exported` says SATR has a PNG for this line.",
+        outdated:
+          "`outdated` is true when the line's PNG no longer matches the page: the page's lines or the line image size changed, or ink was erased or restored, after the images were exported. Export the line images again to fix it.",
+      },
+      formulaIntro: "For any point:",
+      formulaLabel: "From page pixels to PNG pixels",
+      measured:
+        "A blob's `box` and a word's `ink` are measured ink, placed by the formula in both spaces.",
+      stretches:
+        "A line's, an aya's and a word's `box` are stretches of the line: their x follows the formula, and they are as tall as the line on the page and as tall as the PNG in the PNG.",
+      exampleIntro:
+        "A worked example. This line sits at page y 300 and is 116 rows tall. Its image was cut with 8 rows of padding on each side, from y 292 for 132 rows, and the page's tallest line image is 140 rows, so it sits 4 rows down a 140-row PNG.",
+      example: {
+        x: "A word whose slot starts at page x 2410 is at 2410 − 100 + 0 = 2310 in the PNG.",
+        height: "On the page it is at y 300 for 116 rows; in the PNG, at y 0 for 140.",
+        ink: "Its ink starts at page y 318, which in the PNG is 318 − 292 + 4 = 30.",
+      },
+    },
+    page: {
+      title: "A page file",
+      lead: "`pages/page-0007.json`, trimmed to one line, one word and three blobs:",
+      sampleLabel: "A sample page file",
+      fields: {
+        pdfPage:
+          "`pdf_page` is the page's number in the PDF, and `size` is the page image in pixels.",
+        reviewed: "`reviewed` says the page's lines and ayat were reviewed in Review.",
+        stale: "`calibration.stale` says the lines changed after Ink processed them.",
+        lineType: "A line's `type` is `text`, `sura_header` or `besmella`.",
+      },
+      wordsTitle: "Words",
+      words: {
+        id: "`id` is the word's number in the whole Quran, counted from 1.",
+        ref: "`ref` is `sura:aya:position` in the mushaf's own counting.",
+        missing: "A word that is not in SATR's Quran text, as in another riwaya, has `id: null`.",
+        order: "A line's `words` are in reading order, right to left.",
+        box: "A word's `box` is its slot: its stretch of the line, at the line's height.",
+        ink: "A word's `ink` fits tightly around its own ink. It is `null` when the word has no blobs.",
+        shared:
+          "A word cut from a body it shares has a `box` and `ink` that reach exactly as far as its own piece, so two neighbouring words can overlap.",
+      },
+      statesTitle: "How far each page got",
+      statesCaption: "The calibration states",
+      state: "calibration.state",
+      meaning: "Meaning",
+      states: {
+        confirmed: "Confirmed in Ink, and unchanged since.",
+        edited: "Confirmed, then changed: it needs confirming again.",
+        draft: "Processed in Ink but never confirmed: nobody has checked it.",
+        none: "Never processed in Ink: word boxes only, with no blobs and no maps.",
+      },
+      trust: "The export hides nothing. Which states to trust is the reading app's call.",
+    },
+    maps: {
+      title: "The pixel maps",
+      lead: "Both maps are RGB PNGs exactly the size of the line PNG, laid over it pixel for pixel. Each pixel holds one number:",
+      valueLabel: "A pixel's value",
+      caption: "What a map's value means",
+      map: "Map",
+      means: "A value of k means",
+      words: "The line's `words[k-1]`. Ornaments and stray ink are `0`.",
+      blobs: "The blob whose `id` is k.",
+      sharedIntro: "A blob two words share is split between them in the word map:",
+      knife:
+        "Where a reviewer cut it with the knife, each pixel goes to the word of the piece it lies in.",
+      uncut:
+        "Where nobody cut it, the split falls where the two words' boxes meet, at the blob's middle.",
+      edges:
+        "The maps hold ink as SATR measured it, so the faint edge of a letter in the PNG may read `0`. When testing where a tap landed, look a pixel or two around it.",
+      browser: "In a browser",
+      python: "In Python",
+    },
+    manifest: {
+      title: "`manifest.json`",
+      schema: "`schema` and `generated_at`.",
+      mushaf: "`mushaf`: `id`, `name`, `qiraa`, `pages` and `dpi`.",
+      pngSize: "`mushaf.png_size`: `box`, `uniform`, `tight` or `tight_uniform`.",
+      uniform: "`mushaf.uniform_png_size`: true when `png_size` is `uniform`.",
+      contains: "`contains`: whether line images and maps were included.",
+      conventions:
+        "`coordinates`, `maps`, `classes` and `calibration_states`: this page's conventions, in words.",
+      types: "`types`: every mark type found, with counts.",
+      totals: "`totals`: pages, lines, words and blobs, and pages by calibration state.",
+      pages: "`pages`: one entry per page, like this:",
+      pageLabel: "A page's entry in the manifest",
+      sizeTitle: "Size and time",
+      pageSize:
+        "A page holds about a thousand blobs, so its file is a few hundred kilobytes before compression.",
+      time: "The export is written while it downloads: a page starts arriving at once, and a whole mushaf with images and maps takes a few minutes.",
+      smaller: "For a smaller, faster download, add `images=false` and `maps=false`.",
+    },
+  },
   bundle: {
     title: "Work bundle",
-    schema: "mushaf-work/v1",
+    schema: "mushaf-work/v2",
     body: "The detection work — page bounds, lines, aya segments, erase strokes and templates — in one portable file. The PDF is not included; the bundle names it by checksum instead, so it stays small enough to email.",
     download: "Download bundle",
     noData: "Nothing to bundle yet",
@@ -1893,6 +2481,8 @@ export const en = {
     rail_reviewed: "Page {{page}} · reviewed",
     rail_finalized: "Page {{page}} · cuts checked",
   },
+  // The tutorial (/tutorial) shows steps 1 to 5 of this block as they are, and a
+  // shorter calibration as tutorial.ink: keep that one in step by hand.
   guide: {
     title: "How this works",
     replayTour: "Replay tour",
@@ -1940,6 +2530,7 @@ export const en = {
     },
     stepEyebrow: "Step {{n}} · {{name}}",
     gotIt: "Got it",
+    openTutorial: "This step in the tutorial",
   },
   tips: {
     firstPage:

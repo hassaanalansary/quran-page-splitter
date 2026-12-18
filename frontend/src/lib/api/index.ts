@@ -2,6 +2,7 @@ export * from "./types";
 export * from "./http";
 export * from "./auth";
 export * from "./gallery";
+export * from "./galleryPages";
 export * from "./bundle";
 export * from "./mushafs";
 export * from "./suras";

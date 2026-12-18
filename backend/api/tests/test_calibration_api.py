@@ -1208,7 +1208,7 @@ class EraseTests(CalibrationApiTestCase):
         line = Line.objects.get(page__mushaf=self.mushaf, page__page_number=1, line_number=1)
         with line.line_png.open("rb") as handle:
             alpha = np.asarray(Image.open(handle).convert("RGBA").getchannel("A"))
-        return alpha, export._origin(line, coordinates.page_column(line.page))
+        return alpha, export.find_line_image_origin(line, coordinates.page_column(line.page))
 
     def png_state(self) -> dict:
         page = Page.objects.get(mushaf=self.mushaf, page_number=1)

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { LanguageButton } from "@/components/app/LanguageSwitcher";
 import { SatrLockup } from "@/components/app/SatrLockup";
+import { TextWithAppName } from "@/components/app/TextWithAppName";
 import { ThemeButton } from "@/components/app/ThemeSwitcher";
 import { UserMenu } from "@/components/app/UserMenu";
 import { useSession } from "@/lib/api";
@@ -11,9 +12,10 @@ const NAV_LINK =
   "inline-flex h-9 items-center rounded-control px-3.5 text-[14px] no-underline transition-colors";
 
 /**
- * The top bar of the pages outside a mushaf: the library (My mushafs) and the
- * gallery. Signed out there is no library to go to, so the main nav is the gallery
- * alone and the account controls are Create account and Sign in.
+ * The top bar of the pages outside a mushaf: the library (My mushafs), the gallery,
+ * and the public pages, the tutorial and the landing page (at /about, since / is the
+ * library once you are signed in). Signed out there is no library to go to, and the
+ * account controls are Create account and Sign in.
  */
 export function TopBar({ current }: { current: "mushafs" | "gallery" }) {
   const { t } = useTranslation();
@@ -43,6 +45,12 @@ export function TopBar({ current }: { current: "mushafs" | "gallery" }) {
           className={navItem(current === "gallery")}
         >
           {t("gallery.navLink")}
+        </Link>
+        <Link to="/tutorial" className={navItem(false)}>
+          {t("landing.nav.tutorial")}
+        </Link>
+        <Link to="/about" className={navItem(false)}>
+          <TextWithAppName text={t("tutorial.nav.about")} />
         </Link>
       </nav>
       <div className="ms-auto flex flex-wrap items-center gap-2">

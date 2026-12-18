@@ -15,6 +15,7 @@ from django.utils import timezone
 from accounts.models import User
 from api.models import Line, Mushaf, VisibilityChoices
 from api.services import mushaf as mushaf_service
+from api.services.media_urls import build_media_url
 
 #: Columns read for a gallery card. ``owner__display_name`` and ``owner__email``
 #: feed ``User.public_name``'s fallback — the raw address is never serialized.
@@ -47,7 +48,7 @@ def _public_name(display_name: str, email: str) -> str:
     return display_name or email.split("@")[0]
 
 
-def _serialize(row: dict, *, viewer_id: object = None) -> dict:
+def serialize_gallery_row(row: dict, *, viewer_id: object = None) -> dict:
     first = row["first_quran_pdf_page"]
     last = row["last_quran_pdf_page"]
     return {
@@ -58,7 +59,7 @@ def _serialize(row: dict, *, viewer_id: object = None) -> dict:
         "logical_page_count": last - first + 1,
         "processed_page_count": row["processed_page_count"],
         "reviewed_page_count": row["reviewed_page_count"],
-        "thumbnail_url": mushaf_service._media_url(row["thumbnail"]),
+        "thumbnail_url": build_media_url(row["thumbnail"]),
         "published_at": row["published_at"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
@@ -168,7 +169,7 @@ def list_published(
     viewer_id = user.pk if user is not None else None
     return {
         "total": total,
-        "items": [_serialize(row, viewer_id=viewer_id) for row in page],
+        "items": [serialize_gallery_row(row, viewer_id=viewer_id) for row in page],
         "facets": {
             "all": everything,
             "qiraat": [
@@ -191,7 +192,7 @@ def get_published(mushaf_id: uuid.UUID, *, user: User | None) -> dict:
         .first()
     )
     assert row is not None  # get_mushaf already proved it exists
-    data = _serialize(row, viewer_id=user.pk if user is not None else None)
+    data = serialize_gallery_row(row, viewer_id=user.pk if user is not None else None)
     data["visibility"] = mushaf.visibility
     data["pdf_page_count"] = row["pdf_page_count"]
     data["first_quran_pdf_page"] = row["first_quran_pdf_page"]

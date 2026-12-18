@@ -94,6 +94,24 @@ def _export_bytes(mushaf, user):
     return data
 
 
+def _drop_bands(data: bytes) -> bytes:
+    """The same bundle as one written before lines kept a band."""
+    source = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as target:
+        for name in source.namelist():
+            raw = source.read(name)
+            if name == bundle.PAGES_NAME:
+                document = json.loads(raw)
+                for page in document["pages"]:
+                    for line in page["lines"]:
+                        line.pop("band_y")
+                        line.pop("band_h")
+                raw = json.dumps(document).encode()
+            target.writestr(name, raw)
+    return out.getvalue()
+
+
 def _upload(data: bytes, name="work.zip"):
     return SimpleUploadedFile(name, data, "application/zip")
 
@@ -190,6 +208,33 @@ class RoundTripTests(MediaTestCase):
             )
             self.assertEqual(line.erase_strokes.count(), 1)
             self.assertEqual(line.erase_edge_ink, line_number == 2)
+
+    def test_the_band_survives_the_round_trip(self):
+        source = _with_work(self.alice, "Source")
+        for line in Line.objects.filter(page__mushaf=source):
+            Line.objects.filter(pk=line.pk).update(band_y=line.bbox_y + 5, band_h=32)
+        target = Mushaf.objects.get(id=_create(self.alice, "Target")["id"])
+
+        bundle.apply_bundle(target.id, _upload(_export_bytes(source, self.alice)), user=self.alice)
+
+        bands = list(
+            Line.objects.filter(page__mushaf=target)
+            .order_by("page__page_number", "line_number")
+            .values_list("bbox_y", "band_y", "band_h")
+        )
+        self.assertEqual(bands, [(30 * n, 30 * n + 5, 32) for _ in (1, 2) for n in (1, 2, 3)])
+
+    def test_a_bundle_from_before_bands_takes_the_finalize_padding_off(self):
+        """Page 1 was padded by 14 in Finalize; page 2 never was."""
+        source = _with_work(self.alice, "Source")
+        data = _drop_bands(_export_bytes(source, self.alice))
+        target = Mushaf.objects.get(id=_create(self.alice, "Target")["id"])
+
+        bundle.apply_bundle(target.id, _upload(data), user=self.alice)
+
+        for page_number, expected in ((1, lambda n: (30 * n + 14, 14)), (2, lambda n: (30 * n, 42))):
+            for line in Line.objects.filter(page__mushaf=target, page__page_number=page_number):
+                self.assertEqual((line.band_y, line.band_h), expected(line.line_number))
 
     def test_templates_survive_the_round_trip(self):
         source = _with_work(self.alice, "Source")

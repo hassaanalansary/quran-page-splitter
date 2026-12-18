@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { LanguageMenuChoice } from "@/components/app/LanguageSwitcher";
+import { TextWithAppName } from "@/components/app/TextWithAppName";
 import { ThemeMenuChoice } from "@/components/app/ThemeSwitcher";
 import {
   DropdownMenu,
@@ -25,7 +26,9 @@ function initialsOf(display: string, email: string): string {
 const ITEM = "h-10 cursor-pointer rounded-none px-4 text-[14px] text-ink";
 
 /** Avatar + account dropdown, in every top bar: the library and gallery's
- * (TopBar), the steps' (shell/WorkspaceTopBar) and the hub's (details/HubHeader). */
+ * (TopBar), the steps' (shell/WorkspaceTopBar), the hub's (details/HubHeader) and
+ * the public pages' (PublicTopBar). It lists the public pages too, so the tutorial
+ * and the landing page are a click away from anywhere in the app. */
 export function UserMenu({ size = 28 }: { size?: number }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -97,6 +100,14 @@ export function UserMenu({ size = 28 }: { size?: number }) {
         </DropdownMenuItem>
         <DropdownMenuItem asChild className={ITEM}>
           <Link to="/gallery">{t("gallery.navLink")}</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className={ITEM}>
+          <Link to="/tutorial">{t("landing.nav.tutorial")}</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className={ITEM}>
+          <Link to="/about">
+            <TextWithAppName text={t("tutorial.nav.about")} />
+          </Link>
         </DropdownMenuItem>
         <div className="border-t border-rule-soft pt-1">
           <ThemeMenuChoice />

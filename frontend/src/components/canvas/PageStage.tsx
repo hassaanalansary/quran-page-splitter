@@ -71,7 +71,8 @@ export function PageStage({
 
   const isRTL = i18n.dir() === "rtl";
 
-  // Desktop shortcuts: V = select, H = hand, ←/→ = prev/next page.
+  // Desktop shortcuts: V = select, H = hand, ← next page and → previous, in mushaf
+  // order like the page pill's arrows.
   useEffect(() => {
     function isTyping(t: EventTarget | null) {
       const el = t as HTMLElement | null;
@@ -83,8 +84,8 @@ export function PageStage({
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       if (e.key === "v" || e.key === "V") setTool("select");
       else if (e.key === "h" || e.key === "H") setTool("hand");
-      else if (e.key === "ArrowLeft") onPageChange(Math.max(1, page - 1));
-      else if (e.key === "ArrowRight") onPageChange(Math.min(pageCount, page + 1));
+      else if (e.key === "ArrowLeft") onPageChange(Math.min(pageCount, page + 1));
+      else if (e.key === "ArrowRight") onPageChange(Math.max(1, page - 1));
       else return;
       e.preventDefault();
     }

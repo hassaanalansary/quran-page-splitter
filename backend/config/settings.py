@@ -345,12 +345,21 @@ STATIC_URL = "static/"
 # had no CSS: WhiteNoise now serves this folder from inside Django, compressed.
 # The production start script runs `collectstatic` (compose/production/django/start).
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    # Saving a file under a name that is already taken replaces it. Without
+    # `allow_overwrite`, Django keeps the old file and stores the new one beside it
+    # as "line-03_AbC1234.png", so every re-export had to delete before saving.
+    # The URLs of files saved over this way carry a version, so a browser never
+    # shows the copy it kept from before (api/services/media_urls.py).
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {"allow_overwrite": True},
+    },
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 if not DEBUG:
     MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
-    STORAGES = {
-        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
-    }
+    STORAGES["staticfiles"] = {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"}
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"

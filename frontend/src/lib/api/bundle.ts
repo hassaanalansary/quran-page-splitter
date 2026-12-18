@@ -1,4 +1,4 @@
-// The portable work bundle (schema mushaf-work/v1).
+// The portable work bundle (schema mushaf-work/v2).
 //
 // A bundle carries a mushaf's *work* — page bounds, line and segment geometry,
 // sura assignments, erase strokes, templates — but not the PDF. It names the

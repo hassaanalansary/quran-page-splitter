@@ -56,7 +56,7 @@ from api.models import (
     Template,
     TemplateTypeChoices,
 )
-from api.services import activity
+from api.services import activity, coordinates
 from api.services.blob_contents import is_document_current
 from api.services.calibration_examples import LIBRARY_VERSION
 from api.services.fingerprint_transfer import restore_fingerprint_set, serialize_fingerprint_set
@@ -124,6 +124,8 @@ def serialize_tree(mushaf: Mushaf) -> list[dict]:
                 "bbox_y": line.bbox_y,
                 "bbox_w": line.bbox_w,
                 "bbox_h": line.bbox_h,
+                # Never null in a bundle: a row without one has its cut for a band.
+                **dict(zip(("band_y", "band_h"), coordinates.find_line_band(line), strict=True)),
                 "segments": segments_by_line.get(line.id, []),
                 "erase_strokes": strokes_by_line.get(line.id, []),
                 "erase_edge_ink": line.erase_edge_ink,
@@ -150,6 +152,16 @@ def serialize_tree(mushaf: Mushaf) -> list[dict]:
         }
         for page in mushaf.pages.all().order_by("page_number")
     ]
+
+
+def find_band_of_bundle_line(page: dict, line: dict) -> tuple[int, int]:
+    """A bundled line's band. A bundle from before bands carries only the cut, so its
+    band is the cut with the page's recorded Finalize padding taken off — the rule
+    migration 0043 applied to the rows of the time."""
+    if line.get("band_y") is not None and line.get("band_h") is not None:
+        return line["band_y"], line["band_h"]
+    padding = coordinates.find_padding_of_line(line["type"], page.get("line_padding"), page.get("sura_header_padding"))
+    return coordinates.find_band_from_padding(line["bbox_y"], line["bbox_h"], padding)
 
 
 def write_tree(target: Mushaf, pages: list[dict]) -> None:
@@ -188,6 +200,11 @@ def write_tree(target: Mushaf, pages: list[dict]) -> None:
     if not line_rows:
         return
 
+    bands = {
+        (page["page_number"], line["line_number"]): find_band_of_bundle_line(page, line)
+        for page in pages
+        for line in page.get("lines", [])
+    }
     Line.objects.bulk_create(
         [
             Line(
@@ -199,6 +216,8 @@ def write_tree(target: Mushaf, pages: list[dict]) -> None:
                 bbox_y=line["bbox_y"],
                 bbox_w=line["bbox_w"],
                 bbox_h=line["bbox_h"],
+                band_y=bands[(page_number, line["line_number"])][0],
+                band_h=bands[(page_number, line["line_number"])][1],
                 erase_edge_ink=bool(line.get("erase_edge_ink")),
             )
             for page_number, line in line_rows
