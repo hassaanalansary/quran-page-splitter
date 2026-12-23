@@ -1,0 +1,10 @@
+# Link A, the droplet's end: a tunnel from Cloudflare to postgres:5432. Added to the
+# production stack for the test only. It opens no port and restarts nothing.
+services:
+  link-test-tunnel:
+    image: docker.io/cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file:
+      # One line: TUNNEL_TOKEN=<the token of the tunnel>
+      - ./.envs/.production/.link-test

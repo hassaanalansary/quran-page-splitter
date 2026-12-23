@@ -1,0 +1,7 @@
+#!/bin/bash
+# Opens the link in the background, then measures it. Both links end in the same place:
+# the droplet's Postgres on 127.0.0.1:5432 of this container.
+set -euo pipefail
+
+./keep-link-open "$LINK" &
+exec python measure_link.py

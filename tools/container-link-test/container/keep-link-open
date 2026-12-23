@@ -1,0 +1,26 @@
+#!/bin/bash
+# keep-link-open access|ssh: opens the link, and opens it again whenever its program ends.
+set -euo pipefail
+
+open_access_link() {
+  TUNNEL_SERVICE_TOKEN_ID="$ACCESS_CLIENT_ID" TUNNEL_SERVICE_TOKEN_SECRET="$ACCESS_CLIENT_SECRET" \
+    cloudflared access tcp --hostname "$ACCESS_HOSTNAME" --url 127.0.0.1:5432
+}
+
+open_ssh_link() {
+  # Port 55432 of the droplet: droplet/ssh-port.yml.
+  ssh -N -L 127.0.0.1:5432:127.0.0.1:55432 -i /root/.ssh/link-test-key \
+    -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "$SSH_TARGET"
+}
+
+if [ "$1" = ssh ]; then
+  install -d -m 700 /root/.ssh
+  (umask 077 && base64 -d <<<"$SSH_PRIVATE_KEY_BASE64" >/root/.ssh/link-test-key)
+  echo "$SSH_HOST_KEY" >/root/.ssh/known_hosts
+fi
+
+while true; do
+  "open_$1_link" || true
+  echo "link: the $1 program ended, opening it again"
+  sleep 1
+done

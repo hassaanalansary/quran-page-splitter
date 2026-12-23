@@ -1,0 +1,15 @@
+{
+  "name": "container-link-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "cf workers types && tsc --noEmit",
+    "deploy": "cf deploy --secrets-file .secrets"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "cf": "1.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}

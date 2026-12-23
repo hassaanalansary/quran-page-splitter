@@ -368,8 +368,8 @@ only `start-container-job` knows which one is in use, and changing it is one scr
 
 | | How | For | Against |
 |---|---|---|---|
-| **A. Tunnel + Access** (default) | `cloudflared` as a compose service; `cloudflared access tcp` in the container with a service token | No port opened. The token can be revoked in one click. Documented | Cloudflare may close long WebSocket connections when it updates its servers |
-| **B. SSH tunnel** | A key allowed to forward to Postgres and nothing else (`restrict`, `permitopen`) | No Cloudflare product. Plain TCP | Postgres must also listen on the droplet's `127.0.0.1`. Port 22 must accept any address |
+| **A. Tunnel + Access** (default) | `cloudflared` as a compose service; `cloudflared access tcp` in the container with a service token | No port opened. The token can be revoked in one click. Documented | Cloudflare may close long WebSocket connections when it updates its servers, and its docs advise against this way for long-lived ones |
+| **B. SSH tunnel** | A key allowed to forward to Postgres and nothing else (`restrict`, `port-forwarding`, `permitopen`, and a forced `command`: without it the key still runs commands) | No Cloudflare product. Plain TCP | Postgres must also listen on the droplet's `127.0.0.1`. Port 22 must accept any address |
 | **C. Public Postgres** | TLS and a client certificate | Fewest parts | The database port faces the internet, and I found no fixed container address to allow |
 
 **Workers VPC can't do it directly.** It is reached from Worker code, and a container can
@@ -381,6 +381,11 @@ Ayat and export hold the connection for minutes. Only the word batch needs it fo
 requests, but a job is one long call. With `close_old_connections()` before each page,
 every page starts on a fresh connection, and a drop between pages is never noticed. A drop
 in the *middle* of a page can still end the run. The finished pages are kept.
+
+**A frozen link is worse than a dropped one.** Both links have a near end inside the
+container that keeps answering, so a query on a frozen link can wait for ever. The test kit
+counts these apart (`query_hung`). If there are any, the job needs a time limit on its
+queries.
 
 **Use a separate Postgres user, `satr_jobs`:** it reads and writes rows but can't change
 tables.

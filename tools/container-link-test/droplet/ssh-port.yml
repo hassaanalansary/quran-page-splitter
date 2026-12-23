@@ -1,0 +1,9 @@
+# Link B, the droplet's end: Postgres on the droplet's own 127.0.0.1:55432, where sshd can
+# reach it. A small forwarder of its own, so that Postgres isn't restarted.
+services:
+  link-test-port:
+    image: docker.io/alpine/socat:1.8.1.3
+    restart: unless-stopped
+    command: tcp-listen:5432,fork,reuseaddr tcp-connect:postgres:5432
+    ports:
+      - "127.0.0.1:55432:5432"
