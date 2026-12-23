@@ -69,6 +69,7 @@ const page: ExportPage = {
   page: 7,
   pdf_page: 9,
   size: [800, 200],
+  png_dpi: 300,
   reviewed: true,
   calibration: { state: "confirmed" },
   lines: [line, { ...line, line: 2, ayat: [line.ayat[1]], words: [], blobs: [] }],

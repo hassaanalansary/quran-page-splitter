@@ -50,17 +50,35 @@ export const PNG_SAMPLE = `"png": {
   "crop":     [100, 292, 2350, 132],
   "offset":   [0, 4],
   "exported": true,
+  "ink":      "alpha",
   "outdated": false
 }`;
 
-export const FORMULA_SAMPLE = `png_x = page_x - crop_x + offset_x
-png_y = page_y - crop_y + offset_y`;
+export const FORMULA_SAMPLE = `png_x = round((page_x - crop_x + offset_x) * png_dpi / 300)
+png_y = round((page_y - crop_y + offset_y) * png_dpi / 300)`;
+
+export const INK_SAMPLE = `/* CSS: the PNG as a mask, your colour behind it */
+.line {
+  background-color: var(--ink);
+  mask: url(page-0007/line-03.png) center / contain no-repeat;
+}
+
+// iOS
+imageView.image = UIImage(named: "line-03")?.withRenderingMode(.alwaysTemplate)
+imageView.tintColor = ink
+
+// Android
+imageView.setColorFilter(ink, PorterDuff.Mode.SRC_IN)
+
+// Flutter
+Image.asset("line-03.png", color: ink, colorBlendMode: BlendMode.srcIn)`;
 
 export const PAGE_SAMPLE = `{
   "schema": "mushaf-export/v2",
   "page": 7,
   "pdf_page": 9,
   "size": [2480, 3508],
+  "png_dpi": 300,
   "reviewed": true,
   "calibration": {
     "state": "confirmed",

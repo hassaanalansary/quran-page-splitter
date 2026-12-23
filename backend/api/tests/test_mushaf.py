@@ -228,6 +228,14 @@ class UpdateMushafTests(MediaTestCase):
         mushaf_service.update_mushaf(created["id"], {"line_png_size": "huge"}, user=default_user())
         self.assertEqual(self._detail(created["id"])["line_png_size"], "tight_uniform")
 
+    def test_line_png_dpi_takes_one_of_its_three_and_ignores_anything_else(self):
+        created = _create("PngDpi", pages=4)
+        self.assertEqual(self._detail(created["id"])["line_png_dpi"], 200)
+        mushaf_service.update_mushaf(created["id"], {"line_png_dpi": 150}, user=default_user())
+        self.assertEqual(self._detail(created["id"])["line_png_dpi"], 150)
+        mushaf_service.update_mushaf(created["id"], {"line_png_dpi": 600}, user=default_user())
+        self.assertEqual(self._detail(created["id"])["line_png_dpi"], 150)
+
     def test_ijam_mode_is_not_locked_once_pages_exist(self):
         """Unlike the riwaya. It changes nothing already written, and the only way
         to tell whether it fits a mushaf is to run once and read the report."""

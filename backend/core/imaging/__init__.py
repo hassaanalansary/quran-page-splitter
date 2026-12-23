@@ -2,7 +2,7 @@
 
     from core.imaging import find_content_bbox, make_transparent
 
-Five modules, no domain knowledge between them. Nothing here has heard of a mushaf,
+Seven modules, no domain knowledge between them. Nothing here has heard of a mushaf,
 a line or an aya — hand it an array and it answers about the array. That is the test
 for whether something belongs here: if it needs to know what the picture *is*, it
 belongs to an engine instead.
@@ -13,6 +13,9 @@ belongs to an engine instead.
     template_matching.py  find a small picture inside a bigger one
     strokes.py            paint a freehand path onto a mask
     edge_ink.py           find the ink reaching into a crop over its top or bottom
+    blob_cuts.py          share a blob between words along knife lines
+    ink_alpha.py          an image as ink strength per pixel, scaled and written
+                          as the smallest PNG that keeps it
 
 ``accel`` is the odd one and worth knowing about before you touch template
 matching: this project's OpenCL path fabricates perfect ``TM_CCOEFF_NORMED``

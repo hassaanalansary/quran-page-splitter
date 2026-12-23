@@ -23,6 +23,7 @@ export function FormatPageFile() {
       <FormatList
         items={[
           t("exportFormat.page.fields.pdfPage"),
+          t("exportFormat.page.fields.pngDpi"),
           t("exportFormat.page.fields.reviewed"),
           t("exportFormat.page.fields.stale"),
           t("exportFormat.page.fields.lineType"),

@@ -13,6 +13,8 @@ There are three downloads:
 | `export.zip`       | `mushaf-export/v2` | every line, aya, word and blob, and two pixel maps per line |
 
 Every coordinate is in pixels, y running down, with the page rendered at **300 dpi**.
+Line images can be written at a lower resolution; a rectangle in a line image is then in
+that image's own pixels.
 
 ---
 
@@ -98,6 +100,35 @@ export):
 
 Whatever the size, the width is always the text column.
 
+Line images are written at the mushaf's *Line image resolution*: 300, 200 or 150 dpi
+(`png_dpi` in a full export). At 200 dpi a PNG is two thirds as wide and as tall as at
+300. The page itself is always measured at 300 dpi.
+
+A text or besmella line holds its ink in its transparency: every pixel is black, and how
+opaque it is says how much ink is there. Draw it in any colour you like, which is all a
+dark theme needs:
+
+```
+/* CSS: the PNG as a mask, your colour behind it */
+.line {
+  background-color: var(--ink);
+  mask: url(page-0007/line-03.png) center / contain no-repeat;
+}
+
+// iOS
+imageView.image = UIImage(named: "line-03")?.withRenderingMode(.alwaysTemplate)
+imageView.tintColor = ink
+
+// Android
+imageView.setColorFilter(ink, PorterDuff.Mode.SRC_IN)
+
+// Flutter
+Image.asset("line-03.png", color: ink, colorBlendMode: BlendMode.srcIn)
+```
+
+A sura header keeps the colours it is printed in: draw it as it is. In a full export, a
+line's `png.ink` says which kind its file is.
+
 ---
 
 ## 4. `export.zip` (`mushaf-export/v2`)
@@ -178,22 +209,27 @@ Each line says where its PNG came from:
 ```
 "png": {
   "file":     "lines/page-0007/line-03.png",
-  "size":     [2350, 140],              the PNG's width and height
+  "size":     [2350, 140],              the PNG's width and height, in its own pixels
   "crop":     [100, 292, 2350, 132],    the part of the page it was cut from
-  "offset":   [0, 4],                   where that part sits inside the PNG
+  "offset":   [0, 4],                   where that part sits inside the PNG, in page pixels
   "exported": true,                     the tool has a PNG for this line
+  "ink":      "alpha",                  ink in the transparency ("alpha"), or drawn as it is ("colour")
   "outdated": false                     the PNG no longer matches: export again
 }
 ```
 
 `crop` is taller than the line when padding was added in the Lines step. `offset` is
 non-zero only for `uniform` and `tight_uniform`, which centre each line image in the
-height of the page's tallest. For any point:
+height of the page's tallest. For any point, with `png_dpi` the resolution of the page's
+line images:
 
 ```
-png_x = page_x - crop_x + offset_x
-png_y = page_y - crop_y + offset_y
+png_x = round((page_x - crop_x + offset_x) * png_dpi / 300)
+png_y = round((page_y - crop_y + offset_y) * png_dpi / 300)
 ```
+
+Halves round up. At 300 dpi this is simply `page_x - crop_x + offset_x`. A rectangle's two
+ends are each placed this way, so rectangles that meet on the page meet in the PNG.
 
 Which rectangles follow the formula:
 
@@ -202,16 +238,17 @@ Which rectangles follow the formula:
 - **A line's, an aya's and a word's `box`** are stretches of the line. Their x follows the
   formula; they are as tall as the line on the page, and as tall as the PNG in the PNG.
 
-A worked example. This line sits at page y 300 and is 116 rows tall. Its image was cut
+A worked example, at 300 dpi. This line sits at page y 300 and is 116 rows tall. Its image was cut
 with 8 rows of padding on each side, from y 292 for 132 rows, and the page's tallest line
 image is 140 rows, so it sits 4 rows down a 140-row PNG.
 
 - A word whose slot starts at page x 2410 is at 2410 − 100 + 0 = 2310 in the PNG.
 - On the page, it is at y 300 for 116 rows; in the PNG, at y 0 for 140.
 - Its ink starts at page y 318: in the PNG that is 318 − 292 + 4 = 30.
+- At 200 dpi the same word starts at round(2310 × 200 / 300) = 1540 in the PNG.
 
 `outdated` is true when the line's PNG no longer matches the page: the page's lines or
-the line image size changed, or ink was erased or restored, after the images were
+the line image size or resolution changed, or ink was erased or restored, after the images were
 exported. Export the line images again to fix it.
 
 ### 4.3 A page file
@@ -222,6 +259,7 @@ exported. Export the line images again to fix it.
   "page": 7,
   "pdf_page": 9,                        the page's number in the PDF
   "size": [2480, 3508],                 the page image, in pixels
+  "png_dpi": 300,                       the resolution its line images are placed at
   "reviewed": true,                     lines and ayat reviewed in Review
   "calibration": {
     "state": "confirmed",               see below
@@ -340,7 +378,8 @@ values = rgb[..., 0] + 256 * rgb[..., 1] + 65536 * rgb[..., 2]
 - **`mushaf`**:
   - `id`, `name`, `qiraa`, `pages`, `dpi`;
   - `png_size`, one of `box`, `uniform`, `tight` or `tight_uniform` (section 3);
-  - `uniform_png_size`, true when `png_size` is `uniform`.
+  - `uniform_png_size`, true when `png_size` is `uniform`;
+  - `png_dpi`, the resolution line images are written at: 300, 200 or 150.
 - **`contains`**: whether line images and maps were included.
 - **`coordinates`**, **`maps`**, **`classes`** and **`calibration_states`**: these
   conventions, in words.

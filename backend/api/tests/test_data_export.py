@@ -24,6 +24,13 @@ from api.tests.test_calibration_api import BODIES, DOT, FUSED, LINE_TOPS, RING, 
 
 
 class ExportTestCase(CalibrationApiTestCase):
+    def setUp(self):
+        super().setUp()
+        # The numbers in these tests are page pixels; at 300 dpi a PNG's pixels are the
+        # same ones. ResolutionTests covers the other resolutions.
+        Mushaf.objects.filter(pk=self.mushaf.pk).update(line_png_dpi=300)
+        self.mushaf.line_png_dpi = 300
+
     def export(self, client: Client | None = None, *, base: str = "mushafs", **query) -> zipfile.ZipFile:
         response = (client or self.client).get(f"/api/{base}/{self.mushaf.id}/export.zip", query)
         self.assertEqual(response.status_code, 200)
@@ -50,6 +57,24 @@ class ExportTestCase(CalibrationApiTestCase):
         dot = self.draft_blob_of(body, DOT[0])
         dot["decided"] = {"paws": [], "marks": ["fatha"]}
         self.assertEqual(self.confirm(1, body).status_code, 200)
+
+    def export_lines_inked_at(self, rows: list[tuple[int, int]]) -> None:
+        """Export page 1's line PNGs with ink drawn on each line's ``(first, last)`` rows.
+
+        The export renders the PDF itself, and the PDF is blank here.
+        """
+        render_page = pdf.render_page
+
+        def inked(*args, **kwargs) -> bytes:
+            image = Image.open(io.BytesIO(render_page(*args, **kwargs))).convert("RGB")
+            for top, (first, last) in zip(LINE_TOPS, rows, strict=False):
+                ImageDraw.Draw(image).rectangle((150, top + first, 300, top + last), fill=(0, 0, 0))
+            out = io.BytesIO()
+            image.save(out, format="PNG")
+            return out.getvalue()
+
+        with mock.patch("api.services.export.pdf.render_page", side_effect=inked):
+            export.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
 
     def draft_blob_of(self, body: dict, left: int) -> dict:
         document = self.document(1)
@@ -235,24 +260,6 @@ class PlacementTests(ExportTestCase):
         dot = next(blob for blob in line["blobs"] if blob["class"] == "mark")
         self.assertEqual(dot["box"]["png"][1], dot["box"]["page"][1] - (top - 8))
 
-    def export_lines_inked_at(self, rows: list[tuple[int, int]]) -> None:
-        """Export page 1's line PNGs with ink drawn on each line's ``(first, last)`` rows.
-
-        The export renders the PDF itself, and the PDF is blank here.
-        """
-        render_page = pdf.render_page
-
-        def inked(*args, **kwargs) -> bytes:
-            image = Image.open(io.BytesIO(render_page(*args, **kwargs))).convert("RGB")
-            for top, (first, last) in zip(LINE_TOPS, rows, strict=False):
-                ImageDraw.Draw(image).rectangle((150, top + first, 300, top + last), fill=(0, 0, 0))
-            out = io.BytesIO()
-            image.save(out, format="PNG")
-            return out.getvalue()
-
-        with mock.patch("api.services.export.pdf.render_page", side_effect=inked):
-            export.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
-
     def test_a_tight_png_is_placed_at_the_rows_its_export_kept(self):
         self.confirm_typed()
         Mushaf.objects.filter(pk=self.mushaf.pk).update(line_png_size=LinePngSizeChoices.TIGHT)
@@ -298,6 +305,7 @@ class PlacementTests(ExportTestCase):
         self.assertEqual(rgba.size, (600, 30))
         # The ink sits between 4 transparent rows above and 4 below.
         self.assertEqual(np.flatnonzero(alpha.any(axis=1)).tolist(), list(range(4, 26)))
+
         manifest = json.loads(archive.read("manifest.json"))["mushaf"]
         self.assertEqual((manifest["png_size"], manifest["uniform_png_size"]), ("tight_uniform", False))
 
@@ -313,6 +321,59 @@ class PlacementTests(ExportTestCase):
         png = self.page(lean, 1)["lines"][0]["png"]
         self.assertEqual((png["file"], png["exported"]), (None, True))
         self.assertFalse(any(name.startswith(("lines/", "maps/")) for name in lean.namelist()))
+
+
+class ResolutionTests(ExportTestCase):
+    """A PNG written below 300 dpi: the page keeps its pixels, the PNG's are scaled.
+
+    At 150 dpi a PNG pixel is two page pixels each way, so every number halves.
+    """
+
+    def set_dpi(self, dpi: int) -> None:
+        Mushaf.objects.filter(pk=self.mushaf.pk).update(line_png_dpi=dpi)
+
+    def test_a_150_dpi_png_halves_every_png_rectangle_and_keeps_the_page_ones(self):
+        self.confirm_typed()
+        self.set_dpi(150)
+        self.export_lines_inked_at([(8, 29)])
+        archive = self.export()
+        page = self.page(archive, 1)
+        line = page["lines"][0]
+        png = line["png"]
+        self.assertEqual(page["png_dpi"], 150)
+        self.assertEqual(json.loads(archive.read("manifest.json"))["mushaf"]["png_dpi"], 150)
+        self.assertEqual((png["crop"], png["size"], png["offset"]), ([100, LINE_TOPS[0], 600, 40], [300, 20], [0, 0]))
+        self.assertEqual((png["outdated"], png["ink"]), (False, "alpha"))
+        self.assertEqual(Image.open(io.BytesIO(archive.read(png["file"]))).size, (300, 20))
+
+        def halve(x: int, y: int, w: int, h: int) -> list[int]:
+            """A rect inside the line, page pixels from the PNG's corner, at 150 dpi:
+            each end rounded half up."""
+            return [(x + 1) // 2, (y + 1) // 2, (x + w + 1) // 2 - (x + 1) // 2, (y + h + 1) // 2 - (y + 1) // 2]
+
+        x, _, w, _ = line["words"][0]["box"]["page"]
+        png_x, _, png_w, _ = halve(x - 100, 0, w, 0)
+        # A word's slot is the whole PNG's height.
+        self.assertEqual(line["words"][0]["box"]["png"], [png_x, 0, png_w, 20])
+        dot = next(blob for blob in line["blobs"] if blob["class"] == "mark")
+        x, y, w, h = dot["box"]["page"]
+        self.assertEqual(dot["box"]["png"], halve(x - 100, y - LINE_TOPS[0], w, h))
+
+        words = self.pixels(archive, line["maps"]["words"])
+        blobs = self.pixels(archive, line["maps"]["blobs"])
+        self.assertEqual(words.shape, (20, 300))
+        self.assertEqual(blobs.shape, (20, 300))
+        # A map is never blended: each id it holds is one the line has.
+        self.assertTrue(set(np.unique(blobs)) <= {0} | {blob["id"] for blob in line["blobs"]})
+        # Row 10 is the line's row 20, inside the first word's letter.
+        self.assertEqual(words[10, ((BODIES[0][0] + BODIES[0][1]) // 2 - 100) // 2], 1)
+
+    def test_a_png_written_at_another_resolution_reads_as_outdated(self):
+        self.confirm_typed()
+        self.export_lines_inked_at([(8, 29)])  # at 300
+        self.set_dpi(200)
+        png = self.page(self.export(), 1)["lines"][0]["png"]
+        self.assertEqual((png["size"], png["outdated"]), ([400, 27], True))
 
 
 class ScopeTests(ExportTestCase):

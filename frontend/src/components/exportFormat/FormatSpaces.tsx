@@ -20,11 +20,13 @@ export function FormatSpaces() {
           t("exportFormat.spaces.png.crop"),
           t("exportFormat.spaces.png.offset"),
           t("exportFormat.spaces.png.exported"),
+          t("exportFormat.spaces.png.ink"),
           t("exportFormat.spaces.png.outdated"),
         ]}
       />
       <FormatParagraph text={t("exportFormat.spaces.formulaIntro")} />
       <CodeBlock code={FORMULA_SAMPLE} label={t("exportFormat.spaces.formulaLabel")} />
+      <FormatParagraph text={t("exportFormat.spaces.rounding")} />
       <FormatList items={[t("exportFormat.spaces.measured"), t("exportFormat.spaces.stretches")]} />
       <FormatParagraph text={t("exportFormat.spaces.exampleIntro")} />
       <FormatList
@@ -32,6 +34,7 @@ export function FormatSpaces() {
           t("exportFormat.spaces.example.x"),
           t("exportFormat.spaces.example.height"),
           t("exportFormat.spaces.example.ink"),
+          t("exportFormat.spaces.example.dpi"),
         ]}
       />
     </FormatSection>

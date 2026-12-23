@@ -71,6 +71,8 @@ class MushafDetailOut(MushafOut):
     description: str = ""
     #: "box" | "uniform" | "tight" | "tight_uniform" — how tall each exported line PNG is.
     line_png_size: str = "box"
+    #: 300 | 200 | 150 — the resolution exported line PNGs are written at.
+    line_png_dpi: int = 200
     #: Pages whose line cuts a person marked checked in Finalize.
     finalized_page_count: int = 0
     #: The padding the latest checked pages agree on (``find_usual_line_padding``),
@@ -115,6 +117,7 @@ class MushafPatchIn(Schema):
     first_quran_pdf_page: int | None = None
     last_quran_pdf_page: int | None = None
     line_png_size: str | None = None
+    line_png_dpi: int | None = None
     ijam_mode: str | None = None
 
 

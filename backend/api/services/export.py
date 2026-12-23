@@ -11,6 +11,14 @@ page exports at one size; or cut down to its first and last inked row, with the
 rows cut off recorded on the line so its place on the page can still be told; or
 cut so first and then centred on a canvas the size of the page's tallest cut line.
 
+All of that happens at the 300 DPI the page is worked on. Only then is the finished
+line written out (``encode_line_png``), at ``Mushaf.line_png_dpi``:
+
+    a text or besmella line  ink as alpha — how much ink each pixel holds, one byte
+                             a pixel, the page's own ink grey taken as solid; the
+                             app colours it (core.imaging.ink_alpha)
+    a sura header            in its own colours, as printed
+
 ``lines_zip`` bundles those stored PNGs into a downloadable archive — the way
 the images leave the tool and land wherever the user wants them.
 """
@@ -29,14 +37,31 @@ from PIL import Image, ImageDraw
 
 from accounts.models import User
 from api import i18n
-from api.models import INK_CROPPED_PNG_SIZES, PAGE_SIZED_PNG_SIZES, ActivityTypeChoices, Line, Page, Segment
+from api.models import (
+    INK_CROPPED_PNG_SIZES,
+    PAGE_SIZED_PNG_SIZES,
+    ActivityTypeChoices,
+    Line,
+    LineTypeChoices,
+    Page,
+    Segment,
+)
 from api.services import activity, coordinates, pdf
 from api.services import mushaf as mushaf_service
 from api.services.media_urls import build_versioned_media_url
 from core.imaging import apply_eraser_stroke, find_edge_ink, find_ink, make_transparent
+from core.imaging.ink_alpha import (
+    encode_colour_png,
+    encode_ink_alpha_png,
+    find_ink_coverage,
+    measure_ink_black,
+    scale_colour_image,
+    scale_coverage,
+    scale_size,
+)
 
 #: Keep small archives in RAM; larger ones spill to a temp file on disk.
-_ZIP_SPOOL_BYTES = 16 * 1024 * 1024
+ZIP_SPOOL_BYTES = 16 * 1024 * 1024
 
 
 def export_lines(*, user: User, mushaf_id: uuid.UUID, page_number: int) -> dict:
@@ -74,6 +99,9 @@ def export_lines(*, user: User, mushaf_id: uuid.UUID, page_number: int) -> dict:
             max(img.width for _, img, _, _ in rendered),
             max(img.height for _, img, _, _ in rendered),
         )
+    # The grey this page's text is printed in becomes solid ink. Sura headers keep
+    # their colours, so they say nothing about it.
+    ink_black = measure_ink_black(rgba for line, rgba, _, _ in rendered if line.type != LineTypeChoices.SURA_HEADER)
 
     exported: list[dict] = []
     for line, rgba, trim_top, trim_bottom in rendered:
@@ -84,7 +112,7 @@ def export_lines(*, user: User, mushaf_id: uuid.UUID, page_number: int) -> dict:
             rgba = pad_image_to_size(rgba, canvas)
         # Saved with the PNG below (line_png.save saves the row).
         line.line_png_trim_top, line.line_png_trim_bottom = trim_top, trim_bottom
-        png_bytes = encode_png_bytes(rgba)
+        png_bytes = encode_line_png(rgba, line_type=line.type, ink_black=ink_black, dpi=mushaf.line_png_dpi)
         filename = f"page-{page_number:04d}/line-{line.line_number:02d}.png"
         # The storage saves over a name already taken, so a re-export replaces the
         # file in place. A row still pointing at a name from an older media layout
@@ -131,7 +159,7 @@ def lines_zip(
 
     # Deliberately not a context manager: the caller streams this file out as the
     # response body and closes it when the download finishes.
-    buffer: SpooledTemporaryFile = SpooledTemporaryFile(max_size=_ZIP_SPOOL_BYTES)  # noqa: SIM115
+    buffer: SpooledTemporaryFile = SpooledTemporaryFile(max_size=ZIP_SPOOL_BYTES)  # noqa: SIM115
     written = 0
     # Already-compressed PNGs: storing them is much faster and no bigger.
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
@@ -149,7 +177,7 @@ def lines_zip(
         raise HttpError(404, i18n.t("lines_no_export"))
 
     buffer.seek(0)
-    stem = _safe_filename(mushaf.name)
+    stem = make_download_filename_stem(mushaf.name)
     suffix = f"-p{page_number:04d}" if page_number is not None else ""
     return f"{stem}{suffix}-lines.zip", buffer
 
@@ -205,10 +233,10 @@ def coordinates_json(mushaf_id: uuid.UUID, *, user: User | None) -> tuple[str, d
         },
         "pages": pages_out,
     }
-    return f"{_safe_filename(mushaf.name)}-coordinates.json", doc
+    return f"{make_download_filename_stem(mushaf.name)}-coordinates.json", doc
 
 
-def _safe_filename(name: str) -> str:
+def make_download_filename_stem(name: str) -> str:
     """A header-safe download filename stem (alnum/dash/underscore only)."""
     cleaned = "".join(c if c.isalnum() or c in "-_" else "-" for c in name.strip())
     return cleaned.strip("-") or "mushaf"
@@ -244,11 +272,17 @@ def crop_to_ink_rows(rgba: Image.Image) -> tuple[Image.Image, int, int]:
     return rgba.crop((0, top, rgba.width, last + 1)), top, rgba.height - 1 - last
 
 
-def encode_png_bytes(rgba: Image.Image) -> bytes:
-    """A line image as PNG file bytes."""
-    buffer = io.BytesIO()
-    rgba.save(buffer, format="PNG")
-    return buffer.getvalue()
+def encode_line_png(rgba: Image.Image, *, line_type: str, ink_black: int, dpi: int) -> bytes:
+    """A finished 300 DPI line image as the PNG bytes stored for it, at ``dpi``.
+
+    A sura header keeps its colours. Any other line is ink as alpha: how much ink
+    each pixel holds, ``ink_black`` and darker taken as solid, in a one-byte-a-pixel
+    PNG the app colours when it draws it.
+    """
+    size = scale_size(rgba.size, dpi)
+    if line_type == LineTypeChoices.SURA_HEADER:
+        return encode_colour_png(scale_colour_image(rgba, size))
+    return encode_ink_alpha_png(scale_coverage(find_ink_coverage(rgba, ink_black), size))
 
 
 def render_line_image(image: Image.Image, line: Line, column: dict | None) -> Image.Image:

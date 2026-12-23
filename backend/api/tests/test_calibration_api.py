@@ -32,6 +32,7 @@ from api.models import (
     CalibrationSnapshot,
     FingerprintLibrary,
     Line,
+    LinePngDpiChoices,
     LineTypeChoices,
     LineWord,
     Page,
@@ -1189,6 +1190,9 @@ class EraseTests(CalibrationApiTestCase):
 
     def setUp(self):
         super().setUp()
+        # Line images at the page's own resolution, so the page's pixels index them.
+        self.mushaf.line_png_dpi = LinePngDpiChoices.DPI_300
+        self.mushaf.save(update_fields=["line_png_dpi"])
         with drawn_pages(stray=True):
             self.client.post(self.url(1, "/process"))
         self.doc = self.document(1)
@@ -1212,7 +1216,9 @@ class EraseTests(CalibrationApiTestCase):
 
     def png_state(self) -> dict:
         page = Page.objects.get(mushaf=self.mushaf, page_number=1)
-        document, _ = data_export._page(data_export._Context.of(self.mushaf), page, images=False, maps=False)
+        document, _ = data_export.build_page_and_files(
+            data_export._Context.of(self.mushaf), page, images=False, maps=False
+        )
         return document["lines"][0]
 
     def test_erased_ink_belongs_to_no_word_and_the_word_reads_without_it(self):
