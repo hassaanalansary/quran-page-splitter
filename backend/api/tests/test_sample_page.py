@@ -10,7 +10,7 @@ from django.db.models import F
 from django.test import Client
 
 from api.models import CalibrationReview, Line, Mushaf, Page, VisibilityChoices
-from api.services import export
+from api.services.exports import export_page
 from api.tests.helpers import default_user
 from api.tests.test_data_export import ExportTestCase
 
@@ -24,7 +24,7 @@ class SamplePageTests(ExportTestCase):
 
     def finish_page_one(self) -> None:
         self.confirm_typed()
-        export.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
+        export_page.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
         Page.objects.filter(mushaf=self.mushaf, page_number=1).update(lines_finalized=True)
         Mushaf.objects.filter(pk=self.mushaf.pk).update(visibility=VisibilityChoices.PUBLISHED)
 

@@ -198,6 +198,42 @@ MESSAGES: dict[str, dict[str, str]] = {
             "أو لم تُراجَع وتُرقَّم آياتها في المراجعة بعد."
         ),
     },
+    "export_nothing_reviewed": {
+        "en": "No page of this mushaf is reviewed yet, so there is nothing to export.",
+        "ar": "لم تُراجَع أي صفحة من هذا المصحف بعد، فلا يوجد ما يُصدَّر.",
+    },
+    "export_no_copy": {
+        "en": "There is no export copy to download yet. Export the mushaf first.",
+        "ar": "لا توجد نسخة مُصدَّرة للتنزيل بعد. صدِّر المصحف أولًا.",
+    },
+    "export_not_running": {
+        "en": "This export is no longer running.",
+        "ar": "لم يعد هذا التصدير قيد التشغيل.",
+    },
+    "export_while_processing": {
+        "en": "This mushaf's pages are being processed. Export it once that has finished.",
+        "ar": "صفحات هذا المصحف قيد المعالجة. صدِّره بعد انتهائها.",
+    },
+    "too_many_exports_for_user": {
+        "en": "You already have {count} export(s) running or waiting. Wait for one to finish, or cancel it.",
+        "ar": "لديك بالفعل {count} عملية تصدير قيد التشغيل أو الانتظار. انتظر انتهاء إحداها أو ألغِها.",
+    },
+    "visitor_exports_off": {
+        "en": "Only this mushaf's author can export it.",
+        "ar": "لا يمكن تصدير هذا المصحف إلا لصاحبه.",
+    },
+    "export_copy_exists": {
+        "en": "This mushaf already has an export copy to download.",
+        "ar": "لهذا المصحف نسخة مُصدَّرة جاهزة للتنزيل بالفعل.",
+    },
+    "export_already_running": {
+        "en": "An export of this mushaf is already being prepared.",
+        "ar": "يجري بالفعل تجهيز نسخة مُصدَّرة من هذا المصحف.",
+    },
+    "too_many_visitor_exports": {
+        "en": "Other exports are being prepared right now. Try again in a few minutes.",
+        "ar": "يجري تجهيز نسخ مُصدَّرة أخرى الآن. حاول بعد بضع دقائق.",
+    },
     "export_nothing": {
         "en": "This mushaf has no processed pages yet, so there is nothing to export.",
         "ar": "لا توجد في هذا المصحف صفحات معالَجة بعد، فلا يوجد ما يُصدَّر.",

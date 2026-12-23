@@ -39,11 +39,13 @@ from api.models import (
     Segment,
     Template,
 )
-from api.services import bundle, cloning, coordinates, data_export, export
+from api.services import bundle, cloning, coordinates, data_export, export, pdf
 from api.services import calibration as calibration_service
 from api.services import calibration_snapshots as snapshots
 from api.services import mushaf as mushaf_service
 from api.services.calibration_examples import collect_library_examples, find_confirmed_revisions
+from api.services.exports import export_page
+from api.services.exports.settings import read_export_settings_of_mushaf
 from api.tests.helpers import ApiTestCase, default_user, make_pdf_bytes
 from core.text.contents import find_role_of_key, parse_contents_key
 from quran.models import Aya, CountingSystem, Rawi, Word
@@ -1207,8 +1209,8 @@ class EraseTests(CalibrationApiTestCase):
     def exported_alpha(self) -> tuple[np.ndarray, tuple[int, int]]:
         picture = io.BytesIO()
         _drawn_page(stray=True).save(picture, format="PNG")
-        with mock.patch.object(export.pdf, "render_page", return_value=picture.getvalue()):
-            export.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
+        with mock.patch.object(pdf, "render_page", return_value=picture.getvalue()):
+            export_page.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
         line = Line.objects.get(page__mushaf=self.mushaf, page__page_number=1, line_number=1)
         with line.line_png.open("rb") as handle:
             alpha = np.asarray(Image.open(handle).convert("RGBA").getchannel("A"))
@@ -1216,9 +1218,8 @@ class EraseTests(CalibrationApiTestCase):
 
     def png_state(self) -> dict:
         page = Page.objects.get(mushaf=self.mushaf, page_number=1)
-        document, _ = data_export.build_page_and_files(
-            data_export._Context.of(self.mushaf), page, images=False, maps=False
-        )
+        context = data_export.load_export_context(self.mushaf, read_export_settings_of_mushaf(self.mushaf))
+        document, _ = data_export.build_page_and_files(context, page, images=False, maps=False)
         return document["lines"][0]
 
     def test_erased_ink_belongs_to_no_word_and_the_word_reads_without_it(self):

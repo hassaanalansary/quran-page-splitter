@@ -460,10 +460,16 @@ def _delete_if_unshared(mushaf: Mushaf, field_name: str) -> None:
 
 def delete_mushaf(mushaf_id: uuid.UUID, *, user: User) -> None:
     """Delete a mushaf and (via cascade) all its pages/lines/segments/templates."""
+    # Imported here: the export services read their mushaf through this module.
+    from api.services.exports.copies import delete_files_of_copy, list_export_copies
+
     mushaf = get_mushaf(mushaf_id, user=user)
+    export_copies = list_export_copies(mushaf)
     _delete_if_unshared(mushaf, "pdf_file")
     _delete_if_unshared(mushaf, "thumbnail")
     mushaf.delete()
+    for copy in export_copies:
+        delete_files_of_copy(copy)
 
 
 def serialize_template(template: Template) -> dict:

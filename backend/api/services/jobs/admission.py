@@ -2,7 +2,8 @@
 
 Every ``start_…_job`` in ``kinds/`` calls all three, in this order, before anything
 else. Once the row exists the response has gone, and a refusal could only show up as
-a failed job.
+a failed job. An export is the exception: it holds no mushaf and has limits of its own
+(``export_admission``), and shares only the last rule.
 
 ==========================  ============================  ==============
 Rule                        Setting                       Over the limit
@@ -28,23 +29,25 @@ from ninja.errors import HttpError
 
 from accounts.models import User
 from api import i18n
-from api.models import ProcessJob
+from api.models import ProcessJob, ProcessJobKindChoices
 from api.services.jobs.dispatch import CELERY, choose_job_runner
-from api.services.jobs.queries import find_active_job_of_mushaf
+from api.services.jobs.queries import find_job_holding_mushaf
 from api.services.jobs.queue import count_queued_jobs
 from api.services.jobs.states import TERMINAL_STATES
 
 
 def refuse_if_mushaf_has_active_job(mushaf_id: uuid.UUID) -> None:
-    """409 if this mushaf already has a job that is queued or running, **of any kind**.
+    """409 if this mushaf already has a job that is queued or running, **of any kind**
+    but an export.
 
     Two detection jobs would race over the same ``Page`` rows and the same sura and
     aya carry-over. A detection job beside a calibration job is worse than a race:
     ``write_coords_to_page`` deletes the page's ``Line`` rows while calibration is
     reading them and taking their snapshots. So a mushaf has one job at a time,
-    whatever the two kinds are.
+    whatever the two kinds are. An export writes nothing the others read, so it may run
+    beside them, and detection cancels it (``cancellation.cancel_exports_of_mushaf``).
     """
-    if find_active_job_of_mushaf(mushaf_id) is not None:
+    if find_job_holding_mushaf(mushaf_id) is not None:
         raise HttpError(409, i18n.t("process_already_running"))
 
 
@@ -52,12 +55,14 @@ def refuse_if_user_has_too_many_jobs(user: User | None) -> None:
     """429 if this user already has ``MAX_ACTIVE_JOBS_PER_USER`` jobs queued or running.
 
     One user must not fill the queue. A job with no user, such as one a management
-    command starts, is not counted against anyone.
+    command starts, is not counted against anyone. Exports are counted apart
+    (``export_admission``): one must not stop its user from processing pages.
     """
     limit = settings.MAX_ACTIVE_JOBS_PER_USER
     if user is None or not limit:
         return
-    if ProcessJob.objects.exclude(state__in=TERMINAL_STATES).filter(requested_by=user).count() >= limit:
+    active_jobs = ProcessJob.objects.exclude(state__in=TERMINAL_STATES).filter(requested_by=user)
+    if active_jobs.exclude(kind=ProcessJobKindChoices.LINE_EXPORT).count() >= limit:
         raise HttpError(429, i18n.t("too_many_jobs_for_user", count=limit))
 
 

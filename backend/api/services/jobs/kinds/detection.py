@@ -25,7 +25,7 @@ from api.services.jobs.admission import (
     refuse_if_queue_is_full,
     refuse_if_user_has_too_many_jobs,
 )
-from api.services.jobs.cancellation import is_job_cancellation_requested
+from api.services.jobs.cancellation import cancel_exports_of_mushaf, is_job_cancellation_requested
 from api.services.jobs.creation import create_queued_job
 from api.services.jobs.dispatch import dispatch_job
 from api.services.jobs.progress import record_job_outcome, record_job_progress
@@ -43,7 +43,8 @@ def start_detection_job(
     ``detection_settings`` is the request body of ``POST /process``: the page range
     and the engine's settings. Everything that can be refused is refused here, while
     the caller can still be told. The admission rules come before a bad payload:
-    "a job is already running" is the more useful answer when both are true.
+    "a job is already running" is the more useful answer when both are true. A running
+    export is no reason to refuse: it is cancelled, so a visitor never blocks the owner.
 
     ``job_runner`` overrides the ``JOB_RUNNER`` setting for this one job. The debug
     commands pass it.
@@ -63,6 +64,7 @@ def start_detection_job(
         last_page=last_page,
         total=max(0, last_page - first_page + 1),
     )
+    cancel_exports_of_mushaf(mushaf.id)
     return dispatch_job(job, job_runner=job_runner)
 
 

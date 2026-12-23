@@ -76,8 +76,7 @@ def load_looks_right_keys(library_row: FingerprintLibrary) -> set[tuple[str, int
 
 
 def is_library_rebuilding(mushaf: Mushaf) -> bool:
-    job = find_active_job_of_mushaf(mushaf.id)
-    return job is not None and job.kind == ProcessJobKindChoices.LIBRARY_REBUILD
+    return find_active_job_of_mushaf(mushaf.id, kind=ProcessJobKindChoices.LIBRARY_REBUILD) is not None
 
 
 class ShapeImages:

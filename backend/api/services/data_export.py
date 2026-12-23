@@ -19,7 +19,7 @@ Inside the zip::
 * ``png`` — pixels of that line's exported PNG. The PNG is the page cut at the text
   column and the line's height (``png.crop``, in page pixels), set at ``png.offset`` (in
   page pixels too) on a canvas, then scaled from 300 dpi to the page's ``png_dpi``
-  (``Mushaf.line_png_dpi``), which makes it ``png.size``. The offset is non-zero only
+  (the export's ``line_png_dpi``), which makes it ``png.size``. The offset is non-zero only
   when *uniform* or *tight_uniform* pads every line of a page to its largest, and a
   *tight* or *tight_uniform* PNG's crop starts and ends at the line's first and last
   inked rows. So ``png_x = round((page_x - crop_x + offset_x) * png_dpi / 300)``, and so
@@ -49,8 +49,9 @@ pieces a person cut it into, or, where nobody cut it, at their boxes. The maps m
 ink as the engine measured it, so the faint anti-aliased fringe
 of a letter in the PNG may read as background.
 
-Streamed: each page is written to the response as soon as it is made, so a whole
-mushaf never sits in memory, and the download starts at once.
+One page's document and files are made here (``build_page_and_files``), and the manifest.
+``exports.data_zip`` writes them into the zip, page by page, so a whole mushaf never sits
+in memory.
 """
 
 from __future__ import annotations
@@ -58,23 +59,16 @@ from __future__ import annotations
 import bisect
 import copy
 import io
-import json
 import logging
-import uuid
-import zipfile
 from collections import Counter
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import IO, Any
 
 import numpy as np
 from django.db.models import Prefetch
-from ninja.errors import HttpError
 from PIL import Image
 
-from accounts.models import User
-from api import i18n
 from api.models import (
     INK_CROPPED_PNG_SIZES,
     PAGE_SIZED_PNG_SIZES,
@@ -89,7 +83,6 @@ from api.models import (
 )
 from api.services import calibration, coordinates, pdf, word_inputs
 from api.services import calibration_snapshots as snapshots
-from api.services import mushaf as mushaf_service
 from api.services.blob_contents import (
     TEXT_ROLES,
     find_contents_of_blob,
@@ -98,7 +91,7 @@ from api.services.blob_contents import (
     is_mark_named_by_person,
 )
 from api.services.calibration_cuts import cut_fits_blob, piece_of_word, word_of_each_cut_pixel
-from api.services.export import make_download_filename_stem
+from api.services.exports.settings import ExportSettings, read_export_settings_of_mushaf
 from core.imaging.ink_alpha import (
     WORKING_DPI,
     is_ink_alpha_png,
@@ -115,8 +108,6 @@ Doc = dict[str, Any]
 SCHEMA = "mushaf-export/v2"
 #: Who set a text blob's class, in the export's own words.
 SET_BY = {"human": "person", "text": "text", "calibration": "learning", "search": "engine"}
-#: JSON compresses tenfold; PNGs are compressed already, so they are only wrapped.
-JSON_LEVEL, PNG_LEVEL = 6, 1
 
 README = """\
 Mushaf export, schema mushaf-export/v2
@@ -170,6 +161,50 @@ it was cut with other erases than the page has now).
 
 
 # ---------------------------------------------------------------------------
+# The line PNGs a page's document describes
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class LinePng:
+    """One line's PNG: its bytes (when they are to go in the zip), its size, whether it
+    is ink as alpha or in colour, and the rows a *tight* size cut off its box. Empty for
+    a line that has none."""
+
+    data: bytes | None = None
+    size: tuple[int, int] | None = None
+    ink: str | None = None
+    trim_top: int = 0
+    trim_bottom: int = 0
+
+
+def describe_line_png(data: bytes, *, trim_top: int, trim_bottom: int) -> LinePng:
+    """A line PNG cut a moment ago, for the document of the same export."""
+    size, ink = read_png_size_and_ink(io.BytesIO(data))
+    return LinePng(data, size, ink, trim_top, trim_bottom)
+
+
+def read_stored_line_png(line: Line, *, include: bool) -> LinePng:
+    """The line's stored PNG (``Line.line_png``), its bytes only when they are to go in
+    the zip. Without a size for a line never exported, or whose file has gone missing."""
+    trim_top, trim_bottom = line.line_png_trim_top, line.line_png_trim_bottom
+    name = line.line_png.name if line.line_png else ""
+    if not name or not line.line_png.storage.exists(name):
+        return LinePng(trim_top=trim_top, trim_bottom=trim_bottom)
+    with line.line_png.open("rb") as handle:
+        data = handle.read() if include else None
+        # Only the header (and the palette) is read when the bytes are not wanted.
+        size, ink = read_png_size_and_ink(io.BytesIO(data) if data is not None else handle)
+    return LinePng(data, size, ink, trim_top, trim_bottom)
+
+
+def read_png_size_and_ink(source: IO[bytes]) -> tuple[tuple[int, int] | None, str | None]:
+    try:
+        with Image.open(source) as image:
+            return image.size, "alpha" if is_ink_alpha_png(image) else "colour"
+    except Exception:  # a header that does not parse says nothing about placement
+        return None, None
+
+
+# ---------------------------------------------------------------------------
 # Placing things in the two coordinate spaces
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
@@ -177,9 +212,9 @@ class LinePngPlacement:
     """Where one line's PNG was cut from the page, where that cut sits in the PNG, and
     the resolution the PNG is written at.
 
-    The same arithmetic as ``export.export_lines``: the page cut at the text column and
+    The same arithmetic as ``exports.render_page``: the page cut at the text column and
     the line's top and height, clipped to the page, less the rows a *tight* export
-    recorded cutting off (``Line.line_png_trim_top`` / ``_bottom``), then centred on the
+    recorded cutting off (``LinePng.trim_top`` / ``trim_bottom``), then centred on the
     page's largest such cut when the PNG size is *uniform* or *tight_uniform* — all in
     page pixels — and at last scaled from 300 dpi to ``dpi``.
     """
@@ -234,7 +269,11 @@ class LinePngPlacement:
 
 
 def place_line_pngs(
-    mushaf: Mushaf, page: Page, lines: list[Line], size: tuple[int, int] | None
+    settings: ExportSettings,
+    page: Page,
+    lines: list[Line],
+    line_pngs: dict[Any, LinePng],
+    size: tuple[int, int] | None,
 ) -> dict[Any, LinePngPlacement]:
     column = coordinates.page_column(page)
     cuts: dict[Any, tuple[int, int, int, int]] = {}
@@ -245,13 +284,14 @@ def place_line_pngs(
         right, bottom = col_x + col_w, line.bbox_y + line.bbox_h
         if size is not None:
             right, bottom = min(size[0], right), min(size[1], bottom)
-        if mushaf.line_png_size in INK_CROPPED_PNG_SIZES:
+        if settings.line_png_size in INK_CROPPED_PNG_SIZES:
             # Rows recorded at the PNG's export. Should the box have moved since,
-            # the size no longer matches the stored PNG, and png.outdated says so.
-            top, bottom = top + line.line_png_trim_top, max(top, bottom - line.line_png_trim_bottom)
+            # the size no longer matches the PNG, and png.outdated says so.
+            png = line_pngs[line.pk]
+            top, bottom = top + png.trim_top, max(top, bottom - png.trim_bottom)
         cuts[line.pk] = (left, top, max(0, right - left), max(0, bottom - top))
     canvas: tuple[int, int] | None = None
-    if mushaf.line_png_size in PAGE_SIZED_PNG_SIZES and cuts:
+    if settings.line_png_size in PAGE_SIZED_PNG_SIZES and cuts:
         canvas = (max(cut[2] for cut in cuts.values()), max(cut[3] for cut in cuts.values()))
     placed = {}
     for key, (left, top, width, height) in cuts.items():
@@ -264,7 +304,7 @@ def place_line_pngs(
             (own[0] - width) // 2,
             (own[1] - height) // 2,
             (own[0], own[1]),
-            mushaf.line_png_dpi,
+            settings.line_png_dpi,
         )
     return placed
 
@@ -273,37 +313,16 @@ def place_line_pngs(
 # What every page needs to know
 # ---------------------------------------------------------------------------
 @dataclass
-class _Context:
+class ExportContext:
     mushaf: Mushaf
+    #: How this export's line images are written.
+    settings: ExportSettings
     #: ``(start word id, sura, aya)`` of every aya in the mushaf's counting system.
     ayat: list[tuple[int, int, int]]
     #: Each PDF page's pixel size, by physical index.
     sizes: dict[int, tuple[int, int]]
     #: Mark types found, with how many of each.
     types: Counter[str]
-
-    @classmethod
-    def of(cls, mushaf: Mushaf) -> _Context:
-        try:
-            system = word_inputs.counting_system_for(mushaf)
-        except LookupError:
-            system = None
-        ayat = (
-            [
-                (int(start), int(sura), int(number))
-                for start, sura, number in Aya.objects.filter(counting_system=system)
-                .order_by("start_word_id")
-                .values_list("start_word_id", "sura_id", "number")
-            ]
-            if system is not None
-            else []
-        )
-        try:
-            sizes = pdf.page_sizes(mushaf.pdf_file.path)
-        except Exception:  # an unreadable PDF costs the page sizes, never the export
-            logger.warning("Export of %s: could not read page sizes from its PDF", mushaf.pk, exc_info=True)
-            sizes = {}
-        return cls(mushaf, ayat, sizes, Counter())
 
     def ref(self, word_id: int | None) -> str | None:
         """``sura:aya:n`` — the word's place in its aya, in this mushaf's counting."""
@@ -318,6 +337,29 @@ class _Context:
     def size_of(self, page: Page) -> tuple[int, int] | None:
         index = pdf.logical_to_pdf_index(self.mushaf.first_quran_pdf_page, page.page_number, page.source_pdf_page)
         return self.sizes.get(index)
+
+
+def load_export_context(mushaf: Mushaf, settings: ExportSettings) -> ExportContext:
+    try:
+        system = word_inputs.counting_system_for(mushaf)
+    except LookupError:
+        system = None
+    ayat = (
+        [
+            (int(start), int(sura), int(number))
+            for start, sura, number in Aya.objects.filter(counting_system=system)
+            .order_by("start_word_id")
+            .values_list("start_word_id", "sura_id", "number")
+        ]
+        if system is not None
+        else []
+    )
+    try:
+        sizes = pdf.page_sizes(mushaf.pdf_file.path)
+    except Exception:  # an unreadable PDF costs the page sizes, never the export
+        logger.warning("Export of %s: could not read page sizes from its PDF", mushaf.pk, exc_info=True)
+        sizes = {}
+    return ExportContext(mushaf, settings, ayat, sizes, Counter())
 
 
 # ---------------------------------------------------------------------------
@@ -544,6 +586,7 @@ def is_png_cut_otherwise(
 ) -> bool:
     """Whether a line's stored PNG was cut with other erases than its draft has now: a
     blob erased since still shows in it, or one restored since is still cut out of it.
+    Never asked of a PNG cut for this very export.
 
     Read from the PNG's own pixels — an export stores nothing else about what it cut.
     A blob shows when most of its pixels hold ink: a PNG written below 300 dpi averages
@@ -599,36 +642,19 @@ def _words_of(row: Doc | None, line: Line) -> list[Doc]:
     ]
 
 
-@dataclass(frozen=True)
-class StoredLinePng:
-    """What an exported line's file holds: its bytes (when they are to go in the zip),
-    its size, and whether it is ink as alpha or in colour."""
-
-    data: bytes | None = None
-    size: tuple[int, int] | None = None
-    ink: str | None = None
-
-
-def read_stored_line_png(line: Line, *, include: bool) -> StoredLinePng:
-    """The stored line PNG's size and kind of ink, and its bytes when they are to go in
-    the zip. Empty for a line never exported, or whose file has gone missing."""
-    name = line.line_png.name if line.line_png else ""
-    if not name or not line.line_png.storage.exists(name):
-        return StoredLinePng()
-    with line.line_png.open("rb") as handle:
-        data = handle.read() if include else None
-        try:
-            # Only the header (and the palette) is read when the bytes are not wanted.
-            with Image.open(io.BytesIO(data) if data is not None else handle) as image:
-                return StoredLinePng(data, image.size, "alpha" if is_ink_alpha_png(image) else "colour")
-        except Exception:  # a header that does not parse says nothing about placement
-            return StoredLinePng(data)
-
-
 def build_page_and_files(
-    context: _Context, page: Page, *, images: bool, maps: bool
+    context: ExportContext,
+    page: Page,
+    *,
+    images: bool,
+    maps: bool,
+    line_pngs: dict[Any, LinePng] | None = None,
 ) -> tuple[Doc, list[tuple[str, bytes]]]:
-    """One page's document, and the files that go beside it."""
+    """One page's document, and the files that go beside it.
+
+    ``line_pngs`` holds the page's line PNGs by line id, cut for this very export. Left
+    out, the stored ones are read, as the owner last exported them.
+    """
     mushaf = context.mushaf
     lines = list(
         page.lines.order_by("line_number").prefetch_related(
@@ -636,8 +662,14 @@ def build_page_and_files(
             Prefetch("words", queryset=LineWord.objects.select_related("word").order_by("position")),
         )
     )
+    are_stored_pngs = line_pngs is None
+    if line_pngs is None:
+        line_pngs = {line.pk: read_stored_line_png(line, include=images) for line in lines}
+    else:
+        # A line added since they were cut has none.
+        line_pngs = {line.pk: line_pngs.get(line.pk, LinePng()) for line in lines}
     size = context.size_of(page)
-    placed = place_line_pngs(mushaf, page, lines, size)
+    placed = place_line_pngs(context.settings, page, lines, line_pngs, size)
     review = CalibrationReview.objects.filter(mushaf=mushaf, page_number=page.page_number).first()
     rows = [copy.deepcopy(row) for row in (review.payload.get("lines") or [])] if review else []
     for row in rows:
@@ -655,13 +687,13 @@ def build_page_and_files(
     for line in lines:
         place = placed[line.pk]
         stem = f"page-{page.page_number:04d}/line-{line.line_number:02d}.png"
-        stored_png = read_stored_line_png(line, include=images)
-        png: Doc = {"file": None, **place.describe(), "exported": stored_png.size is not None, "ink": stored_png.ink}
-        if stored_png.size is not None:
-            png["outdated"] = list(stored_png.size) != list(place.png_size)
-        if stored_png.data is not None:
+        line_png = line_pngs[line.pk]
+        png: Doc = {"file": None, **place.describe(), "exported": line_png.size is not None, "ink": line_png.ink}
+        if line_png.size is not None:
+            png["outdated"] = list(line_png.size) != list(place.png_size)
+        if line_png.data is not None:
             png["file"] = f"lines/{stem}"
-            files.append((png["file"], stored_png.data))
+            files.append((png["file"], line_png.data))
 
         row = by_line.get(line.line_number)
         words = _words_of(row, line)
@@ -669,13 +701,14 @@ def build_page_and_files(
         ink = _ink_boxes(row, by_id) if row is not None else {}
         snapshot = stored.get(row["snapshot_id"]) if row is not None else None
         if (
-            png.get("outdated") is False
+            are_stored_pngs
+            and png.get("outdated") is False
             and row is not None
             and snapshot is not None
             and not state.get("stale")
             and any("erased" in blob for blob in row["blobs"])
         ):
-            png["outdated"] = is_png_cut_otherwise(line, row, snapshot, place, stored_png.data)
+            png["outdated"] = is_png_cut_otherwise(line, row, snapshot, place, line_png.data)
         ornaments, symbols = _structure(snapshot)
         blob_ids: dict[int, list[int]] = {}
         for blob in row["blobs"] if row is not None else []:
@@ -734,7 +767,7 @@ def build_page_and_files(
         "page": page.page_number,
         "pdf_page": pdf.logical_to_pdf_index(mushaf.first_quran_pdf_page, page.page_number, page.source_pdf_page),
         "size": list(size) if size else None,
-        "png_dpi": mushaf.line_png_dpi,
+        "png_dpi": context.settings.line_png_dpi,
         "reviewed": page.reviewed,
         "calibration": state,
         "lines": out_lines,
@@ -746,37 +779,16 @@ def build_page_document(mushaf: Mushaf, page: Page) -> Doc:
     """One page's ``mushaf-export/v2`` document on its own, as ``pages/page-NNNN.json``
     holds it in the zip: no line images, no maps. For the public viewer, which draws
     exactly what a download would carry."""
-    document, _files = build_page_and_files(_Context.of(mushaf), page, images=False, maps=False)
+    context = load_export_context(mushaf, read_export_settings_of_mushaf(mushaf))
+    document, _files = build_page_and_files(context, page, images=False, maps=False)
     return document
 
 
 # ---------------------------------------------------------------------------
-# The archive
+# The manifest
 # ---------------------------------------------------------------------------
-class _Sink(io.RawIOBase):
-    """Where the zip is written as it is made. Not seekable, so ``zipfile`` writes each
-    entry's sizes after its data, and every finished entry can be sent on at once."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._chunks: list[bytes] = []
-
-    def writable(self) -> bool:
-        return True
-
-    def write(self, data: Any) -> int:
-        chunk = bytes(data)
-        self._chunks.append(chunk)
-        return len(chunk)
-
-    def take(self) -> bytes:
-        data = b"".join(self._chunks)
-        self._chunks.clear()
-        return data
-
-
-def build_manifest(context: _Context, entries: list[Doc], *, images: bool, maps: bool) -> Doc:
-    mushaf = context.mushaf
+def build_manifest(context: ExportContext, entries: list[Doc], *, images: bool, maps: bool) -> Doc:
+    mushaf, settings = context.mushaf, context.settings
     states = Counter(entry["calibration"] for entry in entries)
     return {
         "schema": SCHEMA,
@@ -789,10 +801,10 @@ def build_manifest(context: _Context, entries: list[Doc], *, images: bool, maps:
             "dpi": pdf.DEFAULT_DPI,
             # "box" | "uniform" | "tight" | "tight_uniform". uniform_png_size stays for
             # readers of the format from before tight existed: true for "uniform" only.
-            "png_size": mushaf.line_png_size,
-            "uniform_png_size": mushaf.line_png_size == LinePngSizeChoices.UNIFORM,
+            "png_size": settings.line_png_size,
+            "uniform_png_size": settings.line_png_size == LinePngSizeChoices.UNIFORM,
             # The resolution line PNGs are written at; the page is worked on at "dpi".
-            "png_dpi": mushaf.line_png_dpi,
+            "png_dpi": settings.line_png_dpi,
         },
         "contains": {"line_images": images, "maps": maps},
         "coordinates": {
@@ -838,7 +850,8 @@ def build_manifest(context: _Context, entries: list[Doc], *, images: bool, maps:
     }
 
 
-def _summary(document: Doc, name: str) -> Doc:
+def summarize_page_document(document: Doc, name: str) -> Doc:
+    """A page's entry in the manifest."""
     return {
         "page": document["page"],
         "file": name,
@@ -848,52 +861,3 @@ def _summary(document: Doc, name: str) -> Doc:
         "words": sum(len(line["words"]) for line in document["lines"]),
         "blobs": sum(len(line["blobs"]) for line in document["lines"]),
     }
-
-
-def archive(
-    mushaf_id: uuid.UUID,
-    *,
-    user: User | None,
-    page_number: int | None = None,
-    images: bool = True,
-    maps: bool = True,
-) -> tuple[str, Iterator[bytes]]:
-    """The export's filename, and its bytes as they are made — the whole mushaf, or one
-    page. Everything that can refuse does so here, before the first byte is sent."""
-    mushaf = mushaf_service.get_mushaf(mushaf_id, user=user, write=False)
-    pages = Page.objects.filter(mushaf=mushaf).order_by("page_number")
-    if page_number is not None:
-        pages = pages.filter(page_number=page_number)
-    numbers = list(pages.values_list("page_number", flat=True))
-    if not numbers:
-        if page_number is not None:
-            raise HttpError(404, i18n.t("page_not_found", page=page_number))
-        raise HttpError(404, i18n.t("export_nothing"))
-    suffix = f"-p{page_number:04d}" if page_number is not None else ""
-    return f"{make_download_filename_stem(mushaf.name)}{suffix}-export.zip", _chunks(
-        mushaf, numbers, images=images, maps=maps
-    )
-
-
-def _chunks(mushaf: Mushaf, numbers: list[int], *, images: bool, maps: bool) -> Iterator[bytes]:
-    sink = _Sink()
-    context = _Context.of(mushaf)
-    entries: list[Doc] = []
-    with zipfile.ZipFile(sink, "w", zipfile.ZIP_DEFLATED, compresslevel=JSON_LEVEL) as zipped:
-        zipped.writestr("README.txt", README)
-        for number in numbers:
-            page = Page.objects.filter(mushaf=mushaf, page_number=number).first()
-            if page is None:
-                continue  # deleted while the export ran
-            document, files = build_page_and_files(context, page, images=images, maps=maps)
-            name = f"pages/page-{number:04d}.json"
-            zipped.writestr(name, json.dumps(document, ensure_ascii=False, separators=(",", ":")))
-            for path, data in files:
-                zipped.writestr(path, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=PNG_LEVEL)
-            entries.append(_summary(document, name))
-            yield sink.take()
-        zipped.writestr(
-            "manifest.json",
-            json.dumps(build_manifest(context, entries, images=images, maps=maps), ensure_ascii=False, indent=2),
-        )
-    yield sink.take()

@@ -13,7 +13,7 @@ on page 1, 7 and 8 on page 2, three words each). What matters here:
 from django.test import Client
 
 from api.models import Line, Mushaf, Page, Segment, VisibilityChoices
-from api.services import export
+from api.services.exports import export_page
 from api.tests.helpers import default_user, make_user
 from api.tests.test_data_export import ExportTestCase
 
@@ -140,7 +140,7 @@ class PageDataTests(GalleryPagesTestCase):
         self.assertEqual(page["lines"][0]["words"][0]["ref"], "2:5:1")
 
     def test_exported_lines_come_with_their_image_urls(self):
-        export.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
+        export_page.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
         urls = self.read()["line_images"]
         self.assertEqual(sorted(urls), ["1", "2"])
         line = Line.objects.get(page__mushaf=self.mushaf, page__page_number=1, line_number=1)

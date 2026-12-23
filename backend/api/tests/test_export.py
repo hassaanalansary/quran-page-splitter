@@ -1,4 +1,5 @@
-"""Tests for export.export_lines (transparent line PNGs) + the coordinates document."""
+"""Tests for the one-page export (transparent line PNGs) + the coordinates document.
+The whole mushaf's export is a job: test_line_export."""
 
 import io
 import zipfile
@@ -14,6 +15,9 @@ from PIL import Image
 from api.models import ActivityEvent, ActivityTypeChoices, LinePngDpiChoices, LinePngSizeChoices, ProcessingRun
 from api.services import coordinates, editing, export
 from api.services import mushaf as mushaf_service
+from api.services.exports import export_page
+from api.services.exports.render_page import render_page_lines
+from api.services.exports.settings import read_export_settings_of_mushaf
 from api.tests.helpers import (
     MediaTestCase,
     bare_mushaf,
@@ -66,7 +70,7 @@ class ExportLinesTestCase(MediaTestCase):
 
 class ExportLinesTests(ExportLinesTestCase):
     def test_exports_png_and_sets_path(self):
-        result = export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        result = export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         self.assertEqual(result["exported"], 1)
         line = self.page.lines.get(line_number=1)
         self.assertTrue(line.line_png)
@@ -76,15 +80,15 @@ class ExportLinesTests(ExportLinesTestCase):
 
     def test_export_applies_erase_stroke(self):
         self.page.lines.get(line_number=1).erase_strokes.create(brush_size=10, points=[[120, 120], [140, 140]])
-        result = export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        result = export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         self.assertEqual(result["exported"], 1)
 
     def test_missing_page_rejected(self):
         with self.assertRaises(HttpError):
-            export.export_lines(mushaf_id=self.mushaf.id, page_number=5, user=default_user())
+            export_page.export_lines(mushaf_id=self.mushaf.id, page_number=5, user=default_user())
 
     def test_exported_png_url_on_page_data(self):
-        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         data = coordinates.page_to_dict(self.page)
         line = self.page.lines.get(line_number=1)
         self.assertEqual(
@@ -93,9 +97,9 @@ class ExportLinesTests(ExportLinesTestCase):
         )
 
     def test_re_export_saves_over_the_same_file(self):
-        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         name = self.page.lines.get(line_number=1).line_png.name
-        result = export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        result = export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         line = self.page.lines.get(line_number=1)
         self.assertEqual(line.line_png.name, name)
         folder = Path(settings.MEDIA_ROOT) / Path(name).parent
@@ -107,26 +111,26 @@ class ExportLinesTests(ExportLinesTestCase):
             f"/media/{name}?v={int(line.updated_at.timestamp() * 1000)}",
         )
 
-    def test_zip_bundles_exported_lines(self):
-        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
-        filename, buffer = export.lines_zip(mushaf_id=self.mushaf.id, user=default_user())
-        self.assertEqual(filename, "Export-lines.zip")
+    def test_a_line_deleted_while_its_page_is_exported_does_not_come_back(self):
+        rendered = render_page_lines(self.mushaf, self.page, read_export_settings_of_mushaf(self.mushaf))
+        self.page.lines.all().delete()
+        export_page.store_line_pngs(self.page, rendered)
+        self.assertFalse(self.page.lines.exists())
+
+    def test_the_zip_of_a_page_holds_its_exported_lines(self):
+        export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        filename, buffer = export.build_lines_zip_of_page(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        self.assertEqual(filename, "Export-p0001-lines.zip")
         with zipfile.ZipFile(buffer) as archive:
             self.assertEqual(archive.namelist(), ["page-0001/line-01.png"])
             self.assertTrue(archive.read("page-0001/line-01.png").startswith(b"\x89PNG"))
         buffer.close()
-
-    def test_zip_of_one_page_skips_the_others(self):
-        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
-        filename, buffer = export.lines_zip(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
-        self.assertEqual(filename, "Export-p0001-lines.zip")
-        buffer.close()
         with self.assertRaises(HttpError):
-            export.lines_zip(mushaf_id=self.mushaf.id, page_number=2, user=default_user())
+            export.build_lines_zip_of_page(mushaf_id=self.mushaf.id, page_number=2, user=default_user())
 
-    def test_zip_without_any_export_rejected(self):
+    def test_the_zip_of_a_page_never_exported_is_refused(self):
         with self.assertRaises(HttpError):
-            export.lines_zip(mushaf_id=self.mushaf.id, user=default_user())
+            export.build_lines_zip_of_page(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
 
 
 class LinePngFormatTests(ExportLinesTestCase):
@@ -154,7 +158,7 @@ class LinePngFormatTests(ExportLinesTestCase):
         )
 
     def export_and_open(self) -> list[Image.Image]:
-        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         images = []
         for line in self.page.lines.order_by("line_number"):
             with line.line_png.open("rb") as handle:
@@ -336,7 +340,7 @@ class UniformSizeExportTests(MediaTestCase):
         )
 
     def _sizes(self) -> list[tuple[int, int]]:
-        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         sizes = []
         for line in self.page.lines.order_by("line_number"):
             with line.line_png.open("rb") as handle:
@@ -381,7 +385,7 @@ class UniformSizeExportTests(MediaTestCase):
 
     def test_the_padding_is_transparent_and_the_line_is_centred(self):
         self._set_uniform(True)
-        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         short = self.page.lines.get(line_number=1)
         with short.line_png.open("rb") as handle:
             rgba = Image.open(handle).convert("RGBA")
@@ -468,7 +472,7 @@ class MediaLayoutTests(MediaTestCase):
                 "lines": [{"line_number": 3, "type": "text", "line_bbox": {"x": 10, "y": 20, "w": 200, "h": 40}}],
             },
         )
-        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
 
         line = page.lines.get(line_number=3)
         self.assertEqual(

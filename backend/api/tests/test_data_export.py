@@ -18,7 +18,8 @@ from PIL import Image, ImageDraw
 
 from api.models import Line, LinePngSizeChoices, LineWord, Mushaf, VisibilityChoices
 from api.services import calibration_snapshots as snapshots
-from api.services import editing, export, pdf
+from api.services import editing, pdf
+from api.services.exports import export_page
 from api.tests.helpers import default_user
 from api.tests.test_calibration_api import BODIES, DOT, FUSED, LINE_TOPS, RING, CalibrationApiTestCase, drawn_pages
 
@@ -31,14 +32,12 @@ class ExportTestCase(CalibrationApiTestCase):
         Mushaf.objects.filter(pk=self.mushaf.pk).update(line_png_dpi=300)
         self.mushaf.line_png_dpi = 300
 
-    def export(self, client: Client | None = None, *, base: str = "mushafs", **query) -> zipfile.ZipFile:
-        response = (client or self.client).get(f"/api/{base}/{self.mushaf.id}/export.zip", query)
+    def export(self, client: Client | None = None, *, base: str = "mushafs", page: int = 1, **query) -> zipfile.ZipFile:
+        """One page's export.zip. The whole mushaf's is made by a job: test_line_export."""
+        response = (client or self.client).get(f"/api/{base}/{self.mushaf.id}/export.zip", {"page": page, **query})
         self.assertEqual(response.status_code, 200)
         self.assertIn("-export.zip", response["Content-Disposition"])
-        # Consuming the stream closes the response: the test client wraps it so, as a
-        # WSGI server would. Closing it again would close the test's database connection.
-        data = b"".join(response.streaming_content)
-        archive = zipfile.ZipFile(io.BytesIO(data))
+        archive = zipfile.ZipFile(io.BytesIO(response.content))
         self.assertIsNone(archive.testzip())
         return archive
 
@@ -73,8 +72,8 @@ class ExportTestCase(CalibrationApiTestCase):
             image.save(out, format="PNG")
             return out.getvalue()
 
-        with mock.patch("api.services.export.pdf.render_page", side_effect=inked):
-            export.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
+        with mock.patch("api.services.pdf.render_page", side_effect=inked):
+            export_page.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
 
     def draft_blob_of(self, body: dict, left: int) -> dict:
         document = self.document(1)
@@ -144,9 +143,9 @@ class ConfirmedPageTests(ExportTestCase):
         self.assertEqual(manifest["types"], {"fatha": 1})
         self.assertEqual(
             [(entry["page"], entry["calibration"], entry["blobs"]) for entry in manifest["pages"]],
-            [(1, "confirmed", 10), (2, "none", 0)],
+            [(1, "confirmed", 10)],
         )
-        self.assertEqual(manifest["totals"]["by_calibration"], {"confirmed": 1, "none": 1})
+        self.assertEqual(manifest["totals"]["by_calibration"], {"confirmed": 1})
         self.assertIn("README.txt", self.archive.namelist())
 
 
@@ -155,7 +154,7 @@ class SourceTests(ExportTestCase):
         line = Line.objects.get(page__mushaf=self.mushaf, page__page_number=2, line_number=1)
         for position, (word, (left, right)) in enumerate(zip((7, 8, 9), BODIES, strict=True)):
             LineWord.objects.create(line=line, word_id=word, position=position, start_x=right, end_x=left)
-        page = self.page(self.export(), 2)
+        page = self.page(self.export(page=2), 2)
         self.assertEqual(page["calibration"], {"state": "none"})
         first = page["lines"][0]
         self.assertEqual(
@@ -311,7 +310,7 @@ class PlacementTests(ExportTestCase):
 
     def test_exported_line_images_travel_with_their_placement(self):
         self.confirm_typed()
-        export.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
+        export_page.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
         archive = self.export()
         png = self.page(archive, 1)["lines"][0]["png"]
         self.assertEqual((png["file"], png["exported"], png["outdated"]), ("lines/page-0001/line-01.png", True, False))
@@ -387,7 +386,7 @@ class ScopeTests(ExportTestCase):
     def test_the_gallery_exports_a_published_mushaf_only(self):
         anonymous = Client()
         url = f"/api/gallery/{self.mushaf.id}/export.zip"
-        self.assertEqual(anonymous.get(url).status_code, 404)
+        self.assertEqual(anonymous.get(url, {"page": 1}).status_code, 404)
         Mushaf.objects.filter(pk=self.mushaf.pk).update(visibility=VisibilityChoices.PUBLISHED)
         self.assertIn("pages/page-0001.json", self.export(anonymous, base="gallery").namelist())
 

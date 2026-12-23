@@ -157,10 +157,17 @@ def delete_all_jobs() -> None:
     ProcessJob.objects.all().delete()
 
 
-def create_job_row(mushaf: Mushaf, *, first_page: int = 1, last_page: int = 1, user: Any = None) -> ProcessJob:
-    """A queued detection job that nothing has dispatched: only its row exists."""
+def create_job_row(
+    mushaf: Mushaf,
+    *,
+    first_page: int = 1,
+    last_page: int = 1,
+    user: Any = None,
+    kind: str = ProcessJobKindChoices.DETECTION,
+) -> ProcessJob:
+    """A queued job that nothing has dispatched: only its row exists."""
     return create_queued_job(
-        kind=ProcessJobKindChoices.DETECTION,
+        kind=kind,
         mushaf=mushaf,
         requested_by=user,
         params={},

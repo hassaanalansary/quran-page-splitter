@@ -41,7 +41,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from ninja.errors import HttpError
 
-from api.models import Mushaf, ProcessingRun, ProcessJob
+from api.models import Mushaf, ProcessingRun, ProcessJob, ProcessJobKindChoices
 from api.services import processing as processing_service
 from api.services.jobs.cancellation import request_job_cancellation
 from api.services.jobs.dispatch import INLINE, THREAD
@@ -167,7 +167,7 @@ class Command(BaseCommand):
                 f"  poll  state={job.state:<10} phase={job.phase:<10} page={job.current_page} saved={job.pages_saved}"
             )
             if cancel_after is not None and not cancelled and job.pages_saved >= cancel_after:
-                request_job_cancellation(mushaf.id)
+                request_job_cancellation(mushaf.id, kind=ProcessJobKindChoices.DETECTION)
                 cancelled = True
                 self.stdout.write(self.style.WARNING("  cancel requested"))
             time.sleep(0.25)

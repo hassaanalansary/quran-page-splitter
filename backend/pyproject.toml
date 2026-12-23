@@ -18,6 +18,7 @@ dependencies = [
     "celery[redis]>=5.7.0",
     "gunicorn>=27.0.0",
     "whitenoise>=6.12.0",
+    "django-storages[s3]>=1.14.6",
 ]
 
 [dependency-groups]
@@ -111,6 +112,11 @@ ignore_missing_imports = true
 # Celery and kombu ship no type information.
 [[tool.mypy.overrides]]
 module = ["celery.*", "kombu.*"]
+ignore_missing_imports = true
+
+# Neither does the AWS client under django-storages (Cloudflare R2 speaks S3).
+[[tool.mypy.overrides]]
+module = "botocore.*"
 ignore_missing_imports = true
 
 # django-allauth ships no py.typed marker; the django-stubs plugin still pulls

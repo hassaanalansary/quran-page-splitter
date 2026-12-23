@@ -8,17 +8,17 @@ import json
 import uuid
 from datetime import datetime
 
-from django.http import HttpRequest, HttpResponse, StreamingHttpResponse
-from django.utils.http import content_disposition_header
+from django.http import HttpRequest, HttpResponse
 from ninja import File, Form, Router, Schema
 from ninja.files import UploadedFile
 
 from api.auth import current_user
+from api.models import LinePngDpiChoices, LinePngSizeChoices
 from api.services import activity as activity_service
-from api.services import data_export as data_export_service
 from api.services import export as export_service
 from api.services import gallery as gallery_service
 from api.services import mushaf as mushaf_service
+from api.views.exports import redirect_to_copy, send_data_zip_of_page
 from api.views.gallery import GalleryDetailOut, PublishIn
 
 router = Router(tags=["mushafs"])
@@ -189,20 +189,25 @@ def download_coordinates(request: HttpRequest, mushaf_id: uuid.UUID) -> HttpResp
 
 @router.get("/{mushaf_id}/export.zip")
 def download_export(
-    request: HttpRequest, mushaf_id: uuid.UUID, page: int | None = None, images: bool = True, maps: bool = True
-) -> StreamingHttpResponse:
+    request: HttpRequest,
+    mushaf_id: uuid.UUID,
+    page: int | None = None,
+    images: bool = True,
+    maps: bool = True,
+    size: LinePngSizeChoices | None = None,
+    dpi: LinePngDpiChoices | None = None,
+) -> HttpResponse:
     """The full data export (schema mushaf-export/v2): every line, aya, word and blob,
-    in page and line-PNG pixels, with each line's word and blob maps — the whole mushaf,
-    or one page. Streamed as it is made. See ``api.services.data_export``.
+    in page and line-PNG pixels, with each line's word and blob maps. See
+    ``api.services.data_export``.
+
+    One page is made on request, without its line images or maps if so asked. The whole
+    mushaf is its finished copy, which has both (``size`` and ``dpi`` pick one).
     """
-    filename, chunks = data_export_service.archive(
-        mushaf_id, user=current_user(request), page_number=page, images=images, maps=maps
-    )
-    response = StreamingHttpResponse(chunks, content_type="application/zip")
-    # Through Django's helper: a mushaf's name is often Arabic, which a plain
-    # ``filename="…"`` cannot carry in a header.
-    response["Content-Disposition"] = content_disposition_header(as_attachment=True, filename=filename)
-    return response
+    user = current_user(request)
+    if page is None:
+        return redirect_to_copy(mushaf_service.get_mushaf(mushaf_id, user=user), "data_zip", size=size, dpi=dpi)
+    return send_data_zip_of_page(mushaf_id, user=user, page_number=page, images=images, maps=maps)
 
 
 @router.post("/{mushaf_id}/thumbnail", response=MushafDetailOut)

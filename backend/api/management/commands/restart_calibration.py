@@ -8,7 +8,7 @@ from django.db import transaction
 
 from api.models import Mushaf
 from api.services.calibration_restart import back_up_calibration, delete_calibration_labels, list_pages_to_restart
-from api.services.jobs.queries import find_active_job_of_mushaf
+from api.services.jobs.queries import find_job_holding_mushaf
 
 
 class Command(BaseCommand):
@@ -29,7 +29,7 @@ class Command(BaseCommand):
             mushaf = Mushaf.objects.select_for_update().get(pk=options["mushaf_id"])
         except (Mushaf.DoesNotExist, ValueError) as exc:
             raise CommandError("Use the full mushaf UUID.") from exc
-        if find_active_job_of_mushaf(mushaf.id) is not None:
+        if find_job_holding_mushaf(mushaf.id) is not None:
             raise CommandError("Stop processing jobs before restarting calibration.")
         pages = list_pages_to_restart(mushaf)
         for review in pages:

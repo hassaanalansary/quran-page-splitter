@@ -32,6 +32,7 @@ The modules, in the order a job meets them:
 ``kinds/``           one file per kind of job, holding both halves: ``start_…_job`` (the
                      request) and ``run_…_job`` (the worker)
 ``admission``        the rules that refuse a job before it exists
+``export_admission`` the ones an export has of its own: it runs beside other jobs
 ``creation``         writes the job's row, in the ``queued`` state
 ``dispatch``         hands the job's id to whatever runs it: Celery, a thread, or the request
 ``api/tasks.py``     the Celery task: it calls ``execute_job``
@@ -39,6 +40,7 @@ The modules, in the order a job meets them:
 ``claiming``         ``queued`` → ``running``, for one worker only
 ``runner_registry``  which ``run_…_job`` belongs to which kind
 ``progress``         the worker's writes to the row: progress ticks and the final outcome
+``keep_alive``       heartbeats for one long step that has no progress to report
 ``cancellation``     cancels a queued job at once, and flags a running one
 ``worker_events``    what a Celery worker does for its jobs when it starts and when it stops
 ``dead_jobs``        marks jobs that nothing will finish as ``interrupted``

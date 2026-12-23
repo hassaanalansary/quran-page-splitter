@@ -10,18 +10,22 @@ import json
 import uuid
 from datetime import datetime
 
-from django.http import FileResponse, HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
-from django.utils.http import content_disposition_header
+from django.http import FileResponse, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from ninja import Router, Schema
 from ninja.security import django_auth
 
 from api.auth import current_user, optional_user
+from api.models import LinePngDpiChoices, LinePngSizeChoices
 from api.services import cloning as cloning_service
-from api.services import data_export as data_export_service
 from api.services import export as export_service
 from api.services import gallery as gallery_service
 from api.services import gallery_pages as gallery_pages_service
+from api.services import mushaf as mushaf_service
 from api.services import sample_page as sample_page_service
+from api.services.exports.describe import describe_exports_for_visitor, serialize_export_job
+from api.services.exports.settings import ExportSettings
+from api.services.jobs.kinds.line_export import start_visitor_export_job
+from api.views.exports import ExportJobOut, MushafExportsOut, redirect_to_copy, send_data_zip_of_page
 from api.views.pages import PageSummaryOut
 
 router = Router(tags=["gallery"])
@@ -73,6 +77,16 @@ class GalleryListOut(Schema):
 
 class PublishIn(Schema):
     description: str | None = None
+
+
+class GalleryExportsOut(MushafExportsOut):
+    #: The mushaf has no copy, none is being made, and visitors may make one.
+    visitor_can_export: bool
+
+
+class VisitorExportIn(Schema):
+    line_png_size: LinePngSizeChoices
+    line_png_dpi: LinePngDpiChoices
 
 
 class DuplicateOut(Schema):
@@ -138,25 +152,57 @@ def gallery_coordinates(request: HttpRequest, mushaf_id: uuid.UUID) -> HttpRespo
 
 
 @router.get("/{mushaf_id}/lines.zip", auth=None)
-def gallery_lines_zip(request: HttpRequest, mushaf_id: uuid.UUID, page: int | None = None) -> FileResponse:
-    """The exported line PNGs of a published mushaf, as a zip."""
-    filename, buffer = export_service.lines_zip(user=optional_user(request), mushaf_id=mushaf_id, page_number=page)
+def gallery_lines_zip(
+    request: HttpRequest,
+    mushaf_id: uuid.UUID,
+    page: int | None = None,
+    size: LinePngSizeChoices | None = None,
+    dpi: LinePngDpiChoices | None = None,
+) -> FileResponse | HttpResponseRedirect:
+    """The line PNGs of a published mushaf as a zip: one page's stored images, or the
+    whole mushaf's finished copy (``size`` and ``dpi`` pick one; the newest without them)."""
+    user = optional_user(request)
+    if page is None:
+        mushaf = mushaf_service.get_mushaf(mushaf_id, user=user, write=False)
+        return redirect_to_copy(mushaf, "lines_zip", size=size, dpi=dpi)
+    filename, buffer = export_service.build_lines_zip_of_page(user=user, mushaf_id=mushaf_id, page_number=page)
     return FileResponse(buffer, as_attachment=True, filename=filename, content_type="application/zip")
 
 
 @router.get("/{mushaf_id}/export.zip", auth=None)
 def gallery_export(
-    request: HttpRequest, mushaf_id: uuid.UUID, page: int | None = None, images: bool = True, maps: bool = True
-) -> StreamingHttpResponse:
-    """The full data export (schema mushaf-export/v2) of a published mushaf."""
-    filename, chunks = data_export_service.archive(
-        mushaf_id, user=optional_user(request), page_number=page, images=images, maps=maps
-    )
-    response = StreamingHttpResponse(chunks, content_type="application/zip")
-    # Through Django's helper: a mushaf's name is often Arabic, which a plain
-    # ``filename="…"`` cannot carry in a header.
-    response["Content-Disposition"] = content_disposition_header(as_attachment=True, filename=filename)
-    return response
+    request: HttpRequest,
+    mushaf_id: uuid.UUID,
+    page: int | None = None,
+    images: bool = True,
+    maps: bool = True,
+    size: LinePngSizeChoices | None = None,
+    dpi: LinePngDpiChoices | None = None,
+) -> HttpResponse:
+    """The full data export (schema mushaf-export/v2) of a published mushaf: one page made
+    on request, or the whole mushaf's finished copy, always with images and maps."""
+    user = optional_user(request)
+    if page is None:
+        mushaf = mushaf_service.get_mushaf(mushaf_id, user=user, write=False)
+        return redirect_to_copy(mushaf, "data_zip", size=size, dpi=dpi)
+    return send_data_zip_of_page(mushaf_id, user=user, page_number=page, images=images, maps=maps)
+
+
+@router.get("/{mushaf_id}/exports", response=GalleryExportsOut, auth=None)
+def gallery_exports(request: HttpRequest, mushaf_id: uuid.UUID) -> dict:
+    """The finished copies of a published mushaf, the exports being made, and whether a
+    visitor may make the first one."""
+    return describe_exports_for_visitor(mushaf_service.get_mushaf(mushaf_id, user=optional_user(request), write=False))
+
+
+@router.post("/{mushaf_id}/exports", response={202: ExportJobOut}, auth=None)
+def start_gallery_export(request: HttpRequest, mushaf_id: uuid.UUID, data: VisitorExportIn) -> tuple[int, dict]:
+    """Make the first copy of a published mushaf that has none: its reviewed pages, in the
+    size and resolution the visitor picked. The copy is then there for everyone."""
+    user = optional_user(request)
+    mushaf = mushaf_service.get_mushaf(mushaf_id, user=user, write=False)
+    job = start_visitor_export_job(mushaf, ExportSettings(data.line_png_size, data.line_png_dpi), user=user)
+    return 202, serialize_export_job(job)
 
 
 @router.get("/{mushaf_id}/pages", response=list[PageSummaryOut], auth=None)

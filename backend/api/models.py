@@ -3,6 +3,7 @@ from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.files.storage import Storage, storages
 from django.db import models
 from django.utils import timezone
 
@@ -126,6 +127,17 @@ def line_png_path(instance: "Line", filename: str) -> str:
 
 def calibration_file_path(instance: "CalibrationSnapshot", filename: str) -> str:
     return f"{mushaf_dir(instance.mushaf_id)}/calibration/{instance.id}/{filename}"
+
+
+def export_copy_path(instance: "MushafExport", filename: str) -> str:
+    # ``filename`` arrives as "<job id>/<mushaf name>-…-lines.zip". Every export gets
+    # a folder of its own, so a new copy never has the URL of the one it replaces.
+    return f"{mushaf_dir(instance.mushaf_id)}/exports/{filename}"
+
+
+def get_export_copy_storage() -> Storage:
+    """Where finished export copies live: ``STORAGES["exports"]``."""
+    return storages["exports"]
 
 
 class VisibilityChoices(models.TextChoices):
@@ -340,6 +352,9 @@ class ProcessJobKindChoices(models.TextChoices):
     CALIBRATION_BATCH = "calibration_batch", "Calibration pages"
     #: The mushaf's fingerprint set regrouped from its confirmed pages.
     LIBRARY_REBUILD = "library_rebuild", "Library rebuild"
+    #: One stored export copy made (``MushafExport``). It only reads the mushaf, so it
+    #: is the one kind that runs beside the others.
+    LINE_EXPORT = "line_export", "Export copy"
 
 
 class ProcessJob(BaseModel):
@@ -463,6 +478,55 @@ class ProcessJob(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.state} job for {self.mushaf_id} ({self.page_range_start}-{self.page_range_end})"
+
+
+class MushafExport(BaseModel):
+    """One finished copy of a mushaf's downloads: ``lines.zip`` and ``export.zip``, made
+    once by an export job and then only served.
+
+    One row per mushaf and choice of settings: 200 DPI and 300 DPI are two copies.
+    Exporting the same settings again replaces that copy and leaves the others alone.
+    """
+
+    mushaf = models.ForeignKey(Mushaf, on_delete=models.CASCADE, related_name="exports")
+    line_png_size = models.CharField(max_length=16, choices=LinePngSizeChoices.choices)
+    line_png_dpi = models.PositiveSmallIntegerField(choices=LinePngDpiChoices.choices)
+    lines_zip = models.FileField(storage=get_export_copy_storage, upload_to=export_copy_path, max_length=255)
+    data_zip = models.FileField(storage=get_export_copy_storage, upload_to=export_copy_path, max_length=255)
+    # Stored, so that listing the copies never asks the storage: that is a request to
+    # Cloudflare for each file.
+    lines_zip_bytes = models.PositiveBigIntegerField(default=0)
+    data_zip_bytes = models.PositiveBigIntegerField(default=0)
+    page_count = models.PositiveSmallIntegerField(help_text="Pages inside the copy: the reviewed ones, or all.")
+    exported_at = models.DateTimeField(help_text="When the copy was finished.")
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="mushaf_exports",
+        help_text="Who asked for the copy. Null for a visitor who was not signed in.",
+    )
+    source_version = models.CharField(
+        max_length=64,
+        help_text=(
+            "A hash of the work the copy was made from (services.exports.source_version). "
+            "When the mushaf's own no longer matches it, the copy is older than the latest edits."
+        ),
+    )
+
+    class Meta:
+        db_table = "mushaf_export"
+        verbose_name = "Mushaf Export"
+        verbose_name_plural = "Mushaf Exports"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["mushaf", "line_png_size", "line_png_dpi"], name="unique_mushaf_export_settings"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.line_png_dpi} DPI {self.line_png_size} export of {self.mushaf_id}"
 
 
 class Page(BaseModel):

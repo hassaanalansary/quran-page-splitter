@@ -198,13 +198,12 @@ def get_published(mushaf_id: uuid.UUID, *, user: User | None) -> dict:
     data["first_quran_pdf_page"] = row["first_quran_pdf_page"]
     data["last_quran_pdf_page"] = row["last_quran_pdf_page"]
     # Counted separately rather than as two more annotations on the query above:
-    # joining pages *and* lines in one aggregate multiplies the rows, and these
-    # are what tell a visitor whether the line-images download has anything in it.
+    # joining pages *and* lines in one aggregate multiplies the rows.
     lines = Line.objects.filter(page__mushaf_id=mushaf.id)
     data["line_count"] = lines.count()
-    # An upper bound on what the lines.zip download holds: the field is nullable
-    # *and* blankable, so both empties are excluded. Unlike ``export.lines_zip``
-    # this does not stat storage — one count beats thousands of file probes.
+    # The line images the viewer can show, as the owner last exported them. The field
+    # is nullable *and* blankable, so both empties are excluded. Storage is not asked
+    # whether each file is there: one count beats thousands of file probes.
     data["exported_line_count"] = lines.filter(line_png__isnull=False).exclude(line_png="").count()
     return data
 

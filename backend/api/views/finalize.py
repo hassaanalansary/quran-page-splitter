@@ -3,16 +3,20 @@
 
 import uuid
 
-from django.http import FileResponse, HttpRequest
+from django.http import FileResponse, HttpRequest, HttpResponseRedirect
 from ninja import File, Router, Schema
 from ninja.files import UploadedFile
 from pydantic import Field
 
 from api.auth import current_user
 from api.common import EraseStrokeSchema, RectSchema
+from api.models import LinePngDpiChoices, LinePngSizeChoices
 from api.services import bundle as bundle_service
 from api.services import editing as editing_service
 from api.services import export as export_service
+from api.services import mushaf as mushaf_service
+from api.services.exports.export_page import export_lines as export_lines_of_page
+from api.views.exports import redirect_to_copy
 from api.views.pages import PageDataOut
 
 router = Router(tags=["finalize"])
@@ -90,17 +94,23 @@ def mark_lines_finalized(request: HttpRequest, mushaf_id: uuid.UUID, page_number
 
 @router.post("/{mushaf_id}/pages/{page_number}/export-lines", response=ExportOut)
 def export_lines(request: HttpRequest, mushaf_id: uuid.UUID, page_number: int) -> dict:
-    return export_service.export_lines(user=current_user(request), mushaf_id=mushaf_id, page_number=page_number)
+    return export_lines_of_page(user=current_user(request), mushaf_id=mushaf_id, page_number=page_number)
 
 
 @router.get("/{mushaf_id}/lines.zip")
-def download_lines_zip(request: HttpRequest, mushaf_id: uuid.UUID, page: int | None = None) -> FileResponse:
-    """The exported line PNGs as a zip attachment — the whole mushaf, or one page.
-
-    Lets the user put the images wherever they need them (the downstream mushaf
-    app) instead of only reaching them one request at a time under /media.
-    """
-    filename, buffer = export_service.lines_zip(user=current_user(request), mushaf_id=mushaf_id, page_number=page)
+def download_lines_zip(
+    request: HttpRequest,
+    mushaf_id: uuid.UUID,
+    page: int | None = None,
+    size: LinePngSizeChoices | None = None,
+    dpi: LinePngDpiChoices | None = None,
+) -> FileResponse | HttpResponseRedirect:
+    """The line PNGs as a zip: one page's stored images, or the whole mushaf's finished
+    copy (``size`` and ``dpi`` pick one; the newest without them)."""
+    user = current_user(request)
+    if page is None:
+        return redirect_to_copy(mushaf_service.get_mushaf(mushaf_id, user=user), "lines_zip", size=size, dpi=dpi)
+    filename, buffer = export_service.build_lines_zip_of_page(user=user, mushaf_id=mushaf_id, page_number=page)
     return FileResponse(buffer, as_attachment=True, filename=filename, content_type="application/zip")
 
 

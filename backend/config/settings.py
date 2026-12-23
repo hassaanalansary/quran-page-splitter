@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import environ
@@ -286,6 +287,13 @@ JOB_WORKER_SLOTS = env.int("JOB_WORKER_SLOTS", default=2)
 MAX_ACTIVE_JOBS_PER_USER = env.int("MAX_ACTIVE_JOBS_PER_USER", default=1)
 #: Jobs that may wait in the queue. One more is refused, 429 "the queue is full".
 MAX_QUEUED_JOBS = env.int("MAX_QUEUED_JOBS", default=20)
+#: Export jobs one user may have queued or running. Counted apart from the limit above,
+#: so an export never stops its user from processing pages.
+MAX_ACTIVE_EXPORTS_PER_USER = env.int("MAX_ACTIVE_EXPORTS_PER_USER", default=2)
+#: Exports that gallery visitors may have queued or running, all of them together. Here
+#: **0 means none**: visitors then only download the copies there are. It is the
+#: default, because an export takes minutes of a CPU core and anyone can ask for one.
+MAX_VISITOR_EXPORTS = env.int("MAX_VISITOR_EXPORTS", default=0)
 
 #: How long a running job may go without a heartbeat before another process may
 #: declare its worker dead. Must comfortably exceed the slowest single page, since
@@ -357,6 +365,36 @@ STORAGES = {
     },
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
+# Finished export copies (api.models.MushafExport) have a storage of their own: the
+# Cloudflare R2 bucket when its settings are given, else the media folder beside
+# everything else. Only the copies go to R2. The bucket is public, so a copy's link is
+# all it takes to download it, as with everything under /media/.
+# A test run never touches the real bucket, whatever the environment says.
+R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="")
+if R2_BUCKET_NAME and "test" not in sys.argv:
+    from botocore.config import Config
+
+    STORAGES["exports"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": R2_BUCKET_NAME,
+            "endpoint_url": env("R2_ENDPOINT_URL"),
+            "access_key": env("R2_ACCESS_KEY_ID"),
+            "secret_key": env("R2_SECRET_ACCESS_KEY"),
+            "region_name": "auto",
+            # Links go to the bucket's own domain, unsigned: they never expire.
+            "custom_domain": env("R2_PUBLIC_DOMAIN"),
+            "querystring_auth": False,
+            # New versions of boto3 add checksums that only Amazon's own S3 needs.
+            "client_config": Config(
+                signature_version="s3v4",
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
+            ),
+        },
+    }
+else:
+    STORAGES["exports"] = STORAGES["default"]
 if not DEBUG:
     MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
     STORAGES["staticfiles"] = {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"}

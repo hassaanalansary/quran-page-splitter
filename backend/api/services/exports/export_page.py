@@ -1,0 +1,78 @@
+"""The line images the viewer and Finalize show: one PNG file per line, its path on the
+line's row.
+
+They are the owner's latest export, page by page. Finalize exports one page here, in the
+request. The owner's whole-mushaf export job stores its pages' images through
+``store_line_pngs`` as it goes. A visitor's export stores none.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from django.core.files.base import ContentFile
+from django.utils import timezone
+
+from accounts.models import User
+from api.models import ActivityTypeChoices, Line, Page
+from api.services import activity
+from api.services import mushaf as mushaf_service
+from api.services.exports.render_page import RenderedLine, render_page_lines
+from api.services.exports.settings import read_export_settings_of_mushaf
+from api.services.media_urls import build_versioned_media_url
+
+
+def export_lines(*, user: User, mushaf_id: uuid.UUID, page_number: int) -> dict:
+    """Cut one page's line images with the mushaf's own settings, and store them."""
+    mushaf = mushaf_service.get_mushaf(mushaf_id, user=user)
+    page = mushaf_service.get_page(mushaf, page_number, message="page_no_export")
+    rendered = render_page_lines(mushaf, page, read_export_settings_of_mushaf(mushaf))
+    store_line_pngs(page, rendered)
+    activity.emit(
+        mushaf,
+        ActivityTypeChoices.LINES_EXPORTED,
+        {"page_number": page_number, "exported": len(rendered)},
+        actor=user,
+    )
+    return {
+        "page_number": page_number,
+        "exported": len(rendered),
+        "lines": [
+            {
+                "line_number": item.line.line_number,
+                "line_png": build_versioned_media_url(item.line.line_png.name, item.line.updated_at),
+            }
+            for item in rendered
+        ],
+    }
+
+
+def store_line_pngs(page: Page, rendered: list[RenderedLine]) -> None:
+    """Save each line's PNG file and its path. The ``line`` of each item is kept in step.
+
+    The row is written with an ``UPDATE``, never ``line.save()``. An export job runs for
+    minutes, and detection may delete the page's lines under it: ``save()`` would then
+    insert the deleted line again, while an ``UPDATE`` finds no row and changes nothing.
+    """
+    for item in rendered:
+        line = item.line
+        # Priming the FK cache keeps models.line_png_path from re-querying the page
+        # (and through it the mushaf) once per line.
+        line.page = page
+        previous = line.line_png.name
+        # The storage saves over a name already taken, so a re-export replaces the file
+        # in place. A row still pointing at a name from an older media layout would
+        # leave that file behind, so it goes once the new one is saved.
+        filename = f"page-{page.page_number:04d}/line-{line.line_number:02d}.png"
+        line.line_png.save(filename, ContentFile(item.png), save=False)
+        line.line_png_trim_top, line.line_png_trim_bottom = item.trim_top, item.trim_bottom
+        # Moved on by hand, as UPDATE does not: it is the version in the image's URL.
+        line.updated_at = timezone.now()
+        Line.objects.filter(pk=line.pk).update(
+            line_png=line.line_png.name,
+            line_png_trim_top=line.line_png_trim_top,
+            line_png_trim_bottom=line.line_png_trim_bottom,
+            updated_at=line.updated_at,
+        )
+        if previous and previous != line.line_png.name:
+            line.line_png.storage.delete(previous)

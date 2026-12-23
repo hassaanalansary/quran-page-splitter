@@ -1,36 +1,36 @@
-"""Export final transparent line PNGs from a page's coordinates + erase strokes.
+"""How one final transparent line PNG is made from a page's coordinates + erase strokes.
+
+The steps, each a function here. ``exports.render_page`` runs them over a whole page,
+and ``exports`` as a whole is what stores the results and bundles them:
 
 Each line is cropped from the freshly rendered page, its white background is
 made transparent, on a line with ``erase_edge_ink`` every piece of ink reaching over
-its top or bottom edge is cut, eraser strokes are punched out of the alpha channel —
-and so, pixel for pixel, is every blob a person erased in Calibrate — and the
-PNG is saved under ``media/mushafs/<id>/lines/`` with its path recorded on
-the line. ``Mushaf.line_png_size`` then sets its height: the line's own box; or
+its top or bottom edge is cut, and eraser strokes are punched out of the alpha channel —
+and so, pixel for pixel, is every blob a person erased in Calibrate. The export's
+``line_png_size`` then sets its height: the line's own box; or
 centred on a transparent canvas the size of that page's largest line, so the whole
 page exports at one size; or cut down to its first and last inked row, with the
-rows cut off recorded on the line so its place on the page can still be told; or
+rows cut off recorded so its place on the page can still be told; or
 cut so first and then centred on a canvas the size of the page's tallest cut line.
 
 All of that happens at the 300 DPI the page is worked on. Only then is the finished
-line written out (``encode_line_png``), at ``Mushaf.line_png_dpi``:
+line written out (``encode_line_png``), at the export's ``line_png_dpi``:
 
     a text or besmella line  ink as alpha — how much ink each pixel holds, one byte
                              a pixel, the page's own ink grey taken as solid; the
                              app colours it (core.imaging.ink_alpha)
     a sura header            in its own colours, as printed
 
-``lines_zip`` bundles those stored PNGs into a downloadable archive — the way
-the images leave the tool and land wherever the user wants them.
+Two small downloads are built here too: one page's stored PNGs as a zip
+(``build_lines_zip_of_page``), and the aya coordinates (``coordinates_json``).
 """
 
-import io
 import shutil
 import uuid
 import zipfile
 from tempfile import SpooledTemporaryFile
 
 import numpy as np
-from django.core.files.base import ContentFile
 from django.db.models import Prefetch
 from ninja.errors import HttpError
 from PIL import Image, ImageDraw
@@ -38,23 +38,18 @@ from PIL import Image, ImageDraw
 from accounts.models import User
 from api import i18n
 from api.models import (
-    INK_CROPPED_PNG_SIZES,
-    PAGE_SIZED_PNG_SIZES,
-    ActivityTypeChoices,
     Line,
     LineTypeChoices,
     Page,
     Segment,
 )
-from api.services import activity, coordinates, pdf
+from api.services import coordinates
 from api.services import mushaf as mushaf_service
-from api.services.media_urls import build_versioned_media_url
 from core.imaging import apply_eraser_stroke, find_edge_ink, find_ink, make_transparent
 from core.imaging.ink_alpha import (
     encode_colour_png,
     encode_ink_alpha_png,
     find_ink_coverage,
-    measure_ink_black,
     scale_colour_image,
     scale_coverage,
     scale_size,
@@ -64,98 +59,22 @@ from core.imaging.ink_alpha import (
 ZIP_SPOOL_BYTES = 16 * 1024 * 1024
 
 
-def export_lines(*, user: User, mushaf_id: uuid.UUID, page_number: int) -> dict:
-    """Render the page, crop each line to a transparent PNG, and store its path."""
-    mushaf = mushaf_service.get_mushaf(mushaf_id, user=user)
-    page = mushaf_service.get_page(mushaf, page_number, message="page_no_export")
-
-    pdf_index = pdf.logical_to_pdf_index(mushaf.first_quran_pdf_page, page_number, page.source_pdf_page)
-    image = Image.open(io.BytesIO(pdf.render_page(mushaf.pdf_file.path, pdf_index)))
-    image.load()
-
-    column = coordinates.page_column(page)
-    lines = list(page.lines.order_by("line_number").prefetch_related("erase_strokes"))
-    # Imported here: calibration reaches this module through line_images.
-    from api.services import calibration
-
-    # Blobs a person erased in Calibrate — noise the cutting left — go too.
-    erased = calibration.erased_ink(mushaf, page_number, lines)
-
-    # Rendered up front rather than streamed one at a time: a page-sized canvas can
-    # only be sized once every line on the page has been cut, erased and (when
-    # tight) cropped. Fifteen RGBA line crops is a manageable amount to hold.
-    rendered = []
-    for line in lines:
-        rgba = render_line_image(image, line, column)
-        if str(line.pk) in erased:
-            cut_erased(rgba, find_line_image_origin(line, column), erased[str(line.pk)])
-        trim_top = trim_bottom = 0
-        if mushaf.line_png_size in INK_CROPPED_PNG_SIZES:
-            rgba, trim_top, trim_bottom = crop_to_ink_rows(rgba)
-        rendered.append((line, rgba, trim_top, trim_bottom))
-    canvas: tuple[int, int] | None = None
-    if mushaf.line_png_size in PAGE_SIZED_PNG_SIZES and rendered:
-        canvas = (
-            max(img.width for _, img, _, _ in rendered),
-            max(img.height for _, img, _, _ in rendered),
-        )
-    # The grey this page's text is printed in becomes solid ink. Sura headers keep
-    # their colours, so they say nothing about it.
-    ink_black = measure_ink_black(rgba for line, rgba, _, _ in rendered if line.type != LineTypeChoices.SURA_HEADER)
-
-    exported: list[dict] = []
-    for line, rgba, trim_top, trim_bottom in rendered:
-        # Priming the FK cache keeps models.line_png_path from re-querying the
-        # page (and through it the mushaf) once per line.
-        line.page = page
-        if canvas:
-            rgba = pad_image_to_size(rgba, canvas)
-        # Saved with the PNG below (line_png.save saves the row).
-        line.line_png_trim_top, line.line_png_trim_bottom = trim_top, trim_bottom
-        png_bytes = encode_line_png(rgba, line_type=line.type, ink_black=ink_black, dpi=mushaf.line_png_dpi)
-        filename = f"page-{page_number:04d}/line-{line.line_number:02d}.png"
-        # The storage saves over a name already taken, so a re-export replaces the
-        # file in place. A row still pointing at a name from an older media layout
-        # would leave that file behind, so it goes once the new one is saved.
-        previous = line.line_png.name
-        line.line_png.save(filename, ContentFile(png_bytes), save=True)
-        if previous and previous != line.line_png.name:
-            line.line_png.storage.delete(previous)
-        exported.append(
-            {
-                "line_number": line.line_number,
-                "line_png": build_versioned_media_url(line.line_png.name, line.updated_at),
-            }
-        )
-
-    activity.emit(
-        mushaf,
-        ActivityTypeChoices.LINES_EXPORTED,
-        {"page_number": page_number, "exported": len(exported)},
-        actor=user,
-    )
-    return {"page_number": page_number, "exported": len(exported), "lines": exported}
-
-
-def lines_zip(
-    *, user: User | None, mushaf_id: uuid.UUID, page_number: int | None = None
+def build_lines_zip_of_page(
+    *, user: User | None, mushaf_id: uuid.UUID, page_number: int
 ) -> tuple[str, SpooledTemporaryFile]:
-    """Bundle the exported line PNGs into a zip, ready to stream as a download.
+    """One page's stored line PNGs as a zip, ready to stream as a download.
 
-    One whole mushaf or a single logical page. Entries are laid out as
-    ``page-0007/line-03.png`` so the archive stays sorted and page-grouped
-    wherever it is unpacked. Only lines that were actually exported are
+    Entries are laid out as ``page-0007/line-03.png``, as in the whole mushaf's
+    ``lines.zip`` (``exports.write_copy``). Only lines that were actually exported are
     included — nothing is rendered here.
     """
     mushaf = mushaf_service.get_mushaf(mushaf_id, user=user, write=False)
     lines = (
-        Line.objects.filter(page__mushaf=mushaf)
+        Line.objects.filter(page__mushaf=mushaf, page__page_number=page_number)
         .exclude(line_png="")
-        .select_related("page")
-        .order_by("page__page_number", "line_number")
+        .exclude(line_png=None)
+        .order_by("line_number")
     )
-    if page_number is not None:
-        lines = lines.filter(page__page_number=page_number)
 
     # Deliberately not a context manager: the caller streams this file out as the
     # response body and closes it when the download finishes.
@@ -167,7 +86,7 @@ def lines_zip(
             name = line.line_png.name
             if not name or not line.line_png.storage.exists(name):
                 continue  # media file went missing — skip rather than fail the download
-            arcname = f"page-{line.page.page_number:04d}/line-{line.line_number:02d}.png"
+            arcname = f"page-{page_number:04d}/line-{line.line_number:02d}.png"
             with line.line_png.open("rb") as source, archive.open(arcname, "w") as target:
                 shutil.copyfileobj(source, target)
             written += 1
@@ -177,9 +96,7 @@ def lines_zip(
         raise HttpError(404, i18n.t("lines_no_export"))
 
     buffer.seek(0)
-    stem = make_download_filename_stem(mushaf.name)
-    suffix = f"-p{page_number:04d}" if page_number is not None else ""
-    return f"{stem}{suffix}-lines.zip", buffer
+    return f"{make_download_filename_stem(mushaf.name)}-p{page_number:04d}-lines.zip", buffer
 
 
 def coordinates_json(mushaf_id: uuid.UUID, *, user: User | None) -> tuple[str, dict]:

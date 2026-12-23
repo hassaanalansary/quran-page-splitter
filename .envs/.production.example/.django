@@ -33,6 +33,12 @@ JOB_WORKER_SLOTS=2
 CELERY_BROKER_URL=redis://redis:6379/0
 # MAX_ACTIVE_JOBS_PER_USER=1
 # MAX_QUEUED_JOBS=20
+# Exports are counted apart: how many one user may have, and how many the gallery's
+# visitors may have, all of them together. 0 visitor exports = visitors only download
+# the copies there are. An export keeps one CPU core busy for minutes, so leave it at 0
+# while the jobs run on this server.
+# MAX_ACTIVE_EXPORTS_PER_USER=2
+# MAX_VISITOR_EXPORTS=0
 
 # --- Cache ---------------------------------------------------------------
 # allauth counts its rate limits here. Redis is shared by every gunicorn worker.
@@ -62,9 +68,10 @@ OPENCV_ACCEL=cpu
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
 
-
 # --- Cloudflare R2 (S3-compatible file storage) ---------------------------
-# One public bucket for every upload and export, served at R2_PUBLIC_DOMAIN.
+# Where the finished export copies (the zips people download) are kept: one public
+# bucket, served at R2_PUBLIC_DOMAIN. Every other file stays in the media volume. With
+# R2_BUCKET_NAME unset, the copies go there too.
 # The keys come from an Account API token with Object Read & Write on that
 # bucket (R2 > API Tokens). The token's "Token value" is not needed here.
 # The endpoint holds the Cloudflare account ID, not the bucket name.

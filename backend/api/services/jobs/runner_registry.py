@@ -22,6 +22,7 @@ JOB_RUNNER_PATHS: dict[str, str] = {
     ProcessJobKindChoices.CALIBRATION: "api.services.jobs.kinds.calibration_page.run_calibration_page_job",
     ProcessJobKindChoices.CALIBRATION_BATCH: "api.services.jobs.kinds.calibration_batch.run_calibration_batch_job",
     ProcessJobKindChoices.LIBRARY_REBUILD: "api.services.jobs.kinds.library_rebuild.run_library_rebuild_job",
+    ProcessJobKindChoices.LINE_EXPORT: "api.services.jobs.kinds.line_export.run_line_export_job",
 }
 
 

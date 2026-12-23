@@ -21,7 +21,7 @@ from ninja.errors import HttpError
 
 from api import i18n
 from api.models import ProcessJob, ProcessJobStateChoices
-from api.services.jobs.queries import Kinds, find_active_job_of_mushaf
+from api.services.jobs.queries import Kinds, find_active_job_of_mushaf, list_active_exports_of_mushaf
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +34,31 @@ def request_job_cancellation(
     job = find_active_job_of_mushaf(mushaf_id, kind=kind)
     if job is None:
         raise HttpError(404, i18n.t(message))
+    return cancel_active_job(job)
+
+
+def request_export_cancellation(mushaf_id: uuid.UUID, job_id: uuid.UUID) -> ProcessJob:
+    """Cancel one export of the mushaf. By its id, as a mushaf may have several. 404 when
+    it has no such export queued or running."""
+    for job in list_active_exports_of_mushaf(mushaf_id):
+        if job.id == job_id:
+            return cancel_active_job(job)
+    raise HttpError(404, i18n.t("export_not_running"))
+
+
+def cancel_exports_of_mushaf(mushaf_id: uuid.UUID) -> None:
+    """Cancel every export of the mushaf. Detection calls it when it starts: it deletes
+    the lines the exports are reading, and their copies would be out of date anyway."""
+    for job in list_active_exports_of_mushaf(mushaf_id):
+        cancel_active_job(job)
+
+
+def cancel_active_job(job: ProcessJob) -> ProcessJob:
+    """Settle the job if it is still queued, else set its flag. Returns it as it is now."""
     if not cancel_job_before_it_starts(job.id):
         ProcessJob.objects.filter(pk=job.pk).update(cancel_requested=True)
     job.refresh_from_db()
-    logger.info("Cancel requested for job %s (mushaf %s), now %s", job.id, mushaf_id, job.state)
+    logger.info("Cancel requested for job %s (mushaf %s), now %s", job.id, job.mushaf_id, job.state)
     return job
 
 
