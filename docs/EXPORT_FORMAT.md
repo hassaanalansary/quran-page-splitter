@@ -35,13 +35,21 @@ address, `/gallery/{id}`.
 
 ```
 GET /api/gallery/{id}/coordinates                 coordinates.json
-GET /api/gallery/{id}/lines.zip                   every exported line image
+GET /api/gallery/{id}/lines.zip                   every line image, the newest copy
+GET /api/gallery/{id}/lines.zip?size=box&dpi=200  the copy made with these settings
 GET /api/gallery/{id}/lines.zip?page=7            one page's
-GET /api/gallery/{id}/export.zip                  the full export
+GET /api/gallery/{id}/export.zip                  the full export, the newest copy
+GET /api/gallery/{id}/export.zip?size=box&dpi=200 the copy made with these settings
 GET /api/gallery/{id}/export.zip?page=7           one page
                                &images=false      without the line PNGs
                                &maps=false        without the pixel maps
 ```
+
+A whole mushaf's `lines.zip` and `export.zip` are made ahead, in one copy for each line
+image size and resolution it was exported with. Without `size` and `dpi` the address leads
+to the newest copy. `size` takes the values of `png_size`, and `dpi` those of `png_dpi`. It
+answers `404` when there is no such copy. The address redirects to the file, so let your
+client follow redirects.
 
 ---
 
@@ -396,6 +404,7 @@ values = rgb[..., 0] + 256 * rgb[..., 1] + 65536 * rgb[..., 2]
 
 - **A page file:** a page holds about a thousand blobs, so its file is a few hundred
   kilobytes before compression.
-- **Time:** the export is written while it downloads. A page starts arriving at once, and
-  a whole mushaf with images and maps takes a few minutes.
-- **Smaller and faster:** `images=false` and `maps=false`.
+- **Time:** one page's export is made when you ask for it. A whole mushaf's is made ahead,
+  and can be hundreds of megabytes.
+- **Smaller:** `images=false` and `maps=false`, for one page. A whole mushaf's export
+  always has both.

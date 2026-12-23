@@ -1,11 +1,13 @@
 # Moving the long jobs to Cloudflare Containers
 
-A plan, not a build. Written 2026-12-23, updated the same day after discussion. Nothing
-here is implemented.
+Written 2026-12-23. Every choice is decided: [section 2](#2-decided). What was checked and
+what was not is in [section 15](#15-checked-and-not-checked).
 
-Decisions already made are in [section 2](#2-decided). The few choices still open are in
-[section 15](#15-still-open), each with a default. What was checked and what was not is in
-[section 16](#16-checked-and-not-checked).
+| Phase | State |
+|---|---|
+| 1. Test the database link | Next. The test kit is in [`tools/container-link-test/`](../tools/container-link-test/README.md) |
+| 2. Export as a job, with copies | **Built.** Runs on Celery, on the droplet. Not live-tested yet |
+| 3–5. Containers | Waits for Phase 1 to pass |
 
 ---
 
@@ -38,6 +40,14 @@ tested first (Phase 1), before any real code.
 | **D4** | Export is a job, and may run while the same mushaf is being worked on in Ink |
 | **D5** | One stored copy per choice of settings. 200 DPI and 300 DPI are two copies |
 | **D6** | A visitor picks from the copies there are. If there are none, the visitor can make one |
+| **E1** | Anyone may make that copy, signed in or not, with at most 3 visitor exports at once. Each copy is made once and shared, so the cost is bounded |
+| **E2** | A visitor may make one only when the mushaf has none |
+| **E3** | A copy older than the latest edits is still offered, marked as older |
+| **E4** | "Without images" and "without maps" on `export.zip` work for a single page only. A whole-mushaf copy always has both |
+| **E5** | The export copies live in R2. Every other file stays on the droplet |
+| **C3** | Database link: Tunnel + Access, if Phase 1 passes. SSH is the second try |
+| **C8** | The log of a container job arrives when the run ends |
+| **C9** | When the Worker can't be reached, the job falls back to Celery |
 
 ---
 
@@ -134,6 +144,7 @@ the `ProcessJob` row, and the browser already polls it. A container that dies is
 | Exports run beside words and beside each other | They only read |
 | The same export asked for twice joins the one already running | Nobody pays twice |
 | An export can't start while ayat runs on that mushaf | Its lines are being replaced |
+| 2 exports of one's own mushafs per user, counted apart | An export then never stops its user from processing pages |
 | Starting ayat **cancels** that mushaf's exports | The copy would be out of date anyway, and a visitor must never block the owner |
 | 5 container jobs per user, 20 in total | Anyone can sign up, and every job costs money |
 | 1 droplet job per user, as today | It is one core |
@@ -157,7 +168,7 @@ A new model, `MushafExport`, with one row per mushaf and settings (a unique cons
 
 | Field | Meaning |
 |---|---|
-| `mushaf`, `dpi`, `line_png_size` | Which copy this is |
+| `mushaf`, `line_png_dpi`, `line_png_size` | Which copy this is |
 | `lines_zip`, `data_zip` | The two finished files |
 | `page_count`, `exported_at`, `requested_by` | Shown beside the download |
 | `source_version` | A hash of what it was made from: line boxes, erasers, ayat, calibration revisions |
@@ -167,31 +178,31 @@ owner still picks "reviewed pages" or "all processed pages", as today. That is n
 separate copy: the page count beside the download says what is inside.
 
 When `source_version` no longer matches the mushaf, the copy is still offered, marked
-"made before the latest edits" (**E3**).
+"older than the latest edits" (**E3**). Reading it takes about 0.3 s for a full mushaf, so
+it is remembered for 20 seconds.
 
 ### What the job does
 
 For each page, once: render, cut the lines, and add them to both zips on the container's
-own disk. At the end it sends **two files** to R2 and writes the row.
+own disk. At the end it sends **two files** to R2 and writes the row. It is all or nothing: a
+page that fails, or a cancel, leaves the old copy as it was.
 
-Today `lines.zip` and `export.zip` are built again for every download. After this, a
-download is a link to a finished file, and the droplet does nothing.
+Before, `lines.zip` and `export.zip` were built again for every download. Now a download is
+a link to a finished file, and the droplet does nothing.
 
-### Two things in today's code to change first
+### The settings are passed in
 
-1. **Settings live on the mushaf.** `export.py` and `data_export.py` read
-   `mushaf.line_png_size`, and the trims from the `Line` rows. With several copies, both
-   must be passed in. Otherwise a visitor's export would overwrite the owner's.
-2. **DPI is fixed at 300.** The 200/300/150 choice is decided but not built. This plan
-   adds the `dpi` field, and 300 is its only value until that work lands.
+`export.py` and `data_export.py` used to read the size and the DPI from the mushaf, and the
+trims from the `Line` rows. With several copies, both are passed in as `ExportSettings`.
+Otherwise a visitor's export would overwrite the owner's.
 
 ### The loose line images stay
 
 The viewer and Finalize show single PNGs (`Line.line_png`). They follow the **owner's**
 latest export, as today. A visitor's export makes a copy and touches no `Line` row.
 
-The job must save these with an `UPDATE`, not with `line.save()`. If ayat has just deleted
-the line, `save()` would insert it again.
+The job saves these with an `UPDATE`, not with `line.save()`. If ayat has just deleted the
+line, `save()` would insert it again.
 
 ### What a visitor sees
 
@@ -209,20 +220,19 @@ Downloads
 A visitor's export covers the reviewed pages only. Each copy is made once and then shared,
 so visitors can't run up the bill without limit (**E1**, **E2**).
 
-### Where the copies live: R2 (**E5**)
+### Where the copies live: R2
 
 The droplet has 50 GB. At 300 DPI, `lines.zip` alone is about 550 MB for a full mushaf, and
 now there are several copies of it. R2 costs about $0.02 per GB a month after the first
 10 GB, and its downloads are free.
 
-You had set R2 aside, so this is a suggestion, and only for these copies. PDFs, snapshots
-and loose line images stay on the droplet.
+Only these copies go there. PDFs, snapshots and loose line images stay on the droplet.
 
-In Django it is a second entry in `STORAGES`, named `exports`: S3 storage in production, a
-local folder in development. The model's file fields use it, so `.save()`, `.url` and
-`.delete()` work as usual. Keeping the copies on the droplet instead is a change to that one
-entry. Set `Content-Disposition` on each upload: a download from another domain ignores the
-link's file name.
+In Django it is a second entry in `STORAGES`, named `exports`: S3 storage when
+`R2_BUCKET_NAME` is set, else the media folder. The model's file fields use it, so
+`.save()`, `.url` and `.delete()` work as usual. A browser names a download from another
+domain after the last part of its address, so each file is stored under the name it should
+have on the visitor's disk.
 
 The bucket is public, like `/media/` today: whoever has a file's link can open it. A
 database backup must never go there.
@@ -231,43 +241,36 @@ database backup must never go there.
 
 `/api/gallery/<id>/lines.zip` and `export.zip` are documented for app developers, so they
 keep working. They redirect to the newest copy, and `?dpi=&size=` picks another.
-`?page=7` is still built on request: it is one page. `images=false` and `maps=false` are
-documented too, and **E4** decides what happens to them.
+`?page=7` is still built on request: it is one page. `images=false` and `maps=false` work
+there only (**E4**).
 
 ---
 
-## 7. Code changes: export
+## 7. Code changes: export (built)
 
-**New files**
+**New**
 
 | File | What it does |
 |---|---|
-| `api/services/exports/settings.py` | `ExportSettings(dpi, line_png_size)`, passed to everything below |
-| `api/services/exports/render_page.py` | `render_page_lines(mushaf, page, settings)`: images and trims, no writes. Taken out of `export.py` |
-| `api/services/exports/write_copy.py` | `write_export_copy(...)`: the two zips |
-| `api/services/exports/copies.py` | `list_export_copies`, `find_running_exports`, `save_export_copy`, `delete_export_copies_of_mushaf` |
-| `api/services/exports/source_version.py` | `compute_source_version(mushaf)` |
-| `api/services/jobs/kinds/line_export.py` | `start_line_export_job`, `run_line_export_job` |
-| `api/views/exports.py` | List copies and running exports; start an export; for the owner and for the gallery |
-| `frontend/src/lib/api/exports.ts` | The calls above |
-| `frontend/src/components/exports/` | The list of copies, and the "prepare" form. Shared by the Export tab and the gallery |
+| `api/services/exports/` | A package. `render_page` cuts one page's images, `data_zip` and `write_copy` write the two zips, `copies` stores and replaces them, `source_version` tells an old copy, `describe` builds the API's answer |
+| `api/services/jobs/kinds/line_export.py` | `start_line_export_job` (owner), `start_visitor_export_job`, `run_line_export_job` |
+| `api/services/jobs/export_admission.py` | The export rules of section 5 |
+| `api/services/jobs/keep_alive.py` | A heartbeat while a gigabyte uploads |
+| `api/views/exports.py` | The owner's routes. The visitor's are in `views/gallery.py` |
+| `manage.py make_missing_exports` | One copy for each published mushaf that has none |
+| `frontend/src/lib/api/exports.ts`, `components/exports/` | The calls, the list of copies, the progress, the visitor's form |
 
-**Existing files**
+**Changed**
 
 | File | Change |
 |---|---|
-| `api/models.py` | `MushafExport`, the job kind `line_export`, one migration |
-| `services/data_export.py` | Takes the settings, trims and images as arguments |
+| `api/models.py` | `MushafExport`, the job kind `line_export`, migration 0045 |
+| `services/data_export.py`, `services/export.py` | Take the settings, trims and images as arguments |
 | `services/mushaf.py` | Deleting a mushaf deletes its copies |
-| `services/jobs/admission.py` | The rules of section 5 |
 | `services/jobs/kinds/detection.py` | Cancels the mushaf's exports when it starts |
-| `config/settings.py`, `pyproject.toml` | The `exports` storage, `MAX_VISITOR_EXPORTS`, and `django-storages[s3]` |
-| `ExportTab.tsx`, `gallery.$mushafId.index.tsx`, `ViewerHeader.tsx` | Use the shared list |
-| `lib/linesExport.ts` | Deleted: it is the browser's page-by-page walk |
-| `docs/EXPORT_FORMAT.md` and the `/export-format` page | The new download options |
-
-Its comment explains why export was kept out of the job system: it would have taken the
-mushaf's one job and the user's one slot. Section 5 removes that reason.
+| `config/settings.py`, `pyproject.toml` | The `exports` storage, `MAX_ACTIVE_EXPORTS_PER_USER`, `MAX_VISITOR_EXPORTS`, `django-storages[s3]` |
+| `ExportTab.tsx`, the gallery pages, `ViewerHeader.tsx` | Use the copies |
+| `lib/linesExport.ts` | Deleted: it was the browser's page-by-page walk |
 
 ---
 
@@ -393,7 +396,7 @@ the real number.
 |---|---|---|
 | `JOBS_WORKER_TOKEN` | the droplet's `.django`, Worker secret | starting jobs |
 | `JOB_FILES_TOKEN` | the droplet's `.django`, Worker secret | sending files to the droplet |
-| `R2_*` keys | the droplet's `.django` (already there, unused), Worker secret | the export copies |
+| `R2_*` keys | the droplet's `.django` (already there), Worker secret | the export copies |
 | `satr_jobs` password | Postgres, Worker secret | the database |
 | Access service token, or SSH key | Worker secret | the road to the database |
 | Tunnel token | a new file in `.envs/.production/` | the droplet's end of the tunnel |
@@ -419,19 +422,22 @@ sign nothing with it.
 
 Each phase has a test to pass before the next one starts.
 
-**Phase 1: test the link.** Throwaway. A bare Worker and one container with our image. It
-opens the database link, runs a small query every few seconds for 4 hours, and logs every
-drop. Try A, then B if A drops.
+**Phase 1: test the link.** Throwaway: `tools/container-link-test/`. A bare Worker and one
+small container. It opens the database link, runs a small query every few seconds for 4
+hours, and logs every drop. Try A, then B if A drops.
 *Pass:* no drop, or only drops that a reconnect repairs, and the container is still up at
 the end.
 *Fail on both:* stop, and resize the droplet. Phase 2 is still worth building.
 
-**Phase 2: export as a job, with copies.** It runs on Celery, on the droplet. That has one
-job slot, so a visitor's export would make everyone else wait. Keep `MAX_VISITOR_EXPORTS=0`
-in production (no visitor button) until Phase 5.
+**Phase 2: export as a job, with copies (built).** It runs on Celery, on the droplet, which
+has one core, so a visitor's export would make everyone else wait. Keep
+`MAX_VISITOR_EXPORTS=0` in production (no visitor button) until Phase 5.
 *Pass:* two exports with different settings give two downloads. Ayat cancels a running
 export. Locally, a visitor can make a copy when there is none.
-Then run one export for each published mushaf, so that no gallery page loses its download.
+*Deploy:* build the image (a new package), migrate, then
+`manage.py make_missing_exports --dry-run` and without `--dry-run`. Until a published mushaf
+has a copy, its gallery page has no whole-mushaf download. R2 is in use from this deploy on,
+because its keys are already on the droplet.
 
 **Phase 3: containers, the Django side,** merged with `LONG_JOB_RUNNER` empty.
 *Pass:* production behaves exactly as before.
@@ -508,24 +514,7 @@ only the memory is billed.
 
 ---
 
-## 15. Still open
-
-Answer by number, or say "defaults".
-
-| | Choice | Default, and why | The other way |
-|---|---|---|---|
-| **E1** | Who may make a copy from the gallery | **Anyone, signed in or not,** with at most 3 visitor exports running at once. Each copy is made once and shared, so the cost is bounded | Signed-in users only: safer, but it stops exactly the visitor who only wants a file |
-| **E2** | When a visitor may make one | **Only when the mushaf has none,** as you said | Any missing choice of settings: more useful to a visitor who needs 300 DPI and finds only 200. At most 12 copies a mushaf, at a few cents each |
-| **E3** | A copy older than the latest edits | **Still offered, marked as older.** The owner can export again | Hidden until it is made again: never old, but the download disappears after every edit |
-| **E4** | "Without images" and "without maps" on `export.zip` | **Only for a single page.** A whole-mushaf copy always has both, and the format page says so | Kept for the whole mushaf, built on request: nothing changes for apps that use it, but the droplet does that work for every download |
-| **E5** | Where the export copies live | **R2.** No download load on the droplet, and its 50 GB disk doesn't fill | The droplet: no new package or keys, nginx sends the files. Room for a few dozen copies at most |
-| **C3** | Database link | **Tunnel + Access,** if Phase 1 passes | SSH: likely steadier for long connections, needs port 22 open |
-| **C8** | The log of a container job | **Arrives when the run ends** | Sent every minute: the viewer stays live, a little more code |
-| **C9** | The Worker can't be reached | **Fall back to Celery** | Answer 503: the droplet stays free, the user has to retry |
-
----
-
-## 16. Checked and not checked
+## 15. Checked and not checked
 
 **Checked** on 2026-12-23, in the code or the official docs: the code paths named here;
 which account has the bucket; Containers prices, sizes, the 6-hour limit and HTTP-only
@@ -540,6 +529,7 @@ but the scheduling policy used here has not.
   not include `export.zip`. Costs scale with them.
 - Neither database link was tried from a container.
 - The size of a stored `export.zip` with images and maps.
+- Phase 2 has unit tests, but no export was run on a real mushaf, and nothing was sent to R2.
 - I found no uptime guarantee (SLA) for Containers. That is not proof that there is none.
 
 **Sources:**

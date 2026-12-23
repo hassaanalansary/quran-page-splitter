@@ -275,6 +275,9 @@ The app's own log files are in the `production_django_logs` volume: `quran.log` 
 | `JOB_WORKER_SLOTS` | `.envs/.production/.django` | 2 | Jobs that run at once. The engines are CPU-bound: keep it at or under the number of CPU cores. Restart `django` and `celeryworker` after a change |
 | `MAX_ACTIVE_JOBS_PER_USER` | the same file | 1 | Jobs one user may have queued or running |
 | `MAX_QUEUED_JOBS` | the same file | 20 | Jobs that may wait for a slot |
+| `MAX_ACTIVE_EXPORTS_PER_USER` | the same file | 2 | Exports one user may have queued or running, counted apart from the jobs above |
+| `MAX_VISITOR_EXPORTS` | the same file | 0 | Exports the gallery's visitors may have running, all together. 0 means that visitors only download the copies there are. An export keeps one core busy for minutes |
+| `R2_BUCKET_NAME` and the other `R2_…` | the same file | unset | Where the finished export copies are kept. Unset, they go to the media volume, where one full mushaf's copy can take over a gigabyte |
 | `GUNICORN_WORKERS`, `GUNICORN_THREADS` | the same file | 3, 4 | The web server's processes, and threads in each |
 | `client_max_body_size` | `compose/production/nginx/default.conf` | `2g` | The largest upload nginx lets through. The app has no limit of its own. Rebuild `nginx` after a change |
 | `proxy_read_timeout` | the same file | `300s` | How long nginx waits for Django. Exports and bundles are the slow requests |

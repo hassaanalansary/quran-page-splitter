@@ -16,5 +16,6 @@
 ``write_copy``      both zips of one copy, in a folder of the job's own
 ``copies``          the stored copies: list, save, find for a download, delete
 ``source_version``  a hash of the work a copy is made from, to tell an old copy
+``describe``        the copies and the running exports, as the API returns them
 ==================  =====================================================================
 """

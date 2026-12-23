@@ -2,6 +2,8 @@
 
 import io
 import json
+import time
+import uuid
 import zipfile
 from io import StringIO
 from unittest import mock
@@ -9,7 +11,7 @@ from unittest import mock
 from django.core.cache import cache
 from django.core.files.storage import storages
 from django.core.management import call_command
-from django.test import Client, override_settings
+from django.test import Client, SimpleTestCase, override_settings
 from PIL import Image
 
 from api.models import (
@@ -30,6 +32,7 @@ from api.services.exports.source_version import compute_source_version
 from api.services.jobs.admission import refuse_if_mushaf_has_active_job, refuse_if_user_has_too_many_jobs
 from api.services.jobs.cancellation import cancel_exports_of_mushaf
 from api.services.jobs.execution import execute_job
+from api.services.jobs.keep_alive import keep_job_alive
 from api.services.jobs.kinds import line_export
 from api.services.jobs.kinds.detection import start_detection_job
 from api.services.jobs.progress import record_job_outcome
@@ -406,3 +409,19 @@ class MakeMissingExportsTests(LineExportTestCase):
         self.choose(visibility=VisibilityChoices.PRIVATE)
         self.run_command()
         self.assertFalse(MushafExport.objects.exists())
+
+
+class KeepJobAliveTests(SimpleTestCase):
+    def test_a_long_step_keeps_sending_heartbeats_until_it_ends(self):
+        job_id = uuid.uuid4()
+        with (
+            mock.patch("api.services.jobs.keep_alive.record_job_progress") as heartbeat,
+            mock.patch("api.services.jobs.keep_alive.SECONDS_BETWEEN_HEARTBEATS", 0.01),
+        ):
+            with keep_job_alive(job_id):
+                time.sleep(0.2)
+            sent = heartbeat.call_count
+            time.sleep(0.05)
+        self.assertGreater(sent, 1)
+        self.assertEqual(heartbeat.call_count, sent)
+        heartbeat.assert_called_with(job_id)

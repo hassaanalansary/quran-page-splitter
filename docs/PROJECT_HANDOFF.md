@@ -39,7 +39,8 @@ In the interface the tool is called **SATR** (سَطْر).
   unsafe methods. The reference-data routers and the gallery opt out (`auth=None`).
   The SPA drives allauth over JSON at `/_allauth/browser/v1/*`; allauth renders no
   HTML of its own (`HEADLESS_ONLY`).
-- **Jobs**: long runs (line processing, a calibration page, a calibration batch) are
+- **Jobs**: long runs (line processing, a calibration page, a calibration batch, an
+  export) are
   `ProcessJob` rows, polled by the browser every second. The row describes the whole
   job (`kind` names the runner, `params` holds its inputs), so a worker is handed the
   job's id and nothing else. `JOB_RUNNER` picks who runs it: `celery` (a Celery worker,
@@ -47,7 +48,8 @@ In the interface the tool is called **SATR** (سَطْر).
   default without Docker) or `inline` (the request itself; tests and debug commands).
   A job starts `queued` and becomes `running` when a worker claims it, with one
   conditional `UPDATE`, so a job delivered twice runs once. The rules
-  (`services/jobs/admission.py`): one queued or running job per mushaf (409);
+  (`services/jobs/admission.py`): one queued or running job per mushaf (409), not
+  counting exports, which only read and run beside it (`services/jobs/export_admission.py`);
   `MAX_ACTIVE_JOBS_PER_USER` (429); `MAX_QUEUED_JOBS` waiting (429). Over
   `JOB_WORKER_SLOTS` a job waits in the queue, and the API returns its
   `queue_position`; on threads, where nothing can wait, it is refused (429). A queued
@@ -101,9 +103,9 @@ The services, grouped:
 | --- | --- |
 | mushafs and pages | `mushaf`, `pdf`, `editing`, `coordinates`, `line_images`, `activity` |
 | line engine | `processing`, `run_logs` |
-| jobs | `jobs/` (a package: one module per step of a job, see its `__init__.py`), `jobs/kinds/` (`detection`, `calibration_page`, `calibration_batch`: each kind's `start_…_job` and `run_…_job`) |
+| jobs | `jobs/` (a package: one module per step of a job, see its `__init__.py`), `jobs/kinds/` (`detection`, `calibration_page`, `calibration_batch`, `library_rebuild`, `line_export`: each kind's `start_…_job` and `run_…_job`) |
 | word engine | `calibration` (process / save / confirm / preview), `blob_contents` (what a blob holds: its `decided` and `reading` keys), `page_reader` (the word reader over a draft), `habit_counts`, `calibration_snapshots`, `calibration_marks` (the ink's arrangements: ∴, a sign's dots), `mark_noise`, `calibration_library`, `library_keys` (the Library view's keys, on demand), `calibration_batch`, `calibration_progress`, `word_inputs`, `word_runs` (preflight), `word_coordinates` (writes `LineWord`) |
-| exports and sharing | `export` (line PNGs), `data_export` (`mushaf-export/v2`), `bundle` (`mushaf-work/v2`), `cloning`, `gallery` |
+| exports and sharing | `export` (cutting one line PNG, one page's zip, the coordinates), `data_export` (`mushaf-export/v2`), `exports/` (a package: the stored copies of a whole mushaf's two zips, one per line size and DPI, see its `__init__.py`), `bundle` (`mushaf-work/v2`), `cloning`, `gallery` |
 
 ---
 
@@ -228,7 +230,8 @@ logical page number.
 | --- | --- | --- |
 | GET | `/counting-systems`, `/qiraat`, `/suras` | reference data |
 | GET | `/gallery`, `/gallery/{id}` | the published mushafs |
-| GET | `/gallery/{id}/coordinates`, `/lines.zip`, `/export.zip` | a published mushaf's downloads |
+| GET | `/gallery/{id}/coordinates`, `/lines.zip`, `/export.zip` | a published mushaf's downloads; the zips as for its owner, below |
+| GET, POST | `/gallery/{id}/exports` | the stored export copies and the exports running; make the first copy of a mushaf that has none (`MAX_VISITOR_EXPORTS`) |
 | POST | `/gallery/{id}/duplicate` | copy a published mushaf into your own (signed in) |
 
 **Mushafs**
@@ -279,8 +282,10 @@ logical page number.
 | method | path | what it does |
 | --- | --- | --- |
 | GET | `/mushafs/{id}/coordinates` | aya coordinates, `aya-bbox/v1` |
-| GET | `/mushafs/{id}/lines.zip` | every exported line PNG |
-| GET | `/mushafs/{id}/export.zip` | the full data export, `mushaf-export/v2` ([EXPORT_FORMAT.md](EXPORT_FORMAT.md)) |
+| GET, POST | `/mushafs/{id}/exports` | the stored export copies and the exports running; start an export job |
+| POST | `/mushafs/{id}/exports/{job_id}/cancel` | stop one export |
+| GET | `/mushafs/{id}/lines.zip` | the line PNGs: a redirect to the newest copy, or the one `size` and `dpi` name; with `page`, that page's, made on request |
+| GET | `/mushafs/{id}/export.zip` | the full data export, `mushaf-export/v2` ([EXPORT_FORMAT.md](EXPORT_FORMAT.md)), served the same way |
 | GET | `/mushafs/{id}/bundle` | the work bundle, `mushaf-work/v2`: the work without the PDF, which it names by its hash |
 | POST | `/bundles/inspect` | which of your mushafs a bundle belongs to |
 | POST | `/mushafs/{id}/import` | apply a bundle (refused unless the mushaf was built from the same PDF) |
