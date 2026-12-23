@@ -21,6 +21,7 @@ from api.services import data_export as data_export_service
 from api.services import export as export_service
 from api.services import gallery as gallery_service
 from api.services import gallery_pages as gallery_pages_service
+from api.services import sample_page as sample_page_service
 from api.views.pages import PageSummaryOut
 
 router = Router(tags=["gallery"])
@@ -103,6 +104,20 @@ def list_gallery(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get("/sample-page", auth=None)
+def sample_page(request: HttpRequest) -> HttpResponse:
+    """The landing page's sample: a random finished page of a published mushaf, with
+    what the viewer reads for a page and its approved Ink. 204 when no page is
+    finished, and the landing page leaves the section out."""
+    payload = sample_page_service.build_sample_page()
+    if payload is None:
+        response = HttpResponse(status=204)
+    else:
+        response = JsonResponse(payload, json_dumps_params={"ensure_ascii": False})
+    response["Cache-Control"] = sample_page_service.SAMPLE_CACHE_CONTROL
+    return response
 
 
 @router.get("/{mushaf_id}", response=GalleryDetailOut, auth=None)

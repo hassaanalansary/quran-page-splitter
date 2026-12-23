@@ -48,6 +48,12 @@ export const wordPlaybackEn = {
     pieces: "PAWs {{from}}–{{to}} of {{total}}, printed touching",
     with: "with {{marks}} printed in it",
   },
+  /** The same words for a visitor to the landing page's sample: no Ink terms. */
+  visitor: {
+    count: "Pieces {{got}} / {{want}}",
+    piece: "piece {{n}} of {{total}}",
+    pieces: "pieces {{from}}–{{to}} of {{total}}, printed touching",
+  },
   risk: {
     count: "PAWs don't close",
     look: "ink to look at",

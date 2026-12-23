@@ -5,6 +5,8 @@
 // sits in the export zip (the /export-format page, docs/EXPORT_FORMAT.md), with two
 // additions the viewer reads.
 
+import { readDocumentFromServer } from "../calibration/contents";
+import type { CalibrationDocument } from "../calibration/types";
 import { API_BASE, apiGet } from "./http";
 import type { LineType, PageSummary } from "./types";
 
@@ -141,6 +143,21 @@ export function getGalleryPage(
   signal?: AbortSignal,
 ): Promise<GalleryPageData> {
   return apiGet<GalleryPageData>(`/api/gallery/${id}/pages/${page}`, signal);
+}
+
+/** The landing page's sample: a random finished page of a published mushaf — what the
+ * viewer reads for a page, and the page's approved Ink as the Ink step reads it. */
+export interface SamplePageData extends GalleryPageData {
+  mushaf: { id: string; name: string; qiraa: string | null };
+  page_number: number;
+  calibration: CalibrationDocument;
+}
+
+/** A random finished page, or null when no page is finished yet. */
+export function getSamplePage(signal?: AbortSignal): Promise<SamplePageData | null> {
+  return apiGet<SamplePageData | undefined>("/api/gallery/sample-page", signal).then((sample) =>
+    sample ? { ...sample, calibration: readDocumentFromServer(sample.calibration) } : null,
+  );
 }
 
 /** A page's scan at 300 dpi, the space every page rectangle is in. */

@@ -443,6 +443,26 @@ export const en = {
           "Three lines of Surat al-Baqara with the page faded but for one word, each of its marks in its own colour.",
       },
     },
+    sample: {
+      title: "A finished page",
+      intro:
+        "One page of a published mushaf, picked at random: its ayat, its words with every mark, and its line images, as SATR exports them.",
+      page: "page {{page}}",
+      open: "Open in the viewer",
+      views: "What to show",
+      ayat: "Ayat",
+      words: "Words",
+      lines: "Line images",
+      ayatHint: "Pick an aya on the page or in the list to read it.",
+      wordsHint:
+        "Press play to go through the words one by one, or click a word to see its pieces and marks named.",
+      linesHint:
+        "Text lines hold their ink in their transparency, so an app draws them in its own colour, light or dark. Sura headers keep their printed colours.",
+      ayatList: "The ayat on this page",
+      readingPage: "Page colour",
+      light: "Light",
+      dark: "Dark",
+    },
     how: {
       title: "From a scanned PDF to lines, ayat and words, in three phases",
       intro:
