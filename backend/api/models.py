@@ -46,6 +46,16 @@ INK_CROPPED_PNG_SIZES = frozenset({LinePngSizeChoices.TIGHT, LinePngSizeChoices.
 PAGE_SIZED_PNG_SIZES = frozenset({LinePngSizeChoices.UNIFORM, LinePngSizeChoices.TIGHT_UNIFORM})
 
 
+class LinePngDpiChoices(models.IntegerChoices):
+    """The resolution an exported line PNG is written at. Every page is worked on at
+    300 DPI whichever is chosen — detection, the editors, every page coordinate; only
+    the finished line image is scaled down to this."""
+
+    DPI_300 = 300, "300 DPI"
+    DPI_200 = 200, "200 DPI"
+    DPI_150 = 150, "150 DPI"
+
+
 class RunStatusChoices(models.TextChoices):
     # Set when the run row is created and kept until the run settles. A row left
     # in this state belongs to a run whose process died; the next run on the same
@@ -202,6 +212,15 @@ class Mushaf(BaseModel):
             "transparent space to the page's largest line; cut to its first and "
             "last inked row; or cut so, then padded to the page's tallest cut line. "
             "Only future exports follow a change."
+        ),
+    )
+    line_png_dpi = models.PositiveSmallIntegerField(
+        choices=LinePngDpiChoices.choices,
+        default=LinePngDpiChoices.DPI_200,
+        help_text=(
+            "The resolution exported line PNGs are written at. The page is worked on at "
+            "300 DPI; only the finished line is scaled to this. Only future exports "
+            "follow a change."
         ),
     )
     description = models.TextField(

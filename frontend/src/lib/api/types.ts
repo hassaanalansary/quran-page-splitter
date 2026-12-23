@@ -72,6 +72,8 @@ export type MushafDetail = Mushaf & {
   description: string;
   /** How tall each exported line PNG is — see `LinePngSize`. */
   line_png_size: LinePngSize;
+  /** The resolution exported line PNGs are written at — see `LinePngDpi`. */
+  line_png_dpi: LinePngDpi;
   /** Pages whose line cuts a person marked checked in Finalize. */
   finalized_page_count: number;
   /** The padding the latest checked pages agree on, put on each page that opens
@@ -104,6 +106,11 @@ export type IjamMode = "report" | "ignore";
 export const LINE_PNG_SIZES = ["box", "uniform", "tight", "tight_uniform"] as const;
 export type LinePngSize = (typeof LINE_PNG_SIZES)[number];
 
+/** The resolution an exported line PNG is written at. Every page is worked on at
+ * 300 DPI; only the finished line image is scaled down to this. */
+export const LINE_PNG_DPIS = [300, 200, 150] as const;
+export type LinePngDpi = (typeof LINE_PNG_DPIS)[number];
+
 export type MushafCreateResult = {
   mushaf: Mushaf;
   warnings: { duplicate_file: boolean };
@@ -115,6 +122,7 @@ export type MushafPatch = Partial<{
   first_quran_pdf_page: number;
   last_quran_pdf_page: number;
   line_png_size: LinePngSize;
+  line_png_dpi: LinePngDpi;
   ijam_mode: IjamMode;
 }>;
 

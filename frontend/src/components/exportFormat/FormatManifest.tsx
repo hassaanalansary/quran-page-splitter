@@ -16,6 +16,7 @@ export function FormatManifest() {
           t("exportFormat.manifest.mushaf"),
           t("exportFormat.manifest.pngSize"),
           t("exportFormat.manifest.uniform"),
+          t("exportFormat.manifest.pngDpi"),
           t("exportFormat.manifest.contains"),
           t("exportFormat.manifest.conventions"),
           t("exportFormat.manifest.types"),

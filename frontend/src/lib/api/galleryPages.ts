@@ -5,6 +5,8 @@
 // sits in the export zip (the /export-format page, docs/EXPORT_FORMAT.md), with two
 // additions the viewer reads.
 
+import { readDocumentFromServer } from "../calibration/contents";
+import type { CalibrationDocument } from "../calibration/types";
 import { API_BASE, apiGet } from "./http";
 import type { LineType, PageSummary } from "./types";
 
@@ -29,12 +31,16 @@ export interface ExportCalibration {
 
 export interface ExportLinePng {
   file: string | null;
-  /** The PNG's canvas, in pixels. */
+  /** The PNG's own size, in its pixels (at the page's `png_dpi`). */
   size: [number, number];
   /** Where it was cut from the page, in page pixels. */
   crop: ExportRect;
+  /** Where the cut sits on the PNG's canvas, in page pixels. */
   offset: [number, number];
   exported: boolean;
+  /** What the stored file holds: "alpha" is ink as transparency, to be drawn in a
+   * colour of the app's choosing; "colour" is drawn as it is. Null when not exported. */
+  ink?: "alpha" | "colour" | null;
   /** The stored PNG no longer matches the line's box. */
   outdated?: boolean;
 }
@@ -102,6 +108,8 @@ export interface ExportPage {
   pdf_page: number;
   /** The page image's size in pixels; null when the PDF could not be read. */
   size: [number, number] | null;
+  /** The resolution the line PNGs are placed at (the page itself is 300). */
+  png_dpi: number;
   reviewed: boolean;
   calibration: ExportCalibration;
   lines: ExportLine[];
@@ -135,6 +143,21 @@ export function getGalleryPage(
   signal?: AbortSignal,
 ): Promise<GalleryPageData> {
   return apiGet<GalleryPageData>(`/api/gallery/${id}/pages/${page}`, signal);
+}
+
+/** The landing page's sample: a random finished page of a published mushaf — what the
+ * viewer reads for a page, and the page's approved Ink as the Ink step reads it. */
+export interface SamplePageData extends GalleryPageData {
+  mushaf: { id: string; name: string; qiraa: string | null };
+  page_number: number;
+  calibration: CalibrationDocument;
+}
+
+/** A random finished page, or null when no page is finished yet. */
+export function getSamplePage(signal?: AbortSignal): Promise<SamplePageData | null> {
+  return apiGet<SamplePageData | undefined>("/api/gallery/sample-page", signal).then((sample) =>
+    sample ? { ...sample, calibration: readDocumentFromServer(sample.calibration) } : null,
+  );
 }
 
 /** A page's scan at 300 dpi, the space every page rectangle is in. */

@@ -17,11 +17,13 @@ Inside the zip::
 * ``page`` — pixels of the page image rendered at 300 dpi: the space the tool works in,
   and the one ``coordinates.json`` (aya-bbox/v1) uses;
 * ``png`` — pixels of that line's exported PNG. The PNG is the page cut at the text
-  column and the line's height (``png.crop``, in page pixels), set at ``png.offset`` on
-  a canvas of ``png.size``; the offset is non-zero only when *uniform* or *tight_uniform*
-  pads every line of a page to its largest, and a *tight* or *tight_uniform* PNG's crop
-  starts and ends at the line's first and last inked rows. So
-  ``png_x = page_x - crop_x + offset_x``, and so for y.
+  column and the line's height (``png.crop``, in page pixels), set at ``png.offset`` (in
+  page pixels too) on a canvas, then scaled from 300 dpi to the page's ``png_dpi``
+  (``Mushaf.line_png_dpi``), which makes it ``png.size``. The offset is non-zero only
+  when *uniform* or *tight_uniform* pads every line of a page to its largest, and a
+  *tight* or *tight_uniform* PNG's crop starts and ends at the line's first and last
+  inked rows. So ``png_x = round((page_x - crop_x + offset_x) * png_dpi / 300)``, and so
+  for y (``core.imaging.ink_alpha.scale_coordinate`` is the rounding).
 
 **How tall a line is.** A line, an aya's part of it and a word's slot are as tall as the
 line, which is a different thing in each space. On the page it is the line's *band*
@@ -96,7 +98,14 @@ from api.services.blob_contents import (
     is_mark_named_by_person,
 )
 from api.services.calibration_cuts import cut_fits_blob, piece_of_word, word_of_each_cut_pixel
-from api.services.export import _safe_filename
+from api.services.export import make_download_filename_stem
+from core.imaging.ink_alpha import (
+    WORKING_DPI,
+    is_ink_alpha_png,
+    scale_coordinate,
+    scale_label_map,
+    scale_size,
+)
 from quran.models import Aya
 
 logger = logging.getLogger(__name__)
@@ -121,14 +130,22 @@ maps/blobs/page-NNNN/line-NN.png      pixel -> blob, the same size as the line P
 
 Every rectangle is given twice, as [x, y, w, h] with y running down:
   "page"  pixels of the page rendered at 300 dpi (the space of coordinates.json, v1)
-  "png"   pixels of the line's PNG:  png_x = page_x - crop_x + offset_x  (and so for y),
-          crop and offset being the line's png.crop and png.offset
+  "png"   pixels of the line's PNG:
+          png_x = round((page_x - crop_x + offset_x) * png_dpi / 300)  (and so for y),
+          crop and offset being the line's png.crop and png.offset (in page pixels),
+          png_dpi the page's (300 means png_x = page_x - crop_x + offset_x)
 
 A line, an aya's part of it and a word's box are as tall as the line. On the page that
 is the line's top and height, so neighbouring lines meet without overlapping; png.crop
 can be taller, when padding was added in the Lines step. In the PNG the box is the whole
 PNG: y is 0 and the height is the PNG's. Blobs and a word's "ink" box are ink, placed by
 the formula.
+
+Line images are written at the mushaf's png_dpi (300, 200 or 150); the page is always
+300. A text or besmella line holds its ink in its transparency (png.ink "alpha"): every
+pixel is black and its alpha is how much ink is there, so draw it in your own colour - a
+CSS mask, an iOS template image, an Android or Flutter srcIn tint. A sura header keeps
+its printed colours (png.ink "colour"): draw it as it is.
 
 A blob is one connected piece of ink. Its class is "body" (part of a letter), "mark"
 (anything above, below or beside the letters), "ornament" (an aya-end ring; "aya"
@@ -156,13 +173,15 @@ it was cut with other erases than the page has now).
 # Placing things in the two coordinate spaces
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
-class _Placement:
-    """Where one line's PNG was cut from the page, and where that cut sits in the PNG.
+class LinePngPlacement:
+    """Where one line's PNG was cut from the page, where that cut sits in the PNG, and
+    the resolution the PNG is written at.
 
     The same arithmetic as ``export.export_lines``: the page cut at the text column and
     the line's top and height, clipped to the page, less the rows a *tight* export
     recorded cutting off (``Line.line_png_trim_top`` / ``_bottom``), then centred on the
-    page's largest such cut when the PNG size is *uniform* or *tight_uniform*.
+    page's largest such cut when the PNG size is *uniform* or *tight_uniform* — all in
+    page pixels — and at last scaled from 300 dpi to ``dpi``.
     """
 
     left: int
@@ -171,13 +190,28 @@ class _Placement:
     height: int
     offset_x: int = 0
     offset_y: int = 0
+    #: The canvas in page pixels, before scaling.
     canvas: tuple[int, int] = (0, 0)
+    dpi: int = WORKING_DPI
+
+    @property
+    def png_size(self) -> tuple[int, int]:
+        """The PNG's own width and height: the canvas at ``dpi``."""
+        if not (self.canvas[0] and self.canvas[1]):
+            return self.canvas
+        return scale_size(self.canvas, self.dpi)
+
+    def find_png_span(self, start: int, length: int, origin: int) -> tuple[int, int]:
+        """A stretch of page pixels from ``start``, ``length`` long, as its start and
+        length in the PNG; ``origin`` is where the PNG's 0 lies on the page, offset
+        included. Its ends are scaled, so stretches that meet on the page meet in the PNG."""
+        first = scale_coordinate(start - origin, self.dpi)
+        return first, scale_coordinate(start - origin + length, self.dpi) - first
 
     def rect(self, x: int, y: int, w: int, h: int) -> Doc:
-        return {
-            "page": [int(x), int(y), int(w), int(h)],
-            "png": [int(x - self.left + self.offset_x), int(y - self.top + self.offset_y), int(w), int(h)],
-        }
+        png_x, png_w = self.find_png_span(int(x), int(w), self.left - self.offset_x)
+        png_y, png_h = self.find_png_span(int(y), int(h), self.top - self.offset_y)
+        return {"page": [int(x), int(y), int(w), int(h)], "png": [png_x, png_y, png_w, png_h]}
 
     def place_slot(self, x: int, w: int, band: tuple[int, int]) -> Doc:
         """A stretch of the line — the line itself, an aya's part of it, a word's slot.
@@ -185,20 +219,23 @@ class _Placement:
         tall as the PNG, which is the line. Never the cut's height on the page: Finalize
         pads the cut into the neighbouring lines."""
         band_y, band_h = band
+        png_x, png_w = self.find_png_span(int(x), int(w), self.left - self.offset_x)
         return {
             "page": [int(x), int(band_y), int(w), int(band_h)],
-            "png": [int(x - self.left + self.offset_x), 0, int(w), int(self.canvas[1])],
+            "png": [png_x, 0, png_w, int(self.png_size[1])],
         }
 
     def describe(self) -> Doc:
         return {
-            "size": list(self.canvas),
+            "size": list(self.png_size),
             "crop": [self.left, self.top, self.width, self.height],
             "offset": [self.offset_x, self.offset_y],
         }
 
 
-def _placements(mushaf: Mushaf, page: Page, lines: list[Line], size: tuple[int, int] | None) -> dict[Any, _Placement]:
+def place_line_pngs(
+    mushaf: Mushaf, page: Page, lines: list[Line], size: tuple[int, int] | None
+) -> dict[Any, LinePngPlacement]:
     column = coordinates.page_column(page)
     cuts: dict[Any, tuple[int, int, int, int]] = {}
     for line in lines:
@@ -219,8 +256,15 @@ def _placements(mushaf: Mushaf, page: Page, lines: list[Line], size: tuple[int, 
     placed = {}
     for key, (left, top, width, height) in cuts.items():
         own = canvas or (width, height)
-        placed[key] = _Placement(
-            left, top, width, height, (own[0] - width) // 2, (own[1] - height) // 2, (own[0], own[1])
+        placed[key] = LinePngPlacement(
+            left,
+            top,
+            width,
+            height,
+            (own[0] - width) // 2,
+            (own[1] - height) // 2,
+            (own[0], own[1]),
+            mushaf.line_png_dpi,
         )
     return placed
 
@@ -329,7 +373,9 @@ def _structure(snapshot: CalibrationSnapshot | None) -> tuple[dict[int, str], di
     return ornaments, symbols
 
 
-def _blob(blob: Doc, place: _Placement, ornaments: dict[int, str], symbols: dict[int, str], types: Counter[str]) -> Doc:
+def _blob(
+    blob: Doc, place: LinePngPlacement, ornaments: dict[int, str], symbols: dict[int, str], types: Counter[str]
+) -> Doc:
     role = blob["role"]
     entry: Doc = {
         "id": blob["id"],
@@ -392,12 +438,14 @@ def _ink_boxes(row: Doc, words: dict[int, Doc]) -> dict[int, list[int]]:
     return boxes
 
 
-def _encode(values: np.ndarray) -> bytes:
+def encode_id_map(values: np.ndarray) -> bytes:
+    """A map of ids as RGB PNG bytes, each pixel ``R + 256*G + 65536*B``."""
     return snapshots.png_bytes(snapshots.encode_labels(values))
 
 
-def _laid(snapshot: CalibrationSnapshot, place: _Placement) -> np.ndarray:
-    """The line's blob ids laid exactly over its PNG, the PNG's size."""
+def lay_blob_ids_over_line(snapshot: CalibrationSnapshot, place: LinePngPlacement) -> np.ndarray:
+    """The line's blob ids laid exactly over its PNG's canvas, in page pixels — before
+    the PNG is scaled to its own resolution (``scale_label_map``)."""
     raster = snapshots.read_raster(snapshot)
     width, height = place.canvas
     ids = np.zeros((height, width), dtype=np.int32)
@@ -416,7 +464,7 @@ def _laid(snapshot: CalibrationSnapshot, place: _Placement) -> np.ndarray:
 def paint_cut_blobs(
     word_map: np.ndarray,
     snapshot: CalibrationSnapshot,
-    place: _Placement,
+    place: LinePngPlacement,
     blobs: list[Doc],
     position: dict[int, int],
 ) -> set[int]:
@@ -446,10 +494,13 @@ def paint_cut_blobs(
     return painted
 
 
-def _maps(row: Doc, snapshot: CalibrationSnapshot, place: _Placement, words: list[Doc]) -> tuple[bytes, bytes]:
+def build_line_maps(
+    row: Doc, snapshot: CalibrationSnapshot, place: LinePngPlacement, words: list[Doc]
+) -> tuple[bytes, bytes]:
     """The line's word map and blob map, laid exactly over its PNG — without the ink a
-    person erased, which the PNG is cut without."""
-    ids = _laid(snapshot, place)
+    person erased, which the PNG is cut without. Worked out in page pixels, then
+    scaled to the PNG's size the way an id map can be: each pixel the id under it."""
+    ids = lay_blob_ids_over_line(snapshot, place)
     erased = [blob["id"] for blob in row["blobs"] if blob.get("erased")]
     if erased:
         ids[np.isin(ids, erased)] = 0
@@ -482,14 +533,21 @@ def _maps(row: Doc, snapshot: CalibrationSnapshot, place: _Placement, words: lis
         )
         chosen = np.asarray([position[owner] for owner in owners], dtype=np.int32)[np.argmin(distance, axis=0)]
         word_map[rows, cols] = chosen
-    return _encode(word_map), _encode(ids)
+    return (
+        encode_id_map(scale_label_map(word_map, place.png_size)),
+        encode_id_map(scale_label_map(ids, place.png_size)),
+    )
 
 
-def _cut_otherwise(line: Line, row: Doc, snapshot: CalibrationSnapshot, place: _Placement, data: bytes | None) -> bool:
+def is_png_cut_otherwise(
+    line: Line, row: Doc, snapshot: CalibrationSnapshot, place: LinePngPlacement, data: bytes | None
+) -> bool:
     """Whether a line's stored PNG was cut with other erases than its draft has now: a
     blob erased since still shows in it, or one restored since is still cut out of it.
 
     Read from the PNG's own pixels — an export stores nothing else about what it cut.
+    A blob shows when most of its pixels hold ink: a PNG written below 300 dpi averages
+    each pixel with its neighbours, so the edge of a cut-out blob can pick up a little.
     Asked only of a current line that has had an erase, so a mushaf nobody erased in
     pays nothing for it.
     """
@@ -503,16 +561,18 @@ def _cut_otherwise(line: Line, row: Doc, snapshot: CalibrationSnapshot, place: _
             alpha = np.asarray(image.convert("RGBA").getchannel("A"))
     except Exception:  # an unreadable PNG says nothing about its erases
         return False
-    ids = _laid(snapshot, place)
+    ids = scale_label_map(lay_blob_ids_over_line(snapshot, place), place.png_size)
     if alpha.shape != ids.shape:
         return True
-    if erased and bool((alpha[np.isin(ids, erased)] > 0).any()):
+    if any(is_blob_shown(alpha, ids, ident) for ident in erased):
         return True
-    for ident in restored:
-        shown = alpha[ids == ident]
-        if shown.size and not (shown > 0).any():
-            return True
-    return False
+    return any(bool((ids == ident).any()) and not is_blob_shown(alpha, ids, ident) for ident in restored)
+
+
+def is_blob_shown(alpha: np.ndarray, ids: np.ndarray, ident: int) -> bool:
+    """Whether most of a blob's pixels hold ink in a line PNG's alpha."""
+    drawn = alpha[ids == ident]
+    return bool(drawn.size) and np.count_nonzero(drawn) * 2 > drawn.size
 
 
 def _words_of(row: Doc | None, line: Line) -> list[Doc]:
@@ -539,24 +599,35 @@ def _words_of(row: Doc | None, line: Line) -> list[Doc]:
     ]
 
 
-def _line_png(line: Line, *, include: bool) -> tuple[bytes | None, tuple[int, int] | None]:
-    """The stored line PNG's size, and its bytes when they are to go in the zip.
-    ``(None, None)`` for a line never exported, or whose file has gone missing."""
+@dataclass(frozen=True)
+class StoredLinePng:
+    """What an exported line's file holds: its bytes (when they are to go in the zip),
+    its size, and whether it is ink as alpha or in colour."""
+
+    data: bytes | None = None
+    size: tuple[int, int] | None = None
+    ink: str | None = None
+
+
+def read_stored_line_png(line: Line, *, include: bool) -> StoredLinePng:
+    """The stored line PNG's size and kind of ink, and its bytes when they are to go in
+    the zip. Empty for a line never exported, or whose file has gone missing."""
     name = line.line_png.name if line.line_png else ""
     if not name or not line.line_png.storage.exists(name):
-        return None, None
+        return StoredLinePng()
     with line.line_png.open("rb") as handle:
         data = handle.read() if include else None
         try:
-            # Only the header is read when the bytes are not wanted.
+            # Only the header (and the palette) is read when the bytes are not wanted.
             with Image.open(io.BytesIO(data) if data is not None else handle) as image:
-                size: tuple[int, int] | None = image.size
+                return StoredLinePng(data, image.size, "alpha" if is_ink_alpha_png(image) else "colour")
         except Exception:  # a header that does not parse says nothing about placement
-            size = None
-    return data, size
+            return StoredLinePng(data)
 
 
-def _page(context: _Context, page: Page, *, images: bool, maps: bool) -> tuple[Doc, list[tuple[str, bytes]]]:
+def build_page_and_files(
+    context: _Context, page: Page, *, images: bool, maps: bool
+) -> tuple[Doc, list[tuple[str, bytes]]]:
     """One page's document, and the files that go beside it."""
     mushaf = context.mushaf
     lines = list(
@@ -566,7 +637,7 @@ def _page(context: _Context, page: Page, *, images: bool, maps: bool) -> tuple[D
         )
     )
     size = context.size_of(page)
-    placed = _placements(mushaf, page, lines, size)
+    placed = place_line_pngs(mushaf, page, lines, size)
     review = CalibrationReview.objects.filter(mushaf=mushaf, page_number=page.page_number).first()
     rows = [copy.deepcopy(row) for row in (review.payload.get("lines") or [])] if review else []
     for row in rows:
@@ -584,13 +655,13 @@ def _page(context: _Context, page: Page, *, images: bool, maps: bool) -> tuple[D
     for line in lines:
         place = placed[line.pk]
         stem = f"page-{page.page_number:04d}/line-{line.line_number:02d}.png"
-        data, png_size = _line_png(line, include=images)
-        png: Doc = {"file": None, **place.describe(), "exported": png_size is not None}
-        if png_size is not None:
-            png["outdated"] = list(png_size) != list(place.canvas)
-        if data is not None:
+        stored_png = read_stored_line_png(line, include=images)
+        png: Doc = {"file": None, **place.describe(), "exported": stored_png.size is not None, "ink": stored_png.ink}
+        if stored_png.size is not None:
+            png["outdated"] = list(stored_png.size) != list(place.png_size)
+        if stored_png.data is not None:
             png["file"] = f"lines/{stem}"
-            files.append((png["file"], data))
+            files.append((png["file"], stored_png.data))
 
         row = by_line.get(line.line_number)
         words = _words_of(row, line)
@@ -604,7 +675,7 @@ def _page(context: _Context, page: Page, *, images: bool, maps: bool) -> tuple[D
             and not state.get("stale")
             and any("erased" in blob for blob in row["blobs"])
         ):
-            png["outdated"] = _cut_otherwise(line, row, snapshot, place, data)
+            png["outdated"] = is_png_cut_otherwise(line, row, snapshot, place, stored_png.data)
         ornaments, symbols = _structure(snapshot)
         blob_ids: dict[int, list[int]] = {}
         for blob in row["blobs"] if row is not None else []:
@@ -652,7 +723,7 @@ def _page(context: _Context, page: Page, *, images: bool, maps: bool) -> tuple[D
             "maps": {"words": None, "blobs": None},
         }
         if maps and row is not None and snapshot is not None and place.canvas[0] and place.canvas[1]:
-            word_map, blob_map = _maps(row, snapshot, place, words)
+            word_map, blob_map = build_line_maps(row, snapshot, place, words)
             entry["maps"] = {"words": f"maps/words/{stem}", "blobs": f"maps/blobs/{stem}"}
             files.append((entry["maps"]["words"], word_map))
             files.append((entry["maps"]["blobs"], blob_map))
@@ -663,6 +734,7 @@ def _page(context: _Context, page: Page, *, images: bool, maps: bool) -> tuple[D
         "page": page.page_number,
         "pdf_page": pdf.logical_to_pdf_index(mushaf.first_quran_pdf_page, page.page_number, page.source_pdf_page),
         "size": list(size) if size else None,
+        "png_dpi": mushaf.line_png_dpi,
         "reviewed": page.reviewed,
         "calibration": state,
         "lines": out_lines,
@@ -674,7 +746,7 @@ def build_page_document(mushaf: Mushaf, page: Page) -> Doc:
     """One page's ``mushaf-export/v2`` document on its own, as ``pages/page-NNNN.json``
     holds it in the zip: no line images, no maps. For the public viewer, which draws
     exactly what a download would carry."""
-    document, _files = _page(_Context.of(mushaf), page, images=False, maps=False)
+    document, _files = build_page_and_files(_Context.of(mushaf), page, images=False, maps=False)
     return document
 
 
@@ -703,7 +775,7 @@ class _Sink(io.RawIOBase):
         return data
 
 
-def _manifest(context: _Context, entries: list[Doc], *, images: bool, maps: bool) -> Doc:
+def build_manifest(context: _Context, entries: list[Doc], *, images: bool, maps: bool) -> Doc:
     mushaf = context.mushaf
     states = Counter(entry["calibration"] for entry in entries)
     return {
@@ -719,12 +791,17 @@ def _manifest(context: _Context, entries: list[Doc], *, images: bool, maps: bool
             # readers of the format from before tight existed: true for "uniform" only.
             "png_size": mushaf.line_png_size,
             "uniform_png_size": mushaf.line_png_size == LinePngSizeChoices.UNIFORM,
+            # The resolution line PNGs are written at; the page is worked on at "dpi".
+            "png_dpi": mushaf.line_png_dpi,
         },
         "contains": {"line_images": images, "maps": maps},
         "coordinates": {
             "rect": "[x, y, w, h], y running down",
             "page": f"pixels of the page image rendered at {pdf.DEFAULT_DPI} dpi",
-            "png": "pixels of the line's PNG: png_x = page_x - png.crop[0] + png.offset[0], and so for y",
+            "png": (
+                "pixels of the line's PNG: png_x = round((page_x - png.crop[0] + png.offset[0]) * png_dpi / 300), "
+                "and so for y; crop and offset are in page pixels"
+            ),
             "heights": (
                 "a line, an aya's part of it and a word's box are as tall as the line: on the page, "
                 "the line's top and height (neighbouring lines meet, never overlap; png.crop can be "
@@ -793,7 +870,9 @@ def archive(
             raise HttpError(404, i18n.t("page_not_found", page=page_number))
         raise HttpError(404, i18n.t("export_nothing"))
     suffix = f"-p{page_number:04d}" if page_number is not None else ""
-    return f"{_safe_filename(mushaf.name)}{suffix}-export.zip", _chunks(mushaf, numbers, images=images, maps=maps)
+    return f"{make_download_filename_stem(mushaf.name)}{suffix}-export.zip", _chunks(
+        mushaf, numbers, images=images, maps=maps
+    )
 
 
 def _chunks(mushaf: Mushaf, numbers: list[int], *, images: bool, maps: bool) -> Iterator[bytes]:
@@ -806,7 +885,7 @@ def _chunks(mushaf: Mushaf, numbers: list[int], *, images: bool, maps: bool) -> 
             page = Page.objects.filter(mushaf=mushaf, page_number=number).first()
             if page is None:
                 continue  # deleted while the export ran
-            document, files = _page(context, page, images=images, maps=maps)
+            document, files = build_page_and_files(context, page, images=images, maps=maps)
             name = f"pages/page-{number:04d}.json"
             zipped.writestr(name, json.dumps(document, ensure_ascii=False, separators=(",", ":")))
             for path, data in files:
@@ -815,6 +894,6 @@ def _chunks(mushaf: Mushaf, numbers: list[int], *, images: bool, maps: bool) -> 
             yield sink.take()
         zipped.writestr(
             "manifest.json",
-            json.dumps(_manifest(context, entries, images=images, maps=maps), ensure_ascii=False, indent=2),
+            json.dumps(build_manifest(context, entries, images=images, maps=maps), ensure_ascii=False, indent=2),
         )
     yield sink.take()

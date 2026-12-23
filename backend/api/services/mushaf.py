@@ -19,6 +19,7 @@ from api.models import (
     ActivityTypeChoices,
     IjamModeChoices,
     Line,
+    LinePngDpiChoices,
     LinePngSizeChoices,
     LineTypeChoices,
     Mushaf,
@@ -191,6 +192,7 @@ def get_mushaf_detail(mushaf_id: uuid.UUID, *, user: User) -> dict:
     data["published_at"] = mushaf.published_at
     data["description"] = mushaf.description
     data["line_png_size"] = mushaf.line_png_size
+    data["line_png_dpi"] = mushaf.line_png_dpi
     data["finalized_page_count"] = mushaf.pages.filter(lines_finalized=True).count()
     data["usual_line_padding"] = find_usual_line_padding(mushaf)
     data["usual_sura_header"] = find_usual_sura_header_edits(mushaf)
@@ -412,6 +414,10 @@ def update_mushaf(mushaf_id: uuid.UUID, fields: dict, *, user: User) -> dict:
         # Affects future exports only — pages already exported keep the size
         # they were written at until they are exported again.
         mushaf.line_png_size = fields["line_png_size"]
+    if "line_png_dpi" in fields and fields["line_png_dpi"] in LinePngDpiChoices.values:
+        # Future exports only, like the size: a page keeps the resolution it was
+        # written at until it is exported again.
+        mushaf.line_png_dpi = fields["line_png_dpi"]
 
     bounds_changed = False
     if "first_quran_pdf_page" in fields or "last_quran_pdf_page" in fields:

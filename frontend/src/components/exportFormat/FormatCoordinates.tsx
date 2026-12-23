@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { CodeBlock, FormatList, FormatParagraph, FormatSection, FormatTable } from "./FormatParts";
-import { COORDINATES_SAMPLE, LINES_ZIP_SAMPLE } from "./formatSamples";
+import { COORDINATES_SAMPLE, INK_SAMPLE, LINES_ZIP_SAMPLE } from "./formatSamples";
 
 /** `coordinates.json`: one entry per aya per page, with its rectangles. */
 export function FormatCoordinates() {
@@ -54,6 +54,12 @@ export function FormatLineImages() {
         minWidth={600}
       />
       <FormatParagraph text={t("exportFormat.lines.width")} />
+      <FormatParagraph
+        text={t("exportFormat.lines.dpiIntro", { setting: t("details.ex_dpiLabel") })}
+      />
+      <FormatParagraph text={t("exportFormat.lines.inkIntro")} />
+      <CodeBlock code={INK_SAMPLE} label={t("exportFormat.lines.inkLabel")} />
+      <FormatParagraph text={t("exportFormat.lines.header")} />
     </FormatSection>
   );
 }

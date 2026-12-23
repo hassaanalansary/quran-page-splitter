@@ -6,7 +6,7 @@ import { baseLanguage } from "@/i18n/config";
 
 import { getSession } from "./auth";
 import { GALLERY_PAGE_SIZE, getGalleryItem, listGallery, type GalleryQuery } from "./gallery";
-import { getGalleryPage, listGalleryPages } from "./galleryPages";
+import { getGalleryPage, getSamplePage, listGalleryPages } from "./galleryPages";
 import { ApiError } from "./http";
 import { getMushaf, getStats, listActivity, listMushafs, listTemplates } from "./mushafs";
 import { getPage, listPages } from "./pages";
@@ -23,6 +23,7 @@ export const queryKeys = {
   galleryNewest: (limit: number) => ["gallery", "newest", limit] as const,
   galleryPages: (id: string) => ["gallery", id, "pages"] as const,
   galleryPage: (id: string, pageNumber: number) => ["gallery", id, "page", pageNumber] as const,
+  samplePage: ["gallery", "sample-page"] as const,
   mushaf: (id: string) => ["mushaf", id] as const,
   templates: (id: string) => ["mushaf", id, "templates"] as const,
   processedPages: (id: string) => ["mushaf", id, "processed-pages"] as const,
@@ -200,6 +201,18 @@ export function useGalleryPage(id: string, pageNumber: number, enabled = true) {
     queryKey: queryKeys.galleryPage(id, pageNumber),
     queryFn: ({ signal }) => getGalleryPage(id, pageNumber, signal),
     staleTime: GALLERY_PAGES_STALE_MS,
+    retry: retryUnlessNotFound,
+    enabled,
+  });
+}
+
+/** The landing page's sample, once `enabled`. One pick a visit: never refetched, so
+ * the page does not change under the reader. Null when no page is finished. */
+export function useSamplePage(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.samplePage,
+    queryFn: ({ signal }) => getSamplePage(signal),
+    staleTime: Infinity,
     retry: retryUnlessNotFound,
     enabled,
   });

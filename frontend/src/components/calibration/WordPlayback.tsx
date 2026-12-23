@@ -63,6 +63,9 @@ const MAX_ZOOM = 6;
 
 type Rasters = { lines: Map<string, Raster>; failed: Set<string>; settled: boolean };
 
+/** Who the player is for: see `WordPlayer`'s `audience`. */
+export type PlaybackAudience = "reviewer" | "visitor";
+
 /** How visible the other words are, from the fade slider's position. */
 function othersOpacity(fade: number) {
   return fade <= 50 ? 1 - (fade / 50) * (1 - DIMMED) : DIMMED * (1 - (fade - 50) / 50);
@@ -86,7 +89,8 @@ export function WordPlayer({
   lines,
   expectations,
   checks,
-  preview,
+  preview = false,
+  audience = "reviewer",
   onExit,
   onInspect,
 }: {
@@ -96,13 +100,19 @@ export function WordPlayer({
   /** Every word's marks against its text's: a word they do not fit is worth a look. */
   checks?: MarkChecks;
   /** The lines are a preview's re-reading, not the draft. */
-  preview: boolean;
-  onExit: () => void;
-  /** Back to editing, with this ink selected. */
-  onInspect: (selection: BlobSelection) => void;
+  preview?: boolean;
+  /** Who watches: the Ink step's reviewer, or a visitor to the landing page's sample —
+   * who gets it paused, without the checks and in plain words, and whose keys act
+   * only while the player has the focus, so the page around it still scrolls. */
+  audience?: PlaybackAudience;
+  /** Back to editing; no close button without it. */
+  onExit?: () => void;
+  /** Back to editing, with this ink selected; no "Edit this word" without it. */
+  onInspect?: (selection: BlobSelection) => void;
 }) {
   const { t } = useTranslation();
   const typeName = useTypeName();
+  const forVisitor = audience === "visitor";
 
   const own = useMemo(() => lines.filter((line) => !line.readonly), [lines]);
   const all = useMemo(() => playbackWords(own), [own]);
@@ -118,7 +128,7 @@ export function WordPlayer({
 
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(
-    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => !forVisitor && !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [speed, setSpeed] = useState<Speed>("normal");
   const [repeat, setRepeat] = useState(false);
@@ -279,22 +289,25 @@ export function WordPlayer({
     setAnatomy(true);
   };
   const inspect = () => {
-    if (!current) return;
+    if (!current || !onInspect) return;
     if (document.fullscreenElement) void document.exitFullscreen();
     onInspect({ snapshot: current.line.snapshot_id, ids: wordBlobs(current).map((b) => b.id) });
   };
 
   // Keys: ← onward and → back (the page reads right to left), Space plays, Esc
-  // goes back to editing. The editor's own keys stand aside while this is up.
+  // goes back to editing. The editor's own keys stand aside while this is up; a
+  // visitor's page keeps its keys unless the player has the focus.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const tag = (event.target as HTMLElement | null)?.tagName ?? "";
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
       if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(tag) || event.ctrlKey || event.metaKey) return;
+      if (forVisitor && !(target && root.current?.contains(target))) return;
       if (event.key === "ArrowLeft") jump(safeIndex + 1);
       else if (event.key === "ArrowRight") jump(safeIndex - 1);
       else if (event.code === "Space") togglePlay();
       else if (event.key === "Escape" && anatomy) setAnatomy(false);
-      else if (event.key === "Escape" && !document.fullscreenElement) onExit();
+      else if (event.key === "Escape" && onExit && !document.fullscreenElement) onExit();
       else return;
       event.preventDefault();
     };
@@ -306,13 +319,17 @@ export function WordPlayer({
   const crop = current ? wordCrop(current) : null;
   const count = current ? wordCount(current.line, current.word) : null;
   const marks = current ? [...new Set([...types.values()])].sort((a, b) => a.localeCompare(b)) : [];
-  const risks = current ? wordRisks(current.line, current.word, checks) : [];
+  const risks = current && !forVisitor ? wordRisks(current.line, current.word, checks) : [];
   const opacity = othersOpacity(fade);
   const hovered = entries[hover];
   const hoverCrop = hovered ? wordCrop(hovered) : null;
 
   return (
-    <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col bg-well">
+    <div
+      ref={root}
+      tabIndex={forVisitor ? -1 : undefined}
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-well outline-none"
+    >
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto">
           {block ? (
@@ -393,6 +410,7 @@ export function WordPlayer({
             raster={rasters.lines.get(current.line.snapshot_id)}
             expectations={expectations}
             byType={byType}
+            audience={audience}
             onClose={() => setAnatomy(false)}
           />
         )}
@@ -447,7 +465,7 @@ export function WordPlayer({
                   count.ok ? "text-on-deep-2" : "bg-warn text-on-warn"
                 }`}
               >
-                {t("wordPlayback.paws", count)}
+                {t(forVisitor ? "wordPlayback.visitor.count" : "wordPlayback.paws", count)}
               </span>
               {marks.map((type) => (
                 <span
@@ -500,18 +518,22 @@ export function WordPlayer({
               <ScanSearch size={14} aria-hidden="true" />
               {t("wordPlayback.parts")}
             </button>
-            <button
-              type="button"
-              onClick={inspect}
-              disabled={!current || !wordBlobs(current).length}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-control bg-white/10 px-3 text-[13px] font-semibold transition-colors hover:bg-white/20 disabled:cursor-default disabled:opacity-50"
-            >
-              <Pencil size={14} aria-hidden="true" />
-              {t("wordPlayback.editWord")}
-            </button>
-            <BarButton label={`${t("wordPlayback.back")} (Esc)`} onClick={onExit}>
-              <X size={18} />
-            </BarButton>
+            {onInspect && (
+              <button
+                type="button"
+                onClick={inspect}
+                disabled={!current || !wordBlobs(current).length}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-control bg-white/10 px-3 text-[13px] font-semibold transition-colors hover:bg-white/20 disabled:cursor-default disabled:opacity-50"
+              >
+                <Pencil size={14} aria-hidden="true" />
+                {t("wordPlayback.editWord")}
+              </button>
+            )}
+            {onExit && (
+              <BarButton label={`${t("wordPlayback.back")} (Esc)`} onClick={onExit}>
+                <X size={18} />
+              </BarButton>
+            )}
           </span>
         </div>
 
@@ -562,14 +584,16 @@ export function WordPlayer({
 
           <span className="flex flex-none items-center gap-3">
             <Check label={t("wordPlayback.types")} checked={byType} set={setByType} />
-            <Check
-              label={t("wordPlayback.riskyFirst", { count: risky.length })}
-              checked={riskyFirst}
-              set={(value) => {
-                setRiskyFirst(value);
-                setIndex(0);
-              }}
-            />
+            {!forVisitor && (
+              <Check
+                label={t("wordPlayback.riskyFirst", { count: risky.length })}
+                checked={riskyFirst}
+                set={(value) => {
+                  setRiskyFirst(value);
+                  setIndex(0);
+                }}
+              />
+            )}
           </span>
 
           <span

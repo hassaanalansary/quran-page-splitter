@@ -1,15 +1,17 @@
 """Tests for export.export_lines (transparent line PNGs) + the coordinates document."""
 
+import io
 import zipfile
 from pathlib import Path
 
+import numpy as np
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 from ninja.errors import HttpError
 from PIL import Image
 
-from api.models import ActivityEvent, ActivityTypeChoices, LinePngSizeChoices, ProcessingRun
+from api.models import ActivityEvent, ActivityTypeChoices, LinePngDpiChoices, LinePngSizeChoices, ProcessingRun
 from api.services import coordinates, editing, export
 from api.services import mushaf as mushaf_service
 from api.tests.helpers import (
@@ -19,10 +21,13 @@ from api.tests.helpers import (
     make_pdf_bytes,
     make_png_bytes,
 )
+from core.imaging.ink_alpha import is_ink_alpha_png, scale_size
 from quran.services import suras
 
 
-class ExportLinesTests(MediaTestCase):
+class ExportLinesTestCase(MediaTestCase):
+    """A mushaf of a blank two-page PDF whose page 1 holds one sura header."""
+
     def setUp(self):
         suras.seed_reference_data()
         created = mushaf_service.create_mushaf(
@@ -58,6 +63,8 @@ class ExportLinesTests(MediaTestCase):
             },
         )
 
+
+class ExportLinesTests(ExportLinesTestCase):
     def test_exports_png_and_sets_path(self):
         result = export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
         self.assertEqual(result["exported"], 1)
@@ -120,6 +127,84 @@ class ExportLinesTests(MediaTestCase):
     def test_zip_without_any_export_rejected(self):
         with self.assertRaises(HttpError):
             export.lines_zip(mushaf_id=self.mushaf.id, user=default_user())
+
+
+class LinePngFormatTests(ExportLinesTestCase):
+    """What a line PNG is written as: ink as alpha for text, colour for a sura header,
+    at the mushaf's resolution."""
+
+    def setUp(self):
+        super().setUp()
+        coordinates.write_coords_to_page(
+            mushaf=self.mushaf,
+            page_number=1,
+            run=self.page.last_run,
+            coord_page={
+                "crop_box": {"x": 0, "y": 0, "w": 400, "h": 400},
+                "lines": [
+                    {
+                        "line_number": 1,
+                        "type": "sura_header",
+                        "sura_number": 1,
+                        "line_bbox": {"x": 100, "y": 100, "w": 200, "h": 50},
+                    },
+                    {"line_number": 2, "type": "text", "line_bbox": {"x": 100, "y": 160, "w": 200, "h": 45}},
+                ],
+            },
+        )
+
+    def export_and_open(self) -> list[Image.Image]:
+        export.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
+        images = []
+        for line in self.page.lines.order_by("line_number"):
+            with line.line_png.open("rb") as handle:
+                image = Image.open(handle)
+                image.load()
+                images.append(image)
+        return images
+
+    def set_dpi(self, dpi: int) -> None:
+        self.mushaf.line_png_dpi = dpi
+        self.mushaf.save(update_fields=["line_png_dpi"])
+
+    def test_a_new_mushaf_writes_at_200_dpi(self):
+        self.assertEqual(self.mushaf.line_png_dpi, LinePngDpiChoices.DPI_200)
+        self.set_dpi(300)
+        working = [image.size for image in self.export_and_open()]
+        self.set_dpi(200)
+        self.assertEqual([image.size for image in self.export_and_open()], [scale_size(s, 200) for s in working])
+
+    def test_text_is_ink_as_alpha_and_a_sura_header_keeps_its_colour(self):
+        header, text = self.export_and_open()
+        self.assertTrue(is_ink_alpha_png(text))
+        self.assertFalse(is_ink_alpha_png(header))
+
+
+class EncodeLinePngTests(SimpleTestCase):
+    @staticmethod
+    def grey_line() -> Image.Image:
+        pixels = np.full((30, 60, 4), 255, dtype=np.uint8)
+        pixels[..., 3] = 0
+        pixels[10:20, 10:50] = (32, 32, 32, 255)
+        return Image.fromarray(pixels, "RGBA")
+
+    def test_text_printed_in_grey_is_written_as_solid_ink(self):
+        data = export.encode_line_png(self.grey_line(), line_type="text", ink_black=32, dpi=300)
+        alpha = np.asarray(Image.open(io.BytesIO(data)).convert("RGBA").getchannel("A"))
+        self.assertEqual((alpha[15, 30], alpha[0, 0]), (255, 0))
+
+    def test_a_besmella_is_text_too(self):
+        data = export.encode_line_png(self.grey_line(), line_type="besmella", ink_black=32, dpi=300)
+        self.assertTrue(is_ink_alpha_png(Image.open(io.BytesIO(data))))
+
+    def test_a_sura_header_keeps_its_colours(self):
+        data = export.encode_line_png(self.grey_line(), line_type="sura_header", ink_black=32, dpi=300)
+        pixels = np.asarray(Image.open(io.BytesIO(data)).convert("RGBA"))
+        self.assertEqual(tuple(pixels[15, 30]), (32, 32, 32, 255))
+
+    def test_150_dpi_halves_the_line(self):
+        data = export.encode_line_png(self.grey_line(), line_type="text", ink_black=32, dpi=150)
+        self.assertEqual(Image.open(io.BytesIO(data)).size, (30, 15))
 
 
 class CoordinatesJsonTests(TestCase):
@@ -218,6 +303,9 @@ class UniformSizeExportTests(MediaTestCase):
             owner=default_user(),
         )
         self.mushaf = mushaf_service.get_mushaf(created["mushaf"]["id"], user=default_user())
+        # The sizes below are page pixels, which a 300 dpi PNG keeps.
+        self.mushaf.line_png_dpi = LinePngDpiChoices.DPI_300
+        self.mushaf.save(update_fields=["line_png_dpi"])
         run = ProcessingRun.objects.create(
             mushaf=self.mushaf,
             settings={"start_sura": 1, "start_aya": 1},

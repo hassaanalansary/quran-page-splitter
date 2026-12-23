@@ -11,11 +11,13 @@ import {
   ApiError,
   coordinatesUrl,
   exportUrl,
+  LINE_PNG_DPIS,
   LINE_PNG_SIZES,
   linesZipUrl,
   queryKeys,
   updateMushaf,
   useCalibrationPages,
+  type LinePngDpi,
   type LinePngSize,
   type MushafDetail,
   type MushafStats,
@@ -105,6 +107,11 @@ export function ExportTab({
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.mushaf(mushaf.id) }),
     onError: (e) => toast.error(e instanceof ApiError ? e.message : t("details.ex_sizeFailed")),
   });
+  const pngDpi = useMutation({
+    mutationFn: (value: LinePngDpi) => updateMushaf(mushaf.id, { line_png_dpi: value }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.mushaf(mushaf.id) }),
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : t("details.ex_dpiFailed")),
+  });
 
   const processed = summaries ?? [];
   const reviewedPages = processed.filter((s) => s.reviewed);
@@ -177,6 +184,49 @@ export function ExportTab({
                     </span>
                     <span className="text-[12.5px] leading-snug text-ink-3">
                       {t(`details.ex_size_${size}Help`)}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {exported > 0 && (
+              <span className="text-[12.5px] leading-snug text-ink-3">
+                {t("details.ex_sizeReexport")}
+              </span>
+            )}
+          </fieldset>
+
+          {/* Line PNG resolution, kept on the mushaf like the size and for the same
+              reason. The page is worked on at 300 DPI whichever is chosen; only the
+              finished line is scaled down. */}
+          <fieldset className="m-0 flex flex-col gap-2 rounded-card border border-rule bg-sheet p-3.5">
+            <legend className="float-left mb-1.5 w-full text-[14px] font-semibold">
+              {t("details.ex_dpiLabel")}
+            </legend>
+            <div role="radiogroup" className="flex flex-col gap-1.5">
+              {LINE_PNG_DPIS.map((dpi) => (
+                <label
+                  key={dpi}
+                  className={`flex cursor-pointer items-start gap-2.5 rounded-control border px-3 py-2.5 ${
+                    mushaf.line_png_dpi === dpi
+                      ? "border-lapis bg-lapis-wash"
+                      : "border-rule-2 bg-card"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="line-png-dpi"
+                    checked={mushaf.line_png_dpi === dpi}
+                    disabled={pngDpi.isPending}
+                    onChange={() => pngDpi.mutate(dpi)}
+                    className="mt-0.5 h-4 w-4 flex-none cursor-pointer accent-lapis"
+                  />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-[13.5px] font-semibold">
+                      {t(`details.ex_dpi_${dpi}`)}
+                    </span>
+                    <span className="text-[12.5px] leading-snug text-ink-3">
+                      {t(`details.ex_dpi_${dpi}Help`)}
                     </span>
                   </span>
                 </label>

@@ -50,6 +50,11 @@ export const wordPlaybackAr: typeof wordPlaybackEn = {
     pieces: "الأجزاء {{from}}–{{to}} من {{total}}، مطبوعة متلاصقة",
     with: "وفيه {{marks}} مطبوعة",
   },
+  visitor: {
+    count: "الأجزاء {{got}} / {{want}}",
+    piece: "الجزء {{n}} من {{total}}",
+    pieces: "الأجزاء {{from}}–{{to}} من {{total}}، مطبوعة متلاصقة",
+  },
   risk: {
     count: "الأجزاء لا تكتمل",
     look: "حبر يحتاج نظرة",

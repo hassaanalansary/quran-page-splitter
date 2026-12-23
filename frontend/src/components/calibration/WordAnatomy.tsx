@@ -23,6 +23,7 @@ import { cutPiecesOfLine } from "@/lib/calibration/blobCuts";
 import type { CalibrationBlob } from "@/lib/calibration/types";
 
 import { paint, type Raster } from "./inkPaint";
+import type { PlaybackAudience } from "./WordPlayback";
 import { useTypeName } from "./labels";
 import { subtypeGlyph } from "./subtypes";
 
@@ -68,6 +69,7 @@ export function WordAnatomy({
   raster,
   expectations,
   byType,
+  audience = "reviewer",
   onClose,
 }: {
   entry: PlaybackWord;
@@ -76,6 +78,8 @@ export function WordAnatomy({
   expectations: Expectations;
   /** Each mark type in its own colour, as the player shows them. */
   byType: boolean;
+  /** A visitor reads pieces, not PAWs, and is not told what was only expected. */
+  audience?: PlaybackAudience;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -212,7 +216,7 @@ export function WordAnatomy({
               count.ok ? "text-ink-3" : "bg-warn text-on-warn"
             }`}
           >
-            {t("wordPlayback.paws", count)}
+            {t(audience === "visitor" ? "wordPlayback.visitor.count" : "wordPlayback.paws", count)}
           </span>
         )}
         <span dir="auto" className="ms-auto text-[12px] text-ink-3">
@@ -309,12 +313,14 @@ export function WordAnatomy({
                       type={typeOf(callout.blob)}
                       colour={callout.colour}
                       name={typeName}
+                      audience={audience}
                     />
                   ) : (
                     <BodyLabel
                       blob={callout.blob}
                       piece={pieces.get(callout.blob.id)}
                       name={typeName}
+                      audience={audience}
                     />
                   )}
                 </div>
@@ -331,10 +337,12 @@ function MarkLabel({
   type,
   colour,
   name,
+  audience,
 }: {
   type: { subtype: string; typed: boolean };
   colour: string;
   name: (subtype: string) => string;
+  audience: PlaybackAudience;
 }) {
   const { t } = useTranslation();
   return (
@@ -345,7 +353,7 @@ function MarkLabel({
       <span dir="auto" className="text-[12.5px] font-semibold leading-tight text-ink">
         {type.subtype ? name(type.subtype) : t("wordPlayback.unknown")}
       </span>
-      {type.subtype && !type.typed && (
+      {type.subtype && !type.typed && audience === "reviewer" && (
         <span dir="auto" className="text-[10.5px] leading-tight text-ink-3">
           {t("wordPlayback.anatomy.expected")}
         </span>
@@ -358,12 +366,15 @@ function BodyLabel({
   blob,
   piece,
   name,
+  audience,
 }: {
   blob: CalibrationBlob;
   piece: { pieces: string[]; first: number; share: number; total: number } | undefined;
   name: (subtype: string) => string;
+  audience: PlaybackAudience;
 }) {
   const { t } = useTranslation();
+  const terms = audience === "visitor" ? "wordPlayback.visitor" : "wordPlayback.anatomy";
   const fused = isFusedBody(blob) ? subtypeParts(blob.subtype) : [];
   const caption = !piece
     ? ""
@@ -372,8 +383,8 @@ function BodyLabel({
       : !piece.pieces.length
         ? t("wordPlayback.anatomy.beyond")
         : piece.share === 1
-          ? t("wordPlayback.anatomy.piece", { n: piece.first, total: piece.total })
-          : t("wordPlayback.anatomy.pieces", {
+          ? t(`${terms}.piece`, { n: piece.first, total: piece.total })
+          : t(`${terms}.pieces`, {
               from: piece.first,
               to: piece.first + piece.share - 1,
               total: piece.total,

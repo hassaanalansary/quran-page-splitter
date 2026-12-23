@@ -443,6 +443,26 @@ export const en = {
           "Three lines of Surat al-Baqara with the page faded but for one word, each of its marks in its own colour.",
       },
     },
+    sample: {
+      title: "A finished page",
+      intro:
+        "One page of a published mushaf, picked at random: its ayat, its words with every mark, and its line images, as SATR exports them.",
+      page: "page {{page}}",
+      open: "Open in the viewer",
+      views: "What to show",
+      ayat: "Ayat",
+      words: "Words",
+      lines: "Line images",
+      ayatHint: "Pick an aya on the page or in the list to read it.",
+      wordsHint:
+        "Press play to go through the words one by one, or click a word to see its pieces and marks named.",
+      linesHint:
+        "Text lines hold their ink in their transparency, so an app draws them in its own colour, light or dark. Sura headers keep their printed colours.",
+      ayatList: "The ayat on this page",
+      readingPage: "Page colour",
+      light: "Light",
+      dark: "Dark",
+    },
     how: {
       title: "From a scanned PDF to lines, ayat and words, in three phases",
       intro:
@@ -662,7 +682,8 @@ export const en = {
       coordinates: "One entry per aya on each page, with its rectangles on the page.",
       lines: "One transparent PNG per line.",
       export: "Every line, aya, word and blob, with two pixel maps per line.",
-      units: "Every coordinate is in pixels, with y running down, on the page rendered at 300 dpi.",
+      units:
+        "Every coordinate is in pixels, with y running down, on the page rendered at 300 dpi. Line images can be written at a lower resolution; a rectangle in a line image is then in that image's own pixels.",
     },
     where: {
       title: "Where to get them",
@@ -704,6 +725,13 @@ export const en = {
         tight_uniform: "Trimmed to the ink, then centred in the height of the page's tallest.",
       },
       width: "Whatever the size, a PNG is always as wide as the text column.",
+      dpiIntro:
+        "Line images are written at the mushaf's “{{setting}}”: 300, 200 or 150 dpi, which the full export gives as `png_dpi`. At 200 dpi a PNG is two thirds as wide and as tall as at 300. The page itself is always measured at 300 dpi.",
+      inkIntro:
+        "A text or besmella line holds its ink in its transparency: every pixel is black, and how opaque it is says how much ink is there. Draw it in any colour you like, which is all a dark theme needs:",
+      inkLabel: "Drawing a line in your own colour",
+      header:
+        "A sura header keeps the colours it is printed in: draw it as it is. In a full export, a line's `png.ink` says which kind its file is.",
     },
     full: {
       title: "`export.zip`",
@@ -771,26 +799,30 @@ export const en = {
       pngIntro: "Each line says where its PNG came from:",
       pngLabel: "A line's png field",
       png: {
-        size: "`size` is the PNG's width and height.",
+        size: "`size` is the PNG's width and height, in its own pixels.",
         crop: "`crop` is the part of the page the PNG was cut from, in page pixels. It is taller than the line when padding was added in the Lines step.",
         offset:
-          "`offset` is where that part sits inside the PNG. It is not zero only for `uniform` and `tight_uniform`, which centre each line image in the height of the page's tallest.",
+          "`offset` is where that part sits inside the PNG, in page pixels. It is not zero only for `uniform` and `tight_uniform`, which centre each line image in the height of the page's tallest.",
         exported: "`exported` says SATR has a PNG for this line.",
+        ink: "`ink` is `alpha` when the PNG holds its ink in its transparency, to be drawn in your colour, and `colour` when it is drawn as it is, like a sura header.",
         outdated:
-          "`outdated` is true when the line's PNG no longer matches the page: the page's lines or the line image size changed, or ink was erased or restored, after the images were exported. Export the line images again to fix it.",
+          "`outdated` is true when the line's PNG no longer matches the page: the page's lines or the line image size or resolution changed, or ink was erased or restored, after the images were exported. Export the line images again to fix it.",
       },
-      formulaIntro: "For any point:",
+      formulaIntro: "For any point, with `png_dpi` the resolution of the page's line images:",
+      rounding:
+        "Halves round up. At 300 dpi this is simply `page_x - crop_x + offset_x`. A rectangle's two ends are each placed this way, so rectangles that meet on the page meet in the PNG.",
       formulaLabel: "From page pixels to PNG pixels",
       measured:
         "A blob's `box` and a word's `ink` are measured ink, placed by the formula in both spaces.",
       stretches:
         "A line's, an aya's and a word's `box` are stretches of the line: their x follows the formula, and they are as tall as the line on the page and as tall as the PNG in the PNG.",
       exampleIntro:
-        "A worked example. This line sits at page y 300 and is 116 rows tall. Its image was cut with 8 rows of padding on each side, from y 292 for 132 rows, and the page's tallest line image is 140 rows, so it sits 4 rows down a 140-row PNG.",
+        "A worked example, at 300 dpi. This line sits at page y 300 and is 116 rows tall. Its image was cut with 8 rows of padding on each side, from y 292 for 132 rows, and the page's tallest line image is 140 rows, so it sits 4 rows down a 140-row PNG.",
       example: {
         x: "A word whose slot starts at page x 2410 is at 2410 − 100 + 0 = 2310 in the PNG.",
         height: "On the page it is at y 300 for 116 rows; in the PNG, at y 0 for 140.",
         ink: "Its ink starts at page y 318, which in the PNG is 318 − 292 + 4 = 30.",
+        dpi: "At 200 dpi the same word starts at round(2310 × 200 / 300) = 1540 in the PNG.",
       },
     },
     page: {
@@ -800,6 +832,7 @@ export const en = {
       fields: {
         pdfPage:
           "`pdf_page` is the page's number in the PDF, and `size` is the page image in pixels.",
+        pngDpi: "`png_dpi` is the resolution its line images are placed at.",
         reviewed: "`reviewed` says the page's lines and ayat were reviewed in Review.",
         stale: "`calibration.stale` says the lines changed after Ink processed them.",
         lineType: "A line's `type` is `text`, `sura_header` or `besmella`.",
@@ -852,6 +885,7 @@ export const en = {
       mushaf: "`mushaf`: `id`, `name`, `qiraa`, `pages` and `dpi`.",
       pngSize: "`mushaf.png_size`: `box`, `uniform`, `tight` or `tight_uniform`.",
       uniform: "`mushaf.uniform_png_size`: true when `png_size` is `uniform`.",
+      pngDpi: "`mushaf.png_dpi`: the resolution line images are written at, 300, 200 or 150.",
       contains: "`contains`: whether line images and maps were included.",
       conventions:
         "`coordinates`, `maps`, `classes` and `calibration_states`: this page's conventions, in words.",
@@ -2377,6 +2411,17 @@ export const en = {
     ex_sizeReexport:
       "Applies to future exports — re-export a page to change images already written.",
     ex_sizeFailed: "Could not change the line image size.",
+    ex_dpiLabel: "Line image resolution",
+    ex_dpi_300: "300 DPI",
+    ex_dpi_300Help:
+      "The resolution every page is worked on at: the most detail and the largest files.",
+    ex_dpi_200: "200 DPI",
+    ex_dpi_200Help:
+      "Looks the same as 300 on a phone or tablet, in files about a third the size. The usual choice.",
+    ex_dpi_150: "150 DPI",
+    ex_dpi_150Help:
+      "The smallest files, half the width of 300. The thinnest marks start to soften.",
+    ex_dpiFailed: "Could not change the line image resolution.",
     ex_onlyReviewed: "Only {{reviewed}} of {{total}} pages reviewed",
     ex_reviewWarn:
       "Final line-PNG export is best run after review is complete, so erase strokes and box fixes are baked in.",
