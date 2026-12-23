@@ -2195,7 +2195,7 @@ function PageCard({
         {library.hid_own_page && ` ${t("calibration.learningHidOwnPage")}`}
       </p>
       <a
-        href={exportUrl(mushafId, { page })}
+        href={exportUrl(mushafId, page)}
         download
         className="text-[11.5px] font-semibold text-lapis-text hover:text-lapis-text/80"
       >

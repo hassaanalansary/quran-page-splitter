@@ -31,7 +31,7 @@ export interface GalleryDetail extends GalleryItem {
   first_quran_pdf_page: number;
   last_quran_pdf_page: number;
   line_count: number;
-  /** Upper bound on what the lines.zip download contains. */
+  /** Line images the viewer can show, as the owner last exported them. */
   exported_line_count: number;
 }
 
@@ -95,12 +95,12 @@ export function unpublishMushaf(id: string): Promise<GalleryDetail> {
   return apiJson<GalleryDetail>("POST", `/api/mushafs/${id}/unpublish`);
 }
 
-/** Download URLs for a published mushaf's artifacts (open to everyone). */
+/** Download URLs that are open to everyone: a published mushaf's coordinates, and one
+ * page's line images. A whole mushaf's zips are its export copies: see `exports.ts`. */
 export function galleryCoordinatesUrl(id: string): string {
   return `${API_BASE}/api/gallery/${id}/coordinates`;
 }
 
-export function galleryLinesZipUrl(id: string, page?: number): string {
-  const suffix = page != null ? `?page=${page}` : "";
-  return `${API_BASE}/api/gallery/${id}/lines.zip${suffix}`;
+export function galleryLinesZipUrl(id: string, page: number): string {
+  return `${API_BASE}/api/gallery/${id}/lines.zip?page=${page}`;
 }

@@ -1,10 +1,12 @@
 import type { en } from "./en";
+import { exportsAr } from "./exports.ar";
 import { wordPlaybackAr } from "./word-playback.ar";
 
 // Arabic translation catalog. Typed as `typeof en` so TypeScript flags any key
 // that drifts out of sync with the English source of truth.
 export const ar: typeof en = {
   wordPlayback: wordPlaybackAr,
+  exports: exportsAr,
   common: {
     // Always write the name with its marks, سَطْر: TextWithAppName finds it by that
     // spelling and shows it in gold, so it is not read as سطر, a line (written bare).
@@ -238,16 +240,15 @@ export const ar: typeof en = {
       coordinatesBody: "مستطيل لكل مقطع من الآية، للتظليل ومزامنة الصوت والانتقال إليها.",
       downloadJson: "تنزيل JSON",
       imagesTitle: "صور الأسطر",
-      imagesBody:
-        "{{count}} صورة PNG شفافة، صورة لكل سطر، بحجم موحّد في الصفحة الواحدة حتى تتناسب الأسطر معاً.",
+      imagesBody: "صورة PNG شفافة لكل سطر، ترتّبها وتلوّنها كما تشاء.",
       downloadImages: "تنزيل الصور",
       fullTitle: "الكلمات والعلامات والخرائط",
-      fullBody:
-        "إطار لكل كلمة، وبقعة لكل موضع حبر مع دورها ونوع علامتها، وخرائط بكسل لكل سطر. يُنشأ الملف أثناء التنزيل.",
+      fullBody: "إطار لكل كلمة، وبقعة لكل موضع حبر مع دورها ونوع علامتها، وخرائط بكسل لكل سطر.",
       downloadFull: "ابنِ ونزّل",
       formatLink: "ما في هذه الملفات",
       openViewer: "فتح العارض",
-      noLineImages: "لم تُصدّر صور للأسطر في هذا المشروع بعد؛ لذلك لن يحتوي التنزيل على ملفات.",
+      noLineImages:
+        "لم يُصدَّر هذا المشروع بعد؛ لذلك لا يمكن تنزيل صور أسطره ولا كلماته وعلاماته وخرائطه.",
     },
     publish: {
       heading: "نشر المشروع",
@@ -278,9 +279,8 @@ export const ar: typeof en = {
     download: {
       coordinates: "إحداثيات الآيات (JSON)",
       exportPage: "الكلمات والعلامات والخرائط: الصفحة {{page}}",
-      exportAll: "الكلمات والعلامات والخرائط: المشروع كاملًا",
       linesPage: "صور الأسطر: الصفحة {{page}} (zip.)",
-      linesAll: "صور الأسطر: المشروع كاملًا (zip.)",
+      wholeMushaf: "ملفات المشروع كاملًا",
       format: "ما في هذه الملفات",
     },
     goToSura: "انتقل إلى",
@@ -683,6 +683,8 @@ export const ar: typeof en = {
         "ولصاحب المشروع التنزيلات الثلاثة نفسها في تبويب {{tab}}، وفي خطوة {{step}} يجد {{download}} للصفحة التي يعمل عليها.",
       http: "عبر HTTP لا يحتاج المشروع المنشور إلى تسجيل دخول. و`{id}` هو المعرّف في عنوان المشروع في المعرض، `/gallery/{id}`.",
       httpLabel: "عناوين التنزيل",
+      copies:
+        "ملفا `lines.zip` و`export.zip` للمشروع كاملًا يُجهَّزان مسبقًا، بنسخة لكل حجم ودقّة صُدِّر بهما. ومن دون `size` و`dpi` يقود العنوان إلى أحدث نسخة. يأخذ `size` قيم `png_size`، و`dpi` قيم `png_dpi`. ويجيب بـ`404` إن لم توجد النسخة. والعنوان يحوّل إلى الملف، فاجعل برنامجك يتبع التحويل.",
     },
     coordinates: {
       title: "`coordinates.json`",
@@ -877,8 +879,9 @@ export const ar: typeof en = {
       pageLabel: "مدخل صفحة في manifest",
       sizeTitle: "الحجم والوقت",
       pageSize: "في الصفحة نحو ألف بقعة، فيبلغ ملفها بضع مئات من الكيلوبايت قبل الضغط.",
-      time: "يُكتب التصدير أثناء تنزيله: تبدأ الصفحة في الوصول فورًا، ويستغرق المشروع كله بصوره وخرائطه بضع دقائق.",
-      smaller: "لتنزيل أصغر وأسرع، أضف `images=false` و`maps=false`.",
+      time: "يُنشأ تصدير الصفحة الواحدة عند طلبه. أما تصدير المشروع كاملًا فيُجهَّز مسبقًا، وقد يبلغ مئات الميغابايت.",
+      smaller:
+        "لتنزيل أصغر لصفحة واحدة، أضف `images=false` و`maps=false`. وتصدير المشروع كاملًا يحملهما دائمًا.",
     },
   },
   bundle: {
@@ -2347,7 +2350,6 @@ export const ar: typeof en = {
     kv_path: "المسار",
     kv_naming: "التسمية",
     ex_exportAll: "تصدير كل الأسطر",
-    ex_exporting: "جارٍ التصدير… {{done}}/{{total}}",
     ex_reviewedBtn: "مُراجَعة · {{count}}",
     ex_jsonTitle: "إحداثيات الآيات · JSON",
     ex_ready: "جاهز",
@@ -2357,7 +2359,6 @@ export const ar: typeof en = {
     kv_perAya: "لكل آية",
     kv_rect: "المستطيل",
     ex_downloadJson: "تنزيل JSON ↓",
-    ex_downloadZip: "تنزيل كل الصور ↓ zip",
     ex_sizeLabel: "حجم صور الأسطر",
     ex_size_box: "مربّع كل سطر كما هو",
     ex_size_boxHelp:
@@ -2371,8 +2372,6 @@ export const ar: typeof en = {
     ex_size_tight_uniform: "على قدر الحبر، ثم حجم موحّد في الصفحة",
     ex_size_tight_uniformHelp:
       "يقصّ كل سطر على قدر حبره أولاً، ثم يضيف مساحة شفافة فوق كل سطر في الصفحة وتحته ليبلغ ارتفاع أطولها — حجم واحد لكل صفحة، دون مساحة تزيد على حاجة الحبر.",
-    ex_sizeReexport:
-      "يسري على عمليات التصدير القادمة — أعد تصدير الصفحة لتغيير الصور المحفوظة سابقاً.",
     ex_sizeFailed: "تعذّر تغيير حجم صور الأسطر.",
     ex_dpiLabel: "دقّة صور الأسطر",
     ex_dpi_300: "300 DPI",
@@ -2387,21 +2386,6 @@ export const ar: typeof en = {
     ex_reviewWarn:
       "يُفضَّل تشغيل تصدير صور الأسطر النهائي بعد اكتمال المراجعة، لتُدمَج مسحات المحو وتصحيحات المربعات.",
     ex_goReview: "الذهاب إلى المراجعة ←",
-    ex_exportedToast: "تم تصدير صور الأسطر لـ {{count}} صفحة.",
-    ex_noReviewed: "لا صفحات مُراجَعة للتصدير.",
-    ex_noProcessed: "لا صفحات معالَجة للتصدير.",
-    ex_exportFailed: "فشل التصدير.",
-    ex_runProgress: "تصدير صور الأسطر — {{done}} / {{total}} صفحة",
-    ex_runNote:
-      "يجري في الخلفية: تابع عملك في أي مكان من التطبيق. إغلاق تبويب المتصفح أو إعادة تحميله يوقفه.",
-    ex_runStopping: "سيتوقف بعد الصفحة الجارية…",
-    ex_runStop: "إيقاف",
-    ex_runStopped: "توقّف التصدير بعد {{done}} من {{total}} صفحة.",
-    ex_runSomeFailed: "صُدِّرت {{done}} من {{total}} صفحة. وتعذّر تصدير: {{pages}}.",
-    ex_runFailedMore: "{{pages}} و{{count}} غيرها",
-    ex_runGaveUp: "توقّف التصدير بعد {{done}} من {{total}} صفحة: تعذّر تصدير عدة صفحات متتالية.",
-    ex_runBusy: "تصدير أسطر جارٍ بالفعل — انتظره، أو أوقفه من إشعاره.",
-    ex_runElsewhere: "أسطر مشروع آخر قيد التصدير؛ يمكن البدء هنا حين ينتهي.",
     ex_fullTitle: "الكلمات والعلامات وخرائط البكسل · ZIP",
     ex_fullPill: "{{count}} معايَرة",
     ex_fullWordsOnly: "مربعات الكلمات فقط",
@@ -2410,11 +2394,8 @@ export const ar: typeof en = {
       "و{{count}} أخرى عولجت في المعايرة ولم تُعتمد — تُصدَّر أيضًا موسومةً بأنها مسودّات.",
     ex_fullAllConfirmed: "كل صفحة معايَرة معتمدة.",
     ex_fullNone: "لم تُعايَر أي صفحة بعد: يحمل التصدير مع ذلك كل سطر وآية ومربع كلمة، دون البقع.",
-    ex_fullImages: "ضمّن صور الأسطر",
-    ex_fullMaps: "ضمّن خرائط البكسل (أي كلمة، وأي بقعة)",
-    ex_fullDownload: "تنزيل التصدير الكامل ↓ zip",
     ex_fullHelp:
-      "كل بقعة بصنفها (جسم، علامة، زخرفة، رمز) ونوع العلامة، وكل كلمة بآيتها ومربعها، بإحداثيات الصفحة وإحداثيات صورة السطر. يُنشأ في أثناء التنزيل، فقد يستغرق المشروع كاملًا بضع دقائق.",
+      "كل بقعة بصنفها (جسم، علامة، زخرفة، رمز) ونوع العلامة، وكل كلمة بآيتها ومربعها، بإحداثيات الصفحة وإحداثيات صورة السطر.",
     kv_spaces: "الإحداثيات",
     kv_perWord: "لكل كلمة",
     kv_perBlob: "لكل بقعة",

@@ -6,9 +6,11 @@
 import { SAMPLE_WORD } from "@/components/landing/quranSamples";
 
 export const HTTP_SAMPLE = `GET /api/gallery/{id}/coordinates                 coordinates.json
-GET /api/gallery/{id}/lines.zip                   every exported line image
+GET /api/gallery/{id}/lines.zip                   every line image, the newest copy
+GET /api/gallery/{id}/lines.zip?size=box&dpi=200  the copy made with these settings
 GET /api/gallery/{id}/lines.zip?page=7            one page's
-GET /api/gallery/{id}/export.zip                  the full export
+GET /api/gallery/{id}/export.zip                  the full export, the newest copy
+GET /api/gallery/{id}/export.zip?size=box&dpi=200 the copy made with these settings
 GET /api/gallery/{id}/export.zip?page=7           one page
                                &images=false      without the line PNGs
                                &maps=false        without the pixel maps`;

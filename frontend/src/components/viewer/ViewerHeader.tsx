@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown, Download, Eye } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { GALLERY_DOWNLOADS_ID } from "@/components/exports/GalleryDownloads";
 import { VIEWER_SECTION_ID } from "@/components/tutorial/tutorialSections";
 import {
   DropdownMenu,
@@ -30,7 +31,6 @@ const ITEM = "cursor-pointer gap-2 px-3 py-2 text-[13.5px] no-underline";
  * changes anything, the tutorial's section on reading it, and the downloads. */
 export function ViewerHeader({ item, pageNumber, pageHasLineImages }: Props) {
   const { t } = useTranslation();
-  const hasLines = item.exported_line_count > 0;
 
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 border-b border-rule bg-sheet px-6 py-2.5">
@@ -83,16 +83,10 @@ export function ViewerHeader({ item, pageNumber, pageHasLineImages }: Props) {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild className={ITEM}>
-              <a href={galleryExportUrl(item.id, { page: pageNumber })} download>
+              <a href={galleryExportUrl(item.id, pageNumber)} download>
                 {t("viewer.download.exportPage", { page: pageNumber })}
               </a>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild className={ITEM}>
-              <a href={galleryExportUrl(item.id)} download>
-                {t("viewer.download.exportAll")}
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
             {pageHasLineImages ? (
               <DropdownMenuItem asChild className={ITEM}>
                 <a href={galleryLinesZipUrl(item.id, pageNumber)} download>
@@ -104,18 +98,17 @@ export function ViewerHeader({ item, pageNumber, pageHasLineImages }: Props) {
                 {t("viewer.download.linesPage", { page: pageNumber })}
               </DropdownMenuItem>
             )}
-            {hasLines ? (
-              <DropdownMenuItem asChild className={ITEM}>
-                <a href={galleryLinesZipUrl(item.id)} download>
-                  {t("viewer.download.linesAll")}
-                </a>
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem disabled className={ITEM}>
-                {t("viewer.download.linesAll")}
-              </DropdownMenuItem>
-            )}
             <DropdownMenuSeparator />
+            {/* A whole mushaf can have several copies: they are picked on its page. */}
+            <DropdownMenuItem asChild className={ITEM}>
+              <Link
+                to="/gallery/$mushafId"
+                params={{ mushafId: item.id }}
+                hash={GALLERY_DOWNLOADS_ID}
+              >
+                {t("viewer.download.wholeMushaf")}
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem asChild className={ITEM}>
               <Link to="/export-format">{t("viewer.download.format")}</Link>
             </DropdownMenuItem>

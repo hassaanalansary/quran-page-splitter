@@ -218,6 +218,13 @@ export function activityMeta(event: ActivityEvent): { dot: string; text: string 
             : i18n.t("details.act_reviewPage", { page: p.page_number }),
       };
     case "lines_exported":
+      // An export of the whole mushaf says how many pages, one page's which.
+      if (p.pages != null) {
+        return {
+          dot: "var(--done)",
+          text: i18n.t("exports.activity", { pages: p.pages, dpi: p.line_png_dpi }),
+        };
+      }
       return {
         dot: "var(--lapis)",
         text: i18n.t("details.act_linesExported", { page: p.page_number, lines: p.exported }),

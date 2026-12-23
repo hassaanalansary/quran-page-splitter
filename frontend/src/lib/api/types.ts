@@ -310,7 +310,8 @@ export type ProcessJobKind =
   | "words"
   | "calibration"
   | "calibration_batch"
-  | "library_rebuild";
+  | "library_rebuild"
+  | "line_export";
 
 /** Why a calibration batch processes a page, or leaves it alone — see
  * backend/api/services/calibration_batch.py. `drafted` is only a plan's word: such a

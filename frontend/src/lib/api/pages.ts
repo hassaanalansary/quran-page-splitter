@@ -53,35 +53,22 @@ export function exportLines(id: string, pageNumber: number): Promise<ExportResul
   return apiJson<ExportResult>("POST", `/api/mushafs/${id}/pages/${pageNumber}/export-lines`, {});
 }
 
-/** Download URL for the exported line PNGs as a zip — one page, or all of them.
- * Entries are `page-0007/line-03.png`. */
-export function linesZipUrl(id: string, pageNumber?: number): string {
-  const query = pageNumber != null ? `?page=${pageNumber}` : "";
-  return `${API_BASE}/api/mushafs/${id}/lines.zip${query}`;
+/** Download URL for one page's exported line PNGs as a zip. Entries are
+ * `page-0007/line-03.png`. A whole mushaf's zip is an export copy's: see `exports.ts`. */
+export function linesZipUrl(id: string, pageNumber: number): string {
+  return `${API_BASE}/api/mushafs/${id}/lines.zip?page=${pageNumber}`;
 }
 
-/** What the full data export carries beside its JSON — both on unless turned off. */
-export type ExportOptions = { page?: number; images?: boolean; maps?: boolean };
-
-function exportQuery({ page, images = true, maps = true }: ExportOptions): string {
-  const query = new URLSearchParams();
-  if (page != null) query.set("page", String(page));
-  if (!images) query.set("images", "false");
-  if (!maps) query.set("maps", "false");
-  const text = query.toString();
-  return text ? `?${text}` : "";
+/** Download URL for one page's full data export (schema mushaf-export/v2): every line,
+ * aya, word and blob in page and line-PNG pixels, with each line's word and blob maps.
+ * See backend/api/services/data_export.py. */
+export function exportUrl(id: string, pageNumber: number): string {
+  return `${API_BASE}/api/mushafs/${id}/export.zip?page=${pageNumber}`;
 }
 
-/** Download URL for the full data export (schema mushaf-export/v2): every line, aya,
- * word and blob in page and line-PNG pixels, with each line's word and blob maps —
- * the whole mushaf, or one page. See backend/api/services/data_export.py. */
-export function exportUrl(id: string, options: ExportOptions = {}): string {
-  return `${API_BASE}/api/mushafs/${id}/export.zip${exportQuery(options)}`;
-}
-
-/** The same export of a published mushaf, open to everyone. */
-export function galleryExportUrl(id: string, options: ExportOptions = {}): string {
-  return `${API_BASE}/api/gallery/${id}/export.zip${exportQuery(options)}`;
+/** The same export of a published mushaf's page, open to everyone. */
+export function galleryExportUrl(id: string, pageNumber: number): string {
+  return `${API_BASE}/api/gallery/${id}/export.zip?page=${pageNumber}`;
 }
 
 export function getReviewData(id: string, signal?: AbortSignal): Promise<ReviewData> {

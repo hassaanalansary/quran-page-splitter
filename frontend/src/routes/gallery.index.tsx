@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { BilingualTitle } from "@/components/app/BilingualTitle";
+import { GALLERY_DOWNLOADS_ID } from "@/components/exports/GalleryDownloads";
 import { MushafStatusBadge } from "@/components/app/MushafStatusBadge";
 import { OrnamentStrip } from "@/components/app/Ornament";
 import { BusyLabel } from "@/components/app/SatrLoader";
@@ -16,7 +17,6 @@ import {
   ApiError,
   duplicateMushaf,
   galleryCoordinatesUrl,
-  galleryLinesZipUrl,
   queryKeys,
   useGallery,
   useSession,
@@ -410,15 +410,17 @@ function GalleryCard({ item }: { item: GalleryItem }) {
             <Download className="h-[13px] w-[13px]" aria-hidden="true" />
             JSON
           </a>
-          <a
-            href={galleryLinesZipUrl(item.id)}
-            download
-            title={t("gallery.downloadZip")}
+          {/* The zips come in several copies, so they are picked on the mushaf's page. */}
+          <Link
+            to="/gallery/$mushafId"
+            params={{ mushafId: item.id }}
+            hash={GALLERY_DOWNLOADS_ID}
+            title={t("gallery.detail.downloads")}
             className={download}
           >
             <Download className="h-[13px] w-[13px]" aria-hidden="true" />
             {t("gallery.cardZip")}
-          </a>
+          </Link>
           {item.is_owner ? (
             // You cannot usefully copy something into the account it is already
             // in: offer the way in to the real thing instead.

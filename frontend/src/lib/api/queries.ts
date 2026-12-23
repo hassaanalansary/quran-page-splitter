@@ -5,6 +5,12 @@ import { useTranslation } from "react-i18next";
 import { baseLanguage } from "@/i18n/config";
 
 import { getSession } from "./auth";
+import {
+  listExports,
+  listGalleryExports,
+  type GalleryExports,
+  type MushafExports,
+} from "./exports";
 import { GALLERY_PAGE_SIZE, getGalleryItem, listGallery, type GalleryQuery } from "./gallery";
 import { getGalleryPage, getSamplePage, listGalleryPages } from "./galleryPages";
 import { ApiError } from "./http";
@@ -23,12 +29,14 @@ export const queryKeys = {
   galleryNewest: (limit: number) => ["gallery", "newest", limit] as const,
   galleryPages: (id: string) => ["gallery", id, "pages"] as const,
   galleryPage: (id: string, pageNumber: number) => ["gallery", id, "page", pageNumber] as const,
+  galleryExports: (id: string) => ["gallery", id, "exports"] as const,
   samplePage: ["gallery", "sample-page"] as const,
   mushaf: (id: string) => ["mushaf", id] as const,
   templates: (id: string) => ["mushaf", id, "templates"] as const,
   processedPages: (id: string) => ["mushaf", id, "processed-pages"] as const,
   runs: (id: string) => ["mushaf", id, "runs"] as const,
   processJob: (id: string) => ["mushaf", id, "process-job"] as const,
+  exports: (id: string) => ["mushaf", id, "exports"] as const,
   stats: (id: string) => ["mushaf", id, "stats"] as const,
   activity: (id: string) => ["mushaf", id, "activity"] as const,
   qiraat: (lang: string) => ["qiraat", lang] as const,
@@ -96,6 +104,29 @@ export function useProcessJob(id: string, intervalMs = 1000) {
     // A poll is the point — never serve it from cache.
     staleTime: 0,
     refetchOnWindowFocus: true,
+  });
+}
+
+/** How often a page asks again while an export runs. A page of it takes about a second. */
+const EXPORTS_POLL_MS = 2000;
+
+/** The mushaf's export copies and the exports being made, polled while one runs. */
+export function useExports(id: string) {
+  return useQuery<MushafExports>({
+    queryKey: queryKeys.exports(id),
+    queryFn: ({ signal }) => listExports(id, signal),
+    refetchInterval: (query) => (query.state.data?.running.length ? EXPORTS_POLL_MS : false),
+    staleTime: 0,
+  });
+}
+
+/** The same for a published mushaf's gallery page. Works signed out. */
+export function useGalleryExports(id: string) {
+  return useQuery<GalleryExports>({
+    queryKey: queryKeys.galleryExports(id),
+    queryFn: ({ signal }) => listGalleryExports(id, signal),
+    refetchInterval: (query) => (query.state.data?.running.length ? EXPORTS_POLL_MS : false),
+    staleTime: 0,
   });
 }
 

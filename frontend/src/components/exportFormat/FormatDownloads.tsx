@@ -57,6 +57,7 @@ export function FormatWhere() {
       />
       <FormatParagraph text={t("exportFormat.where.http")} />
       <CodeBlock code={HTTP_SAMPLE} label={t("exportFormat.where.httpLabel")} />
+      <FormatParagraph text={t("exportFormat.where.copies")} />
     </FormatSection>
   );
 }

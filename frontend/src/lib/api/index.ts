@@ -8,6 +8,7 @@ export * from "./mushafs";
 export * from "./suras";
 export * from "./qiraat";
 export * from "./pages";
+export * from "./exports";
 export * from "./processing";
 export * from "./queries";
 export * from "./calibration";

@@ -1,10 +1,12 @@
 // English translation catalog. This object's shape is the source of truth for
 // translation keys (see i18next.d.ts) — `ar.ts` must mirror it exactly, which
 // TypeScript enforces via `const ar: typeof en`.
+import { exportsEn } from "./exports.en";
 import { wordPlaybackEn } from "./word-playback.en";
 
 export const en = {
   wordPlayback: wordPlaybackEn,
+  exports: exportsEn,
   common: {
     appName: "SATR",
     save: "Save",
@@ -248,16 +250,15 @@ export const en = {
         "One rectangle per aya segment, for highlighting, audio sync and jumping to a verse.",
       downloadJson: "Download JSON",
       imagesTitle: "Line images",
-      imagesBody:
-        "{{count}} transparent PNGs, one per line, padded to a shared size per page so lines scale together.",
+      imagesBody: "One transparent PNG per line, to lay out and recolour as you like.",
       downloadImages: "Download images",
       fullTitle: "Words, marks & maps",
-      fullBody:
-        "Every word box, every blob with its role and mark type, and per-line pixel maps. Built while it downloads.",
+      fullBody: "Every word box, every blob with its role and mark type, and per-line pixel maps.",
       downloadFull: "Build & download",
       formatLink: "What's in these files",
       openViewer: "Open the viewer",
-      noLineImages: "No line images have been exported yet, so that download would be empty.",
+      noLineImages:
+        "This mushaf has not been exported yet, so its line images and its words, marks & maps cannot be downloaded.",
     },
     // Publish controls on your own mushaf
     publish: {
@@ -289,9 +290,8 @@ export const en = {
     download: {
       coordinates: "Aya coordinates (JSON)",
       exportPage: "Words, marks & maps: page {{page}}",
-      exportAll: "Words, marks & maps: whole mushaf",
       linesPage: "Line images: page {{page}} (.zip)",
-      linesAll: "Line images: whole mushaf (.zip)",
+      wholeMushaf: "The whole mushaf's files",
       format: "What's in these files",
     },
     goToSura: "Go to",
@@ -696,6 +696,8 @@ export const en = {
         "The owner of a mushaf has the same three on its {{tab}} tab, and the {{step}} step has {{download}} for the page in hand.",
       http: "Over HTTP, a published mushaf needs no sign-in. `{id}` is the id in its gallery address, `/gallery/{id}`.",
       httpLabel: "The download addresses",
+      copies:
+        "A whole mushaf's `lines.zip` and `export.zip` are made ahead, in one copy for each line image size and resolution it was exported with. Without `size` and `dpi` the address leads to the newest copy. `size` takes the values of `png_size`, and `dpi` those of `png_dpi`. It answers `404` when there is no such copy. The address redirects to the file, so let your client follow redirects.",
     },
     coordinates: {
       title: "`coordinates.json`",
@@ -896,8 +898,9 @@ export const en = {
       sizeTitle: "Size and time",
       pageSize:
         "A page holds about a thousand blobs, so its file is a few hundred kilobytes before compression.",
-      time: "The export is written while it downloads: a page starts arriving at once, and a whole mushaf with images and maps takes a few minutes.",
-      smaller: "For a smaller, faster download, add `images=false` and `maps=false`.",
+      time: "One page's export is made when you ask for it. A whole mushaf's is made ahead, and can be hundreds of megabytes.",
+      smaller:
+        "For a smaller download of one page, add `images=false` and `maps=false`. A whole mushaf's export always has both.",
     },
   },
   bundle: {
@@ -2384,7 +2387,6 @@ export const en = {
     kv_path: "path",
     kv_naming: "naming",
     ex_exportAll: "Export all lines",
-    ex_exporting: "Exporting… {{done}}/{{total}}",
     ex_reviewedBtn: "Reviewed · {{count}}",
     ex_jsonTitle: "Aya coordinates · JSON",
     ex_ready: "Ready",
@@ -2394,7 +2396,6 @@ export const en = {
     kv_perAya: "per aya",
     kv_rect: "rect",
     ex_downloadJson: "Download JSON ↓",
-    ex_downloadZip: "Download all PNGs ↓ zip",
     ex_sizeLabel: "Line image size",
     ex_size_box: "Each line's own box",
     ex_size_boxHelp:
@@ -2408,8 +2409,6 @@ export const en = {
     ex_size_tight_uniform: "Tight, then same size across the page",
     ex_size_tight_uniformHelp:
       "Cuts each line tight to its ink first, then pads every line of the page out to the tallest of those with transparent space above and below — one size per page, with no more space than the ink needs.",
-    ex_sizeReexport:
-      "Applies to future exports — re-export a page to change images already written.",
     ex_sizeFailed: "Could not change the line image size.",
     ex_dpiLabel: "Line image resolution",
     ex_dpi_300: "300 DPI",
@@ -2426,22 +2425,6 @@ export const en = {
     ex_reviewWarn:
       "Final line-PNG export is best run after review is complete, so erase strokes and box fixes are baked in.",
     ex_goReview: "Go to Review →",
-    ex_exportedToast: "Exported line PNGs for {{count}} page(s).",
-    ex_noReviewed: "No reviewed pages to export.",
-    ex_noProcessed: "No processed pages to export.",
-    ex_exportFailed: "Export failed.",
-    ex_runProgress: "Exporting line images — {{done}} / {{total}} pages",
-    ex_runNote:
-      "It runs in the background: carry on anywhere in the app. Closing or reloading the browser tab stops it.",
-    ex_runStopping: "Stopping after the page in hand…",
-    ex_runStop: "Stop",
-    ex_runStopped: "Export stopped after {{done}} of {{total}} pages.",
-    ex_runSomeFailed: "Exported {{done}} of {{total}} pages. These failed: {{pages}}.",
-    ex_runFailedMore: "{{pages}} and {{count}} more",
-    ex_runGaveUp:
-      "Export stopped after {{done}} of {{total}} pages: several pages in a row failed.",
-    ex_runBusy: "A line export is already running — wait for it, or stop it from its notice.",
-    ex_runElsewhere: "Another mushaf's lines are exporting; this one can start once that ends.",
     ex_fullTitle: "Words, marks & pixel maps · ZIP",
     ex_fullPill: "{{count}} calibrated",
     ex_fullWordsOnly: "Word boxes only",
@@ -2451,11 +2434,8 @@ export const en = {
     ex_fullAllConfirmed: "Every calibrated page is confirmed.",
     ex_fullNone:
       "No page calibrated yet: the export still carries every line, aya and word box, without blobs.",
-    ex_fullImages: "Include the line images",
-    ex_fullMaps: "Include the pixel maps (which word, which blob)",
-    ex_fullDownload: "Download full export ↓ zip",
     ex_fullHelp:
-      "Every blob with its class (body, mark, ornament, symbol) and a mark's type, every word with its aya and box, in page and line-PNG pixels. Made while it downloads: a whole mushaf can take a few minutes.",
+      "Every blob with its class (body, mark, ornament, symbol) and a mark's type, every word with its aya and box, in page and line-PNG pixels.",
     kv_spaces: "coordinates",
     kv_perWord: "per word",
     kv_perBlob: "per blob",

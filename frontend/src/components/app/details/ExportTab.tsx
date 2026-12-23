@@ -1,29 +1,33 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { BundlePanel } from "@/components/app/details/BundlePanel";
 import { PublishPanel } from "@/components/app/details/PublishPanel";
-import { Checkbox } from "@/components/ui/checkbox";
+import { ExportCopyList } from "@/components/exports/ExportCopyList";
+import { ExportProgress } from "@/components/exports/ExportProgress";
+import { LastExportFailure } from "@/components/exports/LastExportFailure";
+import { LinePngSettingsPicker } from "@/components/exports/LinePngSettingsPicker";
+import { useExportEnd } from "@/hooks/use-export-end";
 import {
   ApiError,
+  cancelExport,
   coordinatesUrl,
-  exportUrl,
-  LINE_PNG_DPIS,
-  LINE_PNG_SIZES,
-  linesZipUrl,
   queryKeys,
+  startExport,
   updateMushaf,
   useCalibrationPages,
+  useExports,
+  type ExportCopy,
+  type ExportJob,
   type LinePngDpi,
   type LinePngSize,
   type MushafDetail,
   type MushafStats,
   type PageSummary,
 } from "@/lib/api";
-import { startLinesExport, stopLinesExport, useLinesExport } from "@/lib/linesExport";
 
 const PRIMARY =
   "inline-flex h-10 cursor-pointer items-center justify-center rounded-control bg-lapis px-4 text-[13.5px] font-semibold text-on-lapis no-underline transition-colors hover:bg-lapis/90 disabled:cursor-not-allowed disabled:opacity-50";
@@ -98,9 +102,7 @@ export function ExportTab({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  // Runs app-wide, so it is still here when the tab is opened again mid-run.
-  const run = useLinesExport();
-  const runHere = run?.mushafId === mushaf.id ? run : null;
+  const { data: exports } = useExports(mushaf.id);
 
   const pngSize = useMutation({
     mutationFn: (value: LinePngSize) => updateMushaf(mushaf.id, { line_png_size: value }),
@@ -113,6 +115,26 @@ export function ExportTab({
     onError: (e) => toast.error(e instanceof ApiError ? e.message : t("details.ex_dpiFailed")),
   });
 
+  const refreshExports = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.exports(mushaf.id) });
+  const start = useMutation({
+    mutationFn: (reviewedOnly: boolean) => startExport(mushaf.id, reviewedOnly),
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : t("exports.startFailed")),
+    onSettled: refreshExports,
+  });
+  const stop = useMutation({
+    mutationFn: (job: ExportJob) => cancelExport(mushaf.id, job.id),
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : t("exports.stopFailed")),
+    onSettled: refreshExports,
+  });
+  useExportEnd(exports, (job) => {
+    if (job?.state === "completed") toast.success(t("exports.done"));
+    if (job?.state === "cancelled") toast.info(t("exports.stopped"));
+    // Everything under the mushaf's key: the counts, the activity, and the pages, whose
+    // line images were written anew.
+    queryClient.invalidateQueries({ queryKey: queryKeys.mushaf(mushaf.id) });
+  });
+
   const processed = summaries ?? [];
   const reviewedPages = processed.filter((s) => s.reviewed);
   const linesCut = stats?.lines_cut ?? 0;
@@ -120,14 +142,8 @@ export function ExportTab({
   const ayat = stats?.ayat_found ?? 0;
   const pngShare = linesCut > 0 ? Math.min(1, exported / linesCut) : 0;
 
-  function exportAll(onlyReviewed: boolean) {
-    const targets = (onlyReviewed ? reviewedPages : processed).map((s) => s.page_number);
-    if (targets.length === 0) {
-      toast.info(onlyReviewed ? t("details.ex_noReviewed") : t("details.ex_noProcessed"));
-      return;
-    }
-    void startLinesExport({ mushafId: mushaf.id, pages: targets, queryClient });
-  }
+  // The settings are saved on the mushaf, and an export reads them from there.
+  const cannotStart = start.isPending || pngSize.isPending || pngDpi.isPending;
 
   return (
     <div className="flex flex-wrap items-start gap-6">
@@ -154,90 +170,17 @@ export function ExportTab({
             ]}
           />
 
-          {/* Line PNG size. Persisted on the mushaf rather than asked per export,
-              so a mushaf cannot end up half one size and half another. */}
-          <fieldset className="m-0 flex flex-col gap-2 rounded-card border border-rule bg-sheet p-3.5">
-            <legend className="float-left mb-1.5 w-full text-[14px] font-semibold">
-              {t("details.ex_sizeLabel")}
-            </legend>
-            <div role="radiogroup" className="flex flex-col gap-1.5">
-              {LINE_PNG_SIZES.map((size) => (
-                <label
-                  key={size}
-                  className={`flex cursor-pointer items-start gap-2.5 rounded-control border px-3 py-2.5 ${
-                    mushaf.line_png_size === size
-                      ? "border-lapis bg-lapis-wash"
-                      : "border-rule-2 bg-card"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="line-png-size"
-                    checked={mushaf.line_png_size === size}
-                    disabled={pngSize.isPending}
-                    onChange={() => pngSize.mutate(size)}
-                    className="mt-0.5 h-4 w-4 flex-none cursor-pointer accent-lapis"
-                  />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-[13.5px] font-semibold">
-                      {t(`details.ex_size_${size}`)}
-                    </span>
-                    <span className="text-[12.5px] leading-snug text-ink-3">
-                      {t(`details.ex_size_${size}Help`)}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {exported > 0 && (
-              <span className="text-[12.5px] leading-snug text-ink-3">
-                {t("details.ex_sizeReexport")}
-              </span>
-            )}
-          </fieldset>
-
-          {/* Line PNG resolution, kept on the mushaf like the size and for the same
-              reason. The page is worked on at 300 DPI whichever is chosen; only the
-              finished line is scaled down. */}
-          <fieldset className="m-0 flex flex-col gap-2 rounded-card border border-rule bg-sheet p-3.5">
-            <legend className="float-left mb-1.5 w-full text-[14px] font-semibold">
-              {t("details.ex_dpiLabel")}
-            </legend>
-            <div role="radiogroup" className="flex flex-col gap-1.5">
-              {LINE_PNG_DPIS.map((dpi) => (
-                <label
-                  key={dpi}
-                  className={`flex cursor-pointer items-start gap-2.5 rounded-control border px-3 py-2.5 ${
-                    mushaf.line_png_dpi === dpi
-                      ? "border-lapis bg-lapis-wash"
-                      : "border-rule-2 bg-card"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="line-png-dpi"
-                    checked={mushaf.line_png_dpi === dpi}
-                    disabled={pngDpi.isPending}
-                    onChange={() => pngDpi.mutate(dpi)}
-                    className="mt-0.5 h-4 w-4 flex-none cursor-pointer accent-lapis"
-                  />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-[13.5px] font-semibold">
-                      {t(`details.ex_dpi_${dpi}`)}
-                    </span>
-                    <span className="text-[12.5px] leading-snug text-ink-3">
-                      {t(`details.ex_dpi_${dpi}Help`)}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {exported > 0 && (
-              <span className="text-[12.5px] leading-snug text-ink-3">
-                {t("details.ex_sizeReexport")}
-              </span>
-            )}
-          </fieldset>
+          {/* Saved on the mushaf rather than asked per export: a page exported on its
+              own, in Finalize, then matches the rest. */}
+          <LinePngSettingsPicker
+            audience="owner"
+            size={mushaf.line_png_size}
+            dpi={mushaf.line_png_dpi}
+            onSizeChange={(size) => pngSize.mutate(size)}
+            onDpiChange={(dpi) => pngDpi.mutate(dpi)}
+            disabled={pngSize.isPending || pngDpi.isPending}
+            note={exports?.copies.length ? t("exports.sizeNote") : undefined}
+          />
 
           {processed.length > 0 && reviewedPages.length < processed.length && (
             <div className="flex items-start gap-2.5 rounded-lg bg-warn-wash px-3.5 py-[11px] text-[13.5px] leading-[1.45] text-warn-text">
@@ -265,44 +208,30 @@ export function ExportTab({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={!!run || reviewedPages.length === 0}
-              onClick={() => exportAll(true)}
+              disabled={cannotStart || reviewedPages.length === 0}
+              onClick={() => start.mutate(true)}
               className={PRIMARY}
             >
               {t("details.ex_reviewedBtn", { count: reviewedPages.length })}
             </button>
             <button
               type="button"
-              disabled={!!run || processed.length === 0}
-              onClick={() => exportAll(false)}
+              disabled={cannotStart || processed.length === 0}
+              onClick={() => start.mutate(false)}
               className={SECONDARY}
             >
-              {runHere
-                ? t("details.ex_exporting", { done: runHere.done, total: runHere.total })
-                : t("details.ex_exportAll")}
+              {t("details.ex_exportAll")}
             </button>
-            {runHere && !runHere.stopping && (
-              <button type="button" onClick={stopLinesExport} className={SECONDARY}>
-                {t("details.ex_runStop")}
-              </button>
-            )}
-            {/* Pull the PNGs out of media/ in one go, saved wherever the browser asks. */}
-            {exported > 0 && !runHere && (
-              <a href={linesZipUrl(mushaf.id)} download className={SECONDARY}>
-                {t("details.ex_downloadZip")}
-              </a>
-            )}
           </div>
-          {run && (
-            <span className="text-[12.5px] leading-snug text-ink-3">
-              {runHere
-                ? runHere.stopping
-                  ? t("details.ex_runStopping")
-                  : t("details.ex_runNote")
-                : t("details.ex_runElsewhere")}
-            </span>
+          {exports && (
+            <>
+              <LastExportFailure latest={exports.latest} />
+              <ExportProgress running={exports.running} onStop={(job) => stop.mutate(job)} />
+            </>
           )}
         </ExportSection>
+
+        {exports && <ExportCopies copies={exports.copies} />}
 
         <ExportSection
           title={t("details.ex_jsonTitle")}
@@ -339,6 +268,28 @@ export function ExportTab({
   );
 }
 
+/** The copies ready to download, each one a pair of zips made with its own settings. */
+function ExportCopies({ copies }: { copies: ExportCopy[] }) {
+  const { t } = useTranslation();
+  return (
+    <ExportSection
+      title={t("exports.title")}
+      pill={
+        copies.length === 0
+          ? { label: t("exports.none"), tone: "plain" }
+          : copies.every((copy) => copy.is_outdated)
+            ? { label: t("exports.outdated"), tone: "warn" }
+            : { label: t("exports.count", { number: copies.length }), tone: "done" }
+      }
+    >
+      <p className="m-0 text-[13.5px] leading-normal text-ink-2">
+        {copies.length > 0 ? t("exports.copiesBody") : t("exports.noneBody")}
+      </p>
+      {copies.length > 0 && <ExportCopyList copies={copies} />}
+    </ExportSection>
+  );
+}
+
 /**
  * The full data export (schema mushaf-export/v2): every line, aya, word and blob — each
  * blob with its class and, for a mark, its type — in page pixels and in each line PNG's
@@ -348,8 +299,6 @@ export function ExportTab({
 function FullExport({ mushafId }: { mushafId: string }) {
   const { t } = useTranslation();
   const { data: states } = useCalibrationPages(mushafId);
-  const [images, setImages] = useState(true);
-  const [maps, setMaps] = useState(true);
   const confirmed = (states ?? []).filter((row) => row.confirmed_revision !== null).length;
   const drafts = (states ?? []).filter(
     (row) => row.processed && row.confirmed_revision === null,
@@ -381,22 +330,9 @@ function FullExport({ mushafId }: { mushafId: string }) {
           [t("details.kv_maps"), "words + blobs PNG"],
         ]}
       />
-      <div className="flex flex-col gap-2">
-        <label className="flex cursor-pointer items-center gap-2.5 text-[14px]">
-          <Checkbox checked={images} onCheckedChange={(value) => setImages(value === true)} />
-          {t("details.ex_fullImages")}
-        </label>
-        <label className="flex cursor-pointer items-center gap-2.5 text-[14px]">
-          <Checkbox checked={maps} onCheckedChange={(value) => setMaps(value === true)} />
-          {t("details.ex_fullMaps")}
-        </label>
-      </div>
-      <div className="flex flex-col items-start gap-1.5">
-        <a href={exportUrl(mushafId, { images, maps })} download className={PRIMARY}>
-          {t("details.ex_fullDownload")}
-        </a>
-        <p className="m-0 text-[12.5px] leading-snug text-ink-3">{t("details.ex_fullHelp")}</p>
-      </div>
+      <p className="m-0 text-[12.5px] leading-snug text-ink-3">
+        {t("details.ex_fullHelp")} {t("exports.inEachCopy", { title: t("exports.title") })}
+      </p>
     </ExportSection>
   );
 }
