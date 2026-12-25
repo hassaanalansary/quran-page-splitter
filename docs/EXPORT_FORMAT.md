@@ -109,8 +109,9 @@ export):
 Whatever the size, the width is always the text column.
 
 Line images are written at the mushaf's *Line image resolution*: 300, 200 or 150 dpi
-(`png_dpi` in a full export). At 200 dpi a PNG is two thirds as wide and as tall as at
-300. The page itself is always measured at 300 dpi.
+(`png_dpi` in a full export). One page's images, downloaded on their own, are always
+300. At 200 dpi a PNG is two thirds as wide and as tall as at 300. The page itself is
+always measured at 300 dpi.
 
 A text or besmella line holds its ink in its transparency: every pixel is black, and how
 opaque it is says how much ink is there. Draw it in any colour you like, which is all a

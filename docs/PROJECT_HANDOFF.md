@@ -284,6 +284,7 @@ logical page number.
 | GET | `/mushafs/{id}/coordinates` | aya coordinates, `aya-bbox/v1` |
 | GET, POST | `/mushafs/{id}/exports` | the stored export copies and the exports running; start an export job |
 | POST | `/mushafs/{id}/exports/{job_id}/cancel` | stop one export |
+| DELETE | `/mushafs/{id}/exports/{copy_id}` | delete one stored copy, with both its zips |
 | GET | `/mushafs/{id}/lines.zip` | the line PNGs: a redirect to the newest copy, or the one `size` and `dpi` name; with `page`, that page's, made on request |
 | GET | `/mushafs/{id}/export.zip` | the full data export, `mushaf-export/v2` ([EXPORT_FORMAT.md](EXPORT_FORMAT.md)), served the same way |
 | GET | `/mushafs/{id}/bundle` | the work bundle, `mushaf-work/v2`: the work without the PDF, which it names by its hash |

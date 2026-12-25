@@ -9,8 +9,9 @@
                                               ─▶ copies          store the zips and their row
 
 ==================  =====================================================================
-``settings``        the choice a copy is made with: the line images' size and resolution
-``render_page``     one page's line images, cut and written as PNG bytes; stores nothing
+``settings``        the choice a copy is made with: the line images' size and resolution;
+                    and the one resolution of the loose line images, 300 DPI
+``render_page``     one page's line images, cut once, written as PNG bytes; stores nothing
 ``export_page``     the line images the viewer and Finalize show, stored on their lines
 ``data_zip``        ``export.zip`` (mushaf-export/v2), page by page
 ``write_copy``      both zips of one copy, in a folder of the job's own

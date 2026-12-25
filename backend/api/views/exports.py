@@ -1,4 +1,5 @@
-"""A mushaf's export copies, for its owner: list them, make one, stop one being made.
+"""A mushaf's export copies, for its owner: list them, make one, stop one being made,
+delete one.
 
 The gallery's own endpoints, for visitors, are in ``api.views.gallery`` with everything
 else that needs no session. They answer with the schemas below.
@@ -15,7 +16,7 @@ from accounts.models import User
 from api.auth import current_user
 from api.models import LinePngDpiChoices, LinePngSizeChoices, Mushaf
 from api.services import mushaf as mushaf_service
-from api.services.exports.copies import find_export_copy
+from api.services.exports.copies import delete_export_copy, find_export_copy
 from api.services.exports.data_zip import build_data_zip_of_page
 from api.services.exports.describe import describe_exports_of_mushaf, serialize_export_job
 from api.services.jobs.cancellation import request_export_cancellation
@@ -96,6 +97,14 @@ def cancel_export(request: HttpRequest, mushaf_id: uuid.UUID, job_id: uuid.UUID)
     no longer running."""
     mushaf = mushaf_service.get_mushaf(mushaf_id, user=current_user(request))
     return serialize_export_job(request_export_cancellation(mushaf.id, job_id))
+
+
+@router.delete("/{mushaf_id}/exports/{copy_id}", response={204: None})
+def delete_export(request: HttpRequest, mushaf_id: uuid.UUID, copy_id: uuid.UUID) -> tuple[int, None]:
+    """Delete one finished copy, a visitor's too, with both its zips. The other copies and
+    the line images shown in the app stay."""
+    delete_export_copy(mushaf_service.get_mushaf(mushaf_id, user=current_user(request)), copy_id)
+    return 204, None
 
 
 def redirect_to_copy(

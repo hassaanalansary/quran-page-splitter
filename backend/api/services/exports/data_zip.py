@@ -31,7 +31,7 @@ from api.services.data_export import (
     summarize_page_document,
 )
 from api.services.export import make_download_filename_stem
-from api.services.exports.settings import read_export_settings_of_mushaf
+from api.services.exports.settings import read_settings_of_stored_line_pngs
 
 #: JSON compresses tenfold; PNGs are compressed already, so they are only wrapped.
 JSON_LEVEL, PNG_LEVEL = 6, 1
@@ -76,7 +76,7 @@ def build_data_zip_of_page(
     if page is None:
         raise HttpError(404, i18n.t("page_not_found", page=page_number))
     buffer = io.BytesIO()
-    context = load_export_context(mushaf, read_export_settings_of_mushaf(mushaf))
+    context = load_export_context(mushaf, read_settings_of_stored_line_pngs(mushaf))
     writer = DataZipWriter(buffer, context, images=images, maps=maps)
     writer.add_page(page)
     writer.finish()

@@ -91,7 +91,7 @@ from api.services.blob_contents import (
     is_mark_named_by_person,
 )
 from api.services.calibration_cuts import cut_fits_blob, piece_of_word, word_of_each_cut_pixel
-from api.services.exports.settings import ExportSettings, read_export_settings_of_mushaf
+from api.services.exports.settings import ExportSettings, read_settings_of_stored_line_pngs
 from core.imaging.ink_alpha import (
     WORKING_DPI,
     is_ink_alpha_png,
@@ -779,7 +779,7 @@ def build_page_document(mushaf: Mushaf, page: Page) -> Doc:
     """One page's ``mushaf-export/v2`` document on its own, as ``pages/page-NNNN.json``
     holds it in the zip: no line images, no maps. For the public viewer, which draws
     exactly what a download would carry."""
-    context = load_export_context(mushaf, read_export_settings_of_mushaf(mushaf))
+    context = load_export_context(mushaf, read_settings_of_stored_line_pngs(mushaf))
     document, _files = build_page_and_files(context, page, images=False, maps=False)
     return document
 

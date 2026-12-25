@@ -8,6 +8,7 @@ in production, the media folder anywhere else.
 from __future__ import annotations
 
 import logging
+import uuid
 from pathlib import Path
 
 from django.core.files import File
@@ -95,6 +96,16 @@ def put_copy_in_place(copy: MushafExport, *, replace: bool) -> MushafExport | No
         copy.exported_at = timezone.now()
         copy.save(force_insert=True)
         return existing
+
+
+def delete_export_copy(mushaf: Mushaf, copy_id: uuid.UUID) -> None:
+    """Delete one of the mushaf's copies: its row, then its two files, so that no row is
+    ever left pointing at a deleted file. 404 when it is not there, or no longer."""
+    copy = MushafExport.objects.filter(mushaf=mushaf, pk=copy_id).first()
+    # Counted, not assumed: an export that ended this moment may have replaced the copy.
+    if copy is None or not MushafExport.objects.filter(pk=copy.pk).delete()[0]:
+        raise HttpError(404, i18n.t("export_copy_gone"))
+    delete_files_of_copy(copy)
 
 
 def delete_files_of_copy(copy: MushafExport) -> None:

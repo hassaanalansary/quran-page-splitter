@@ -1,7 +1,7 @@
 // A mushaf's export copies: `lines.zip` and `export.zip` made once by a job, stored, and
 // downloaded from then on. Each choice of line image size and DPI has a copy of its own.
 // See backend/api/services/exports/.
-import { apiGet, apiJson } from "./http";
+import { apiDelete, apiGet, apiJson } from "./http";
 import {
   PROCESS_JOB_DONE,
   type LinePngDpi,
@@ -74,6 +74,11 @@ export function startExport(mushafId: string, reviewedOnly: boolean): Promise<Ex
 
 export function cancelExport(mushafId: string, jobId: string): Promise<ExportJob> {
   return apiJson<ExportJob>("POST", `/api/mushafs/${mushafId}/exports/${jobId}/cancel`);
+}
+
+/** Delete one finished copy, with both its zips. */
+export function deleteExportCopy(mushafId: string, copyId: string): Promise<void> {
+  return apiDelete(`/api/mushafs/${mushafId}/exports/${copyId}`);
 }
 
 /** The copies of a published mushaf. Works signed out. */

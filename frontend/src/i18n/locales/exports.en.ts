@@ -10,6 +10,16 @@ export const exportsEn = {
   copiesBody:
     "Each line image size and resolution has a copy of its own. Exporting again with the same two replaces its copy.",
   sizeNote: "Applies to the next export. Copies already made stay as they are.",
+  dpiNote:
+    "This is for the files to download. The line images shown in the app are always 300 DPI.",
+  deleteTitle: "Delete this copy?",
+  deleteBody:
+    "{{settings}}: both zip files are deleted, and links to them stop working. The line images shown in the app stay.",
+  deleteOnlyPublic:
+    "It is the only copy, so gallery visitors will have no line images or full export to download until there is a new one.",
+  deleteConfirm: "Delete copy",
+  deleted: "Copy deleted.",
+  deleteFailed: "Could not delete the copy.",
   queued: "Waiting for its turn",
   queuedBehind: "Waiting for its turn, with {{ahead}} ahead of it",
   pages: "{{done}} of {{total}} pages",

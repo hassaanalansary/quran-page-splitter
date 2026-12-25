@@ -10,7 +10,8 @@
 ==============  =========================================  ==============================
 Settings        the ones saved on the mushaf               chosen for this export
 Pages           the reviewed ones, or every processed one  the reviewed ones
-Line images     also stored for the viewer and Finalize    left as the owner exported them
+Line images     also stored, at 300 DPI, for the viewer    left as the owner exported them
+                and Finalize
 A copy exists   it is replaced                             refused: that copy is offered
 ==============  =========================================  ==============================
 
@@ -43,8 +44,8 @@ from api.models import (
 from api.services import activity
 from api.services.exports.copies import save_export_copy
 from api.services.exports.export_page import store_line_pngs
-from api.services.exports.render_page import render_page_lines
-from api.services.exports.settings import ExportSettings, read_export_settings_of_mushaf
+from api.services.exports.render_page import cut_page_lines, encode_page_lines
+from api.services.exports.settings import STORED_LINE_PNG_DPI, ExportSettings, read_export_settings_of_mushaf
 from api.services.exports.source_version import compute_source_version
 from api.services.exports.write_copy import ExportCopyWriter
 from api.services.jobs.admission import refuse_if_queue_is_full
@@ -208,9 +209,11 @@ def write_pages_of_export(job: ProcessJob, writer: ExportCopyWriter, settings: E
         if page is None:
             continue  # deleted while the export ran
         try:
-            rendered = render_page_lines(job.mushaf, page, settings)
+            cut_page = cut_page_lines(job.mushaf, page, settings.line_png_size)
+            rendered = encode_page_lines(cut_page, settings.line_png_dpi)
             if job.params["store_line_images"]:
-                store_line_pngs(page, rendered)
+                is_stored_dpi = settings.line_png_dpi == STORED_LINE_PNG_DPI
+                store_line_pngs(page, rendered if is_stored_dpi else encode_page_lines(cut_page, STORED_LINE_PNG_DPI))
             writer.add_page(page, rendered)
         except Exception:
             # The error itself settles the job, in execution.execute_job.

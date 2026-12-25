@@ -206,6 +206,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "There is no export copy to download yet. Export the mushaf first.",
         "ar": "لا توجد نسخة مُصدَّرة للتنزيل بعد. صدِّر المصحف أولًا.",
     },
+    "export_copy_gone": {
+        "en": "This export copy is no longer there.",
+        "ar": "لم تعد هذه النسخة موجودة.",
+    },
     "export_not_running": {
         "en": "This export is no longer running.",
         "ar": "لم يعد هذا التصدير قيد التشغيل.",

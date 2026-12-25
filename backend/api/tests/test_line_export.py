@@ -14,6 +14,7 @@ from django.core.management import call_command
 from django.test import Client, SimpleTestCase, override_settings
 from PIL import Image
 
+from accounts.models import User
 from api.models import (
     ActivityEvent,
     ActivityTypeChoices,
@@ -134,12 +135,21 @@ class ExportCopyTests(LineExportTestCase):
         self.assertEqual(copy.lines_zip.name, f"{folder}/مصحف-المدينة-box-200dpi-lines.zip")
         self.assertEqual(copy.data_zip.name, f"{folder}/مصحف-المدينة-box-200dpi-export.zip")
 
-    def test_the_owners_export_also_renews_the_images_the_viewer_shows(self):
+    def test_the_owners_export_also_renews_the_images_the_viewer_shows_at_300_dpi(self):
         self.choose(line_png_dpi=150)
         self.export()
-        for line in Line.objects.filter(page__mushaf=self.mushaf):
+        with MushafExport.objects.get().lines_zip.open("rb") as handle, zipfile.ZipFile(handle) as lines_zip:
+            copied = [Image.open(io.BytesIO(lines_zip.read(name))).size for name in lines_zip.namelist()]
+        self.assertEqual(copied, [(200, 25), (200, 30)])
+        shown = []
+        for line in Line.objects.filter(page__mushaf=self.mushaf).order_by("page__page_number"):
             with line.line_png.open("rb") as handle:
-                self.assertEqual(Image.open(io.BytesIO(handle.read())).size[0], 200)
+                shown.append(Image.open(handle).size)
+        self.assertEqual(shown, [(400, 50), (400, 60)])
+        # What the viewer reads with them describes the 300 DPI images, not the copy.
+        page = self.visitor.get(self.url("pages/1", "gallery")).json()["page"]
+        png = page["lines"][0]["png"]
+        self.assertEqual((page["png_dpi"], png["size"], png["outdated"]), (300, [400, 50], False))
         event = ActivityEvent.objects.get(mushaf=self.mushaf, type=ActivityTypeChoices.LINES_EXPORTED)
         self.assertEqual(event.payload, {"pages": 2, "line_png_size": "box", "line_png_dpi": 150})
 
@@ -168,14 +178,14 @@ class ExportCopyTests(LineExportTestCase):
         self.assertEqual(len(self.list_stored_files()), 4)
 
     def test_a_page_that_cannot_be_exported_fails_the_export_and_stores_nothing(self):
-        render = line_export.render_page_lines
+        cut = line_export.cut_page_lines
 
-        def fail_on_page_two(mushaf, page, settings):
+        def fail_on_page_two(mushaf, page, size):
             if page.page_number == 2:
                 raise ValueError("broken page")
-            return render(mushaf, page, settings)
+            return cut(mushaf, page, size)
 
-        with mock.patch("api.services.jobs.kinds.line_export.render_page_lines", side_effect=fail_on_page_two):
+        with mock.patch("api.services.jobs.kinds.line_export.cut_page_lines", side_effect=fail_on_page_two):
             job = self.export()
         self.assertEqual((job["state"], job["stopped_on_page"]), ("error", 2))
         self.assertEqual(self.list_exports()["latest"]["state"], "error")
@@ -195,6 +205,50 @@ class ExportCopyTests(LineExportTestCase):
         mushaf_service.delete_mushaf(self.mushaf.id, user=default_user())
         self.assertFalse(MushafExport.objects.exists())
         self.assertEqual(self.list_stored_files(), [])
+
+
+class DeleteCopyTests(LineExportTestCase):
+    def delete(self, copy: MushafExport, *, client: Client | None = None) -> int:
+        return (client or self.client).delete(self.url(f"exports/{copy.id}")).status_code
+
+    def test_the_owner_deletes_one_copy_and_everything_else_stays(self):
+        self.export()
+        self.choose(line_png_size="tight_uniform")
+        self.export()
+        kept, unwanted = list_export_copies(self.mushaf)
+        self.assertEqual((kept.line_png_size, unwanted.line_png_size), ("tight_uniform", "box"))
+        self.assertEqual(self.delete(unwanted), 204)
+        self.assertEqual(MushafExport.objects.get(), kept)
+        self.assertEqual(sorted(self.list_stored_files()), sorted([kept.lines_zip.name, kept.data_zip.name]))
+        for line in Line.objects.filter(page__mushaf=self.mushaf):
+            self.assertTrue(line.line_png.storage.exists(line.line_png.name))
+        self.assertEqual(self.delete(unwanted), 404)
+
+    def test_with_its_last_copy_gone_the_mushaf_can_be_exported_again(self):
+        self.export()
+        self.assertEqual(self.delete(MushafExport.objects.get()), 204)
+        self.assertEqual(self.list_stored_files(), [])
+        self.assertTrue(self.list_exports("gallery")["visitor_can_export"])
+        self.assertEqual(self.export()["state"], "completed")
+
+    def test_nobody_but_the_owner_deletes_a_copy(self):
+        self.export()
+        copy = MushafExport.objects.get()
+        stranger = Client()
+        stranger.force_login(make_user("stranger@example.com"))
+        self.assertEqual(self.delete(copy, client=self.visitor), 401)
+        self.assertEqual(self.delete(copy, client=stranger), 404)
+        # Nor through another mushaf, one that is theirs.
+        own = Mushaf.objects.create(
+            owner=User.objects.get(email="stranger@example.com"),
+            name="Own",
+            pdf_sha256="x",
+            pdf_page_count=1,
+            last_quran_pdf_page=1,
+        )
+        self.assertEqual(stranger.delete(f"/api/mushafs/{own.id}/exports/{copy.id}").status_code, 404)
+        self.assertEqual(MushafExport.objects.get(), copy)
+        self.assertEqual(len(self.list_stored_files()), 2)
 
 
 class OutdatedCopyTests(LineExportTestCase):
@@ -219,14 +273,14 @@ class OutdatedCopyTests(LineExportTestCase):
         self.assertNotEqual(compute_source_version(self.mushaf), version)
 
     def test_an_edit_made_while_the_export_runs_marks_its_copy(self):
-        render = line_export.render_page_lines
+        cut = line_export.cut_page_lines
 
-        def edit_after_page_one(mushaf, page, settings):
-            rendered = render(mushaf, page, settings)
+        def edit_after_page_one(mushaf, page, size):
+            cut_page = cut(mushaf, page, size)
             Line.objects.filter(page=self.page).update(bbox_h=40)
-            return rendered
+            return cut_page
 
-        with mock.patch("api.services.jobs.kinds.line_export.render_page_lines", side_effect=edit_after_page_one):
+        with mock.patch("api.services.jobs.kinds.line_export.cut_page_lines", side_effect=edit_after_page_one):
             self.export()
         self.assertTrue(self.is_outdated())
 
@@ -266,14 +320,14 @@ class ExportBesideOtherJobsTests(LineExportTestCase):
     def test_an_export_cancelled_on_the_way_stores_no_copy_and_keeps_the_old_one(self):
         self.export(reviewed_only=True)
         old = MushafExport.objects.get()
-        render = line_export.render_page_lines
+        cut = line_export.cut_page_lines
 
-        def cancel_during_page_two(mushaf, page, settings):
+        def cancel_during_page_two(mushaf, page, size):
             if page.page_number == 2:
                 cancel_exports_of_mushaf(mushaf.id)
-            return render(mushaf, page, settings)
+            return cut(mushaf, page, size)
 
-        with mock.patch("api.services.jobs.kinds.line_export.render_page_lines", side_effect=cancel_during_page_two):
+        with mock.patch("api.services.jobs.kinds.line_export.cut_page_lines", side_effect=cancel_during_page_two):
             self.assertEqual(self.export()["state"], "cancelled")
         self.assertEqual(MushafExport.objects.get(), old)
         self.assertEqual(len(self.list_stored_files()), 2)
@@ -289,13 +343,13 @@ class ExportBesideOtherJobsTests(LineExportTestCase):
     def test_an_export_given_up_on_stops_and_stores_nothing(self):
         with mock.patch(LEAVE_QUEUED, side_effect=lambda job, **_: job):
             export = self.export()
-        render = line_export.render_page_lines
+        cut = line_export.cut_page_lines
 
-        def lose_the_heartbeat(mushaf, page, settings):
+        def lose_the_heartbeat(mushaf, page, size):
             record_job_outcome(export["id"], "interrupted")
-            return render(mushaf, page, settings)
+            return cut(mushaf, page, size)
 
-        with mock.patch("api.services.jobs.kinds.line_export.render_page_lines", side_effect=lose_the_heartbeat):
+        with mock.patch("api.services.jobs.kinds.line_export.cut_page_lines", side_effect=lose_the_heartbeat):
             execute_job(export["id"], "test")
         self.assertEqual(ProcessJob.objects.get(pk=export["id"]).state, "interrupted")
         self.assertFalse(MushafExport.objects.exists())

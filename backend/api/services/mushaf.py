@@ -415,8 +415,7 @@ def update_mushaf(mushaf_id: uuid.UUID, fields: dict, *, user: User) -> dict:
         # they were written at until they are exported again.
         mushaf.line_png_size = fields["line_png_size"]
     if "line_png_dpi" in fields and fields["line_png_dpi"] in LinePngDpiChoices.values:
-        # Future exports only, like the size: a page keeps the resolution it was
-        # written at until it is exported again.
+        # Future export copies only. The loose line images are always 300 DPI.
         mushaf.line_png_dpi = fields["line_png_dpi"]
 
     bounds_changed = False

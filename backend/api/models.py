@@ -50,7 +50,8 @@ PAGE_SIZED_PNG_SIZES = frozenset({LinePngSizeChoices.UNIFORM, LinePngSizeChoices
 class LinePngDpiChoices(models.IntegerChoices):
     """The resolution an exported line PNG is written at. Every page is worked on at
     300 DPI whichever is chosen — detection, the editors, every page coordinate; only
-    the finished line image is scaled down to this."""
+    the finished line image is scaled down to this. It is for the files to download: the
+    loose images the app shows (``Line.line_png``) are always written at 300."""
 
     DPI_300 = 300, "300 DPI"
     DPI_200 = 200, "200 DPI"

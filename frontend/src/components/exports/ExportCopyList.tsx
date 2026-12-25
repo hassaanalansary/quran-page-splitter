@@ -1,11 +1,17 @@
-import { Download } from "lucide-react";
+import { Download, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { fmtDate, humanSize } from "@/components/app/details/helpers";
 import { mediaUrl, type ExportCopy } from "@/lib/api";
 
+type Props = {
+  copies: ExportCopy[];
+  /** Given to the owner only. */
+  onDelete?: (copy: ExportCopy) => void;
+};
+
 /** The finished copies, newest first: the settings each was made with, and its two zips. */
-export function ExportCopyList({ copies }: { copies: ExportCopy[] }) {
+export function ExportCopyList({ copies, onDelete }: Props) {
   const { t } = useTranslation();
   return (
     <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
@@ -44,6 +50,16 @@ export function ExportCopyList({ copies }: { copies: ExportCopy[] }) {
               label={t("gallery.detail.fullTitle")}
               bytes={copy.data_zip_bytes}
             />
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => onDelete(copy)}
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-control border border-rule-2 bg-card px-3.5 text-[13.5px] font-semibold text-stop-text transition-colors hover:bg-stop-wash"
+              >
+                <Trash2 className="h-[14px] w-[14px] flex-none" aria-hidden="true" />
+                {t("common.delete")}
+              </button>
+            )}
           </div>
         </li>
       ))}

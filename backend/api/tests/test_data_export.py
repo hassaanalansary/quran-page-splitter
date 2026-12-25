@@ -3,35 +3,34 @@
 Built on the drawn pages of ``test_calibration_api``: every line holds three
 letter-sized rectangles (one word each), a dot over the first and an aya ring. The
 line boxes start at page x 100, which is also where each line's PNG is cut, so a
-PNG's x is the page's less 100 and its y the page's less the line's top.
+PNG's x is the page's less 100 and its y the page's less the line's top. One page's
+export holds the stored line images, which are 300 dpi like the page; ResolutionTests
+covers the other resolutions, which only a whole mushaf's copy has.
 """
 
 import io
 import json
 import uuid
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from unittest import mock
 
 import numpy as np
 from django.test import Client
 from PIL import Image, ImageDraw
 
-from api.models import Line, LinePngSizeChoices, LineWord, Mushaf, VisibilityChoices
+from api.models import Line, LinePngSizeChoices, LineWord, Mushaf, MushafExport, Page, VisibilityChoices
 from api.services import calibration_snapshots as snapshots
 from api.services import editing, pdf
 from api.services.exports import export_page
+from api.services.exports.render_page import cut_page_lines, encode_page_lines
+from api.services.jobs.kinds.line_export import start_line_export_job
 from api.tests.helpers import default_user
 from api.tests.test_calibration_api import BODIES, DOT, FUSED, LINE_TOPS, RING, CalibrationApiTestCase, drawn_pages
 
 
 class ExportTestCase(CalibrationApiTestCase):
-    def setUp(self):
-        super().setUp()
-        # The numbers in these tests are page pixels; at 300 dpi a PNG's pixels are the
-        # same ones. ResolutionTests covers the other resolutions.
-        Mushaf.objects.filter(pk=self.mushaf.pk).update(line_png_dpi=300)
-        self.mushaf.line_png_dpi = 300
-
     def export(self, client: Client | None = None, *, base: str = "mushafs", page: int = 1, **query) -> zipfile.ZipFile:
         """One page's export.zip. The whole mushaf's is made by a job: test_line_export."""
         response = (client or self.client).get(f"/api/{base}/{self.mushaf.id}/export.zip", {"page": page, **query})
@@ -57,8 +56,9 @@ class ExportTestCase(CalibrationApiTestCase):
         dot["decided"] = {"paws": [], "marks": ["fatha"]}
         self.assertEqual(self.confirm(1, body).status_code, 200)
 
-    def export_lines_inked_at(self, rows: list[tuple[int, int]]) -> None:
-        """Export page 1's line PNGs with ink drawn on each line's ``(first, last)`` rows.
+    @contextmanager
+    def draw_ink_at(self, rows: list[tuple[int, int]]) -> Iterator[None]:
+        """Every page rendered with ink on each line's ``(first, last)`` rows.
 
         The export renders the PDF itself, and the PDF is blank here.
         """
@@ -73,6 +73,11 @@ class ExportTestCase(CalibrationApiTestCase):
             return out.getvalue()
 
         with mock.patch("api.services.pdf.render_page", side_effect=inked):
+            yield
+
+    def export_lines_inked_at(self, rows: list[tuple[int, int]]) -> None:
+        """Export page 1's line PNGs with that ink on them."""
+        with self.draw_ink_at(rows):
             export_page.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
 
     def draft_blob_of(self, body: dict, left: int) -> dict:
@@ -328,14 +333,17 @@ class ResolutionTests(ExportTestCase):
     At 150 dpi a PNG pixel is two page pixels each way, so every number halves.
     """
 
-    def set_dpi(self, dpi: int) -> None:
+    def export_whole_mushaf(self, dpi: int) -> zipfile.ZipFile:
+        """The ``export.zip`` of a copy made by the job, at ``dpi``."""
         Mushaf.objects.filter(pk=self.mushaf.pk).update(line_png_dpi=dpi)
+        start_line_export_job(Mushaf.objects.get(pk=self.mushaf.pk), reviewed_only=False, job_runner="inline")
+        with MushafExport.objects.get().data_zip.open("rb") as handle:
+            return zipfile.ZipFile(io.BytesIO(handle.read()))
 
     def test_a_150_dpi_png_halves_every_png_rectangle_and_keeps_the_page_ones(self):
         self.confirm_typed()
-        self.set_dpi(150)
-        self.export_lines_inked_at([(8, 29)])
-        archive = self.export()
+        with self.draw_ink_at([(8, 29)]):
+            archive = self.export_whole_mushaf(150)
         page = self.page(archive, 1)
         line = page["lines"][0]
         png = line["png"]
@@ -367,12 +375,15 @@ class ResolutionTests(ExportTestCase):
         # Row 10 is the line's row 20, inside the first word's letter.
         self.assertEqual(words[10, ((BODIES[0][0] + BODIES[0][1]) // 2 - 100) // 2], 1)
 
-    def test_a_png_written_at_another_resolution_reads_as_outdated(self):
-        self.confirm_typed()
-        self.export_lines_inked_at([(8, 29)])  # at 300
-        self.set_dpi(200)
-        png = self.page(self.export(), 1)["lines"][0]["png"]
-        self.assertEqual((png["size"], png["outdated"]), ([400, 27], True))
+    def test_a_line_image_stored_below_300_dpi_reads_as_outdated_until_it_is_exported_again(self):
+        """As exports before 2026-12-25 stored them: at the resolution of their copy."""
+        page = Page.objects.get(mushaf=self.mushaf, page_number=1)
+        export_page.store_line_pngs(page, encode_page_lines(cut_page_lines(self.mushaf, page, "box"), 200))
+        document = self.page(self.export(), 1)
+        png = document["lines"][0]["png"]
+        self.assertEqual((document["png_dpi"], png["size"], png["outdated"]), (300, [600, 40], True))
+        export_page.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
+        self.assertFalse(self.page(self.export(), 1)["lines"][0]["png"]["outdated"])
 
 
 class ScopeTests(ExportTestCase):

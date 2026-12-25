@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { BundlePanel } from "@/components/app/details/BundlePanel";
 import { PublishPanel } from "@/components/app/details/PublishPanel";
+import { DeleteExportCopyDialog } from "@/components/exports/DeleteExportCopyDialog";
 import { ExportCopyList } from "@/components/exports/ExportCopyList";
 import { ExportProgress } from "@/components/exports/ExportProgress";
 import { LastExportFailure } from "@/components/exports/LastExportFailure";
@@ -171,7 +172,7 @@ export function ExportTab({
           />
 
           {/* Saved on the mushaf rather than asked per export: a page exported on its
-              own, in Finalize, then matches the rest. */}
+              own, in Finalize, then has the size of the rest. */}
           <LinePngSettingsPicker
             audience="owner"
             size={mushaf.line_png_size}
@@ -180,6 +181,7 @@ export function ExportTab({
             onDpiChange={(dpi) => pngDpi.mutate(dpi)}
             disabled={pngSize.isPending || pngDpi.isPending}
             note={exports?.copies.length ? t("exports.sizeNote") : undefined}
+            dpiNote={t("exports.dpiNote")}
           />
 
           {processed.length > 0 && reviewedPages.length < processed.length && (
@@ -231,7 +233,7 @@ export function ExportTab({
           )}
         </ExportSection>
 
-        {exports && <ExportCopies copies={exports.copies} />}
+        {exports && <ExportCopies mushaf={mushaf} copies={exports.copies} />}
 
         <ExportSection
           title={t("details.ex_jsonTitle")}
@@ -269,8 +271,9 @@ export function ExportTab({
 }
 
 /** The copies ready to download, each one a pair of zips made with its own settings. */
-function ExportCopies({ copies }: { copies: ExportCopy[] }) {
+function ExportCopies({ mushaf, copies }: { mushaf: MushafDetail; copies: ExportCopy[] }) {
   const { t } = useTranslation();
+  const [copyToDelete, setCopyToDelete] = useState<ExportCopy | null>(null);
   return (
     <ExportSection
       title={t("exports.title")}
@@ -285,7 +288,15 @@ function ExportCopies({ copies }: { copies: ExportCopy[] }) {
       <p className="m-0 text-[13.5px] leading-normal text-ink-2">
         {copies.length > 0 ? t("exports.copiesBody") : t("exports.noneBody")}
       </p>
-      {copies.length > 0 && <ExportCopyList copies={copies} />}
+      {copies.length > 0 && <ExportCopyList copies={copies} onDelete={setCopyToDelete} />}
+      {copyToDelete && (
+        <DeleteExportCopyDialog
+          mushafId={mushaf.id}
+          copy={copyToDelete}
+          isOnlyPublicCopy={mushaf.visibility === "published" && copies.length === 1}
+          onClose={() => setCopyToDelete(null)}
+        />
+      )}
     </ExportSection>
   );
 }

@@ -728,7 +728,7 @@ export const en = {
       },
       width: "Whatever the size, a PNG is always as wide as the text column.",
       dpiIntro:
-        "Line images are written at the mushaf's “{{setting}}”: 300, 200 or 150 dpi, which the full export gives as `png_dpi`. At 200 dpi a PNG is two thirds as wide and as tall as at 300. The page itself is always measured at 300 dpi.",
+        "Line images are written at the mushaf's “{{setting}}”: 300, 200 or 150 dpi, which the full export gives as `png_dpi`. One page's images, downloaded on their own, are always 300. At 200 dpi a PNG is two thirds as wide and as tall as at 300. The page itself is always measured at 300 dpi.",
       inkIntro:
         "A text or besmella line holds its ink in its transparency: every pixel is black, and how opaque it is says how much ink is there. Draw it in any colour you like, which is all a dark theme needs:",
       inkLabel: "Drawing a line in your own colour",

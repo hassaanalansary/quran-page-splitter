@@ -13,6 +13,8 @@ type Props = {
   audience: "owner" | "visitor";
   /** Shown under both choices. */
   note?: string;
+  /** Shown under the resolution, before `note`. */
+  dpiNote?: string;
 };
 
 /** The two choices that make one export copy differ from another: how tall each line
@@ -25,6 +27,7 @@ export function LinePngSettingsPicker({
   disabled = false,
   audience,
   note,
+  dpiNote,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -48,7 +51,11 @@ export function LinePngSettingsPicker({
       </ChoiceGroup>
       {/* The page is worked on at 300 DPI whichever is chosen; only the finished line
           is scaled down. */}
-      <ChoiceGroup name="line-png-dpi" title={t("details.ex_dpiLabel")} note={note}>
+      <ChoiceGroup
+        name="line-png-dpi"
+        title={t("details.ex_dpiLabel")}
+        note={[dpiNote, note].filter(Boolean).join(" ") || undefined}
+      >
         {LINE_PNG_DPIS.map((option) => (
           <Choice
             key={option}

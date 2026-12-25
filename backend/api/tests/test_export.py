@@ -16,8 +16,7 @@ from api.models import ActivityEvent, ActivityTypeChoices, LinePngDpiChoices, Li
 from api.services import coordinates, editing, export
 from api.services import mushaf as mushaf_service
 from api.services.exports import export_page
-from api.services.exports.render_page import render_page_lines
-from api.services.exports.settings import read_export_settings_of_mushaf
+from api.services.exports.render_page import cut_page_lines, encode_page_lines
 from api.tests.helpers import (
     MediaTestCase,
     bare_mushaf,
@@ -112,7 +111,7 @@ class ExportLinesTests(ExportLinesTestCase):
         )
 
     def test_a_line_deleted_while_its_page_is_exported_does_not_come_back(self):
-        rendered = render_page_lines(self.mushaf, self.page, read_export_settings_of_mushaf(self.mushaf))
+        rendered = encode_page_lines(cut_page_lines(self.mushaf, self.page, "box"), 300)
         self.page.lines.all().delete()
         export_page.store_line_pngs(self.page, rendered)
         self.assertFalse(self.page.lines.exists())
@@ -167,16 +166,15 @@ class LinePngFormatTests(ExportLinesTestCase):
                 images.append(image)
         return images
 
-    def set_dpi(self, dpi: int) -> None:
-        self.mushaf.line_png_dpi = dpi
-        self.mushaf.save(update_fields=["line_png_dpi"])
-
-    def test_a_new_mushaf_writes_at_200_dpi(self):
+    def test_the_images_the_app_shows_are_300_dpi_whatever_the_mushaf_exports_at(self):
         self.assertEqual(self.mushaf.line_png_dpi, LinePngDpiChoices.DPI_200)
-        self.set_dpi(300)
-        working = [image.size for image in self.export_and_open()]
-        self.set_dpi(200)
-        self.assertEqual([image.size for image in self.export_and_open()], [scale_size(s, 200) for s in working])
+        self.assertEqual([image.size for image in self.export_and_open()], [(400, 50), (400, 45)])
+
+    def test_a_page_cut_once_is_written_at_any_resolution(self):
+        cut_page = cut_page_lines(self.mushaf, self.page, "box")
+        for dpi in LinePngDpiChoices.values:
+            sizes = [Image.open(io.BytesIO(item.png)).size for item in encode_page_lines(cut_page, dpi)]
+            self.assertEqual(sizes, [scale_size(size, dpi) for size in ((400, 50), (400, 45))])
 
     def test_text_is_ink_as_alpha_and_a_sura_header_keeps_its_colour(self):
         header, text = self.export_and_open()
@@ -307,9 +305,6 @@ class UniformSizeExportTests(MediaTestCase):
             owner=default_user(),
         )
         self.mushaf = mushaf_service.get_mushaf(created["mushaf"]["id"], user=default_user())
-        # The sizes below are page pixels, which a 300 dpi PNG keeps.
-        self.mushaf.line_png_dpi = LinePngDpiChoices.DPI_300
-        self.mushaf.save(update_fields=["line_png_dpi"])
         run = ProcessingRun.objects.create(
             mushaf=self.mushaf,
             settings={"start_sura": 1, "start_aya": 1},

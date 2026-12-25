@@ -1,9 +1,11 @@
 """The line images the viewer and Finalize show: one PNG file per line, its path on the
 line's row.
 
-They are the owner's latest export, page by page. Finalize exports one page here, in the
-request. The owner's whole-mushaf export job stores its pages' images through
-``store_line_pngs`` as it goes. A visitor's export stores none.
+They are the owner's latest export, page by page, always written at 300 DPI
+(``settings.STORED_LINE_PNG_DPI``), whatever resolution the export's own files have.
+Finalize exports one page here, in the request. The owner's whole-mushaf export job
+stores its pages' images through ``store_line_pngs`` as it goes. A visitor's export
+stores none.
 """
 
 from __future__ import annotations
@@ -17,16 +19,16 @@ from accounts.models import User
 from api.models import ActivityTypeChoices, Line, Page
 from api.services import activity
 from api.services import mushaf as mushaf_service
-from api.services.exports.render_page import RenderedLine, render_page_lines
-from api.services.exports.settings import read_export_settings_of_mushaf
+from api.services.exports.render_page import RenderedLine, cut_page_lines, encode_page_lines
+from api.services.exports.settings import STORED_LINE_PNG_DPI
 from api.services.media_urls import build_versioned_media_url
 
 
 def export_lines(*, user: User, mushaf_id: uuid.UUID, page_number: int) -> dict:
-    """Cut one page's line images with the mushaf's own settings, and store them."""
+    """Cut one page's line images at the size saved on the mushaf, and store them."""
     mushaf = mushaf_service.get_mushaf(mushaf_id, user=user)
     page = mushaf_service.get_page(mushaf, page_number, message="page_no_export")
-    rendered = render_page_lines(mushaf, page, read_export_settings_of_mushaf(mushaf))
+    rendered = encode_page_lines(cut_page_lines(mushaf, page, mushaf.line_png_size), STORED_LINE_PNG_DPI)
     store_line_pngs(page, rendered)
     activity.emit(
         mushaf,
@@ -49,6 +51,8 @@ def export_lines(*, user: User, mushaf_id: uuid.UUID, page_number: int) -> dict:
 
 def store_line_pngs(page: Page, rendered: list[RenderedLine]) -> None:
     """Save each line's PNG file and its path. The ``line`` of each item is kept in step.
+    ``rendered`` is the page written at ``STORED_LINE_PNG_DPI``: what reads these files
+    takes that for granted (``settings.read_settings_of_stored_line_pngs``).
 
     The row is written with an ``UPDATE``, never ``line.save()``. An export job runs for
     minutes, and detection may delete the page's lines under it: ``save()`` would then

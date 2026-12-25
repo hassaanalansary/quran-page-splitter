@@ -32,7 +32,6 @@ from api.models import (
     CalibrationSnapshot,
     FingerprintLibrary,
     Line,
-    LinePngDpiChoices,
     LineTypeChoices,
     LineWord,
     Page,
@@ -45,7 +44,7 @@ from api.services import calibration_snapshots as snapshots
 from api.services import mushaf as mushaf_service
 from api.services.calibration_examples import collect_library_examples, find_confirmed_revisions
 from api.services.exports import export_page
-from api.services.exports.settings import read_export_settings_of_mushaf
+from api.services.exports.settings import read_settings_of_stored_line_pngs
 from api.tests.helpers import ApiTestCase, default_user, make_pdf_bytes
 from core.text.contents import find_role_of_key, parse_contents_key
 from quran.models import Aya, CountingSystem, Rawi, Word
@@ -1192,9 +1191,6 @@ class EraseTests(CalibrationApiTestCase):
 
     def setUp(self):
         super().setUp()
-        # Line images at the page's own resolution, so the page's pixels index them.
-        self.mushaf.line_png_dpi = LinePngDpiChoices.DPI_300
-        self.mushaf.save(update_fields=["line_png_dpi"])
         with drawn_pages(stray=True):
             self.client.post(self.url(1, "/process"))
         self.doc = self.document(1)
@@ -1218,7 +1214,7 @@ class EraseTests(CalibrationApiTestCase):
 
     def png_state(self) -> dict:
         page = Page.objects.get(mushaf=self.mushaf, page_number=1)
-        context = data_export.load_export_context(self.mushaf, read_export_settings_of_mushaf(self.mushaf))
+        context = data_export.load_export_context(self.mushaf, read_settings_of_stored_line_pngs(self.mushaf))
         document, _ = data_export.build_page_and_files(context, page, images=False, maps=False)
         return document["lines"][0]
 
