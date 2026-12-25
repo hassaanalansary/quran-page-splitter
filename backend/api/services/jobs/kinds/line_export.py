@@ -12,7 +12,7 @@ Settings        the ones saved on the mushaf               chosen for this expor
 Pages           the reviewed ones, or every processed one  the reviewed ones
 Line images     also stored, at 300 DPI, for the viewer    left as the owner exported them
                 and Finalize
-A copy exists   it is replaced                             refused: that copy is offered
+Same settings   the copy there is, is replaced             refused: that copy is offered
 ==============  =========================================  ==============================
 
 An export only reads the mushaf, so it runs beside Ink work and beside other exports.
@@ -94,14 +94,14 @@ def start_line_export_job(
 
 
 def start_visitor_export_job(mushaf: Mushaf, settings: ExportSettings, *, user: User | None = None) -> ProcessJob:
-    """A gallery visitor's export: the first copy of a mushaf that has none, of its
+    """A gallery visitor's export: a copy in settings the mushaf has none in, of its
     reviewed pages. Returns its job, or the one another visitor started for the same."""
     params = describe_export(settings, reviewed_only=True, store_line_images=False, for_visitor=True)
     with transaction.atomic():
         lock_mushaf_for_new_export(mushaf)
         if running := find_same_export(mushaf, params):
             return running
-        refuse_visitor_export(mushaf.id)
+        refuse_visitor_export(mushaf.id, settings)
         refuse_export_while_detection_runs(mushaf.id)
         refuse_if_queue_is_full()
         job = create_export_job(mushaf, params, user)

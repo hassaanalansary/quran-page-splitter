@@ -227,12 +227,12 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ar": "لا يمكن تصدير هذا المصحف إلا لصاحبه.",
     },
     "export_copy_exists": {
-        "en": "This mushaf already has an export copy to download.",
-        "ar": "لهذا المصحف نسخة مُصدَّرة جاهزة للتنزيل بالفعل.",
+        "en": "A copy with this size and resolution is already there to download.",
+        "ar": "توجد بالفعل نسخة بهذا الحجم وهذه الدقّة جاهزة للتنزيل.",
     },
     "export_already_running": {
-        "en": "An export of this mushaf is already being prepared.",
-        "ar": "يجري بالفعل تجهيز نسخة مُصدَّرة من هذا المصحف.",
+        "en": "A copy with this size and resolution is already being prepared.",
+        "ar": "يجري بالفعل تجهيز نسخة بهذا الحجم وهذه الدقّة.",
     },
     "too_many_visitor_exports": {
         "en": "Other exports are being prepared right now. Try again in a few minutes.",

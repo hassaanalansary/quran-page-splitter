@@ -80,7 +80,7 @@ class PublishIn(Schema):
 
 
 class GalleryExportsOut(MushafExportsOut):
-    #: The mushaf has no copy, none is being made, and visitors may make one.
+    #: Visitors may make a copy, in any size and resolution that has none yet.
     visitor_can_export: bool
 
 
@@ -191,14 +191,14 @@ def gallery_export(
 @router.get("/{mushaf_id}/exports", response=GalleryExportsOut, auth=None)
 def gallery_exports(request: HttpRequest, mushaf_id: uuid.UUID) -> dict:
     """The finished copies of a published mushaf, the exports being made, and whether a
-    visitor may make the first one."""
+    visitor may make more."""
     return describe_exports_for_visitor(mushaf_service.get_mushaf(mushaf_id, user=optional_user(request), write=False))
 
 
 @router.post("/{mushaf_id}/exports", response={202: ExportJobOut}, auth=None)
 def start_gallery_export(request: HttpRequest, mushaf_id: uuid.UUID, data: VisitorExportIn) -> tuple[int, dict]:
-    """Make the first copy of a published mushaf that has none: its reviewed pages, in the
-    size and resolution the visitor picked. The copy is then there for everyone."""
+    """Make a copy of a published mushaf's reviewed pages, in the size and resolution the
+    visitor picked. The copy is then there for everyone. 409 when there is one already."""
     user = optional_user(request)
     mushaf = mushaf_service.get_mushaf(mushaf_id, user=user, write=False)
     job = start_visitor_export_job(mushaf, ExportSettings(data.line_png_size, data.line_png_dpi), user=user)

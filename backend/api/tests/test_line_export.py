@@ -359,9 +359,7 @@ class VisitorExportTests(LineExportTestCase):
     def test_a_visitor_makes_the_first_copy_of_the_reviewed_pages_for_everyone(self):
         self.assertTrue(self.list_exports("gallery")["visitor_can_export"])
         self.export_as_visitor(dpi=150, size="uniform")
-        exports = self.list_exports("gallery")
-        self.assertFalse(exports["visitor_can_export"])
-        [copy] = exports["copies"]
+        [copy] = self.list_exports("gallery")["copies"]
         self.assertEqual((copy["line_png_dpi"], copy["line_png_size"], copy["page_count"]), (150, "uniform", 1))
         self.assertIsNone(MushafExport.objects.get().requested_by)
 
@@ -372,18 +370,32 @@ class VisitorExportTests(LineExportTestCase):
         self.mushaf.refresh_from_db()
         self.assertEqual((self.mushaf.line_png_size, self.mushaf.line_png_dpi), ("box", 300))
 
-    def test_a_visitor_is_offered_the_copy_there_is_not_another(self):
+    def test_a_visitor_adds_a_copy_in_other_settings_and_replaces_none(self):
         self.export()
-        self.export_as_visitor(expect=409)
+        owners = MushafExport.objects.get()
+        Line.objects.filter(page=self.page).update(bbox_h=40)  # the owner's copy is now an old one
+        self.assertTrue(self.list_exports("gallery")["visitor_can_export"])
+        self.export_as_visitor(dpi=300, size="box", expect=409)
+        self.export_as_visitor(dpi=300, size="tight_uniform")
+        self.assertEqual(
+            [(copy.line_png_size, copy.page_count) for copy in list_export_copies(self.mushaf)],
+            [("tight_uniform", 1), ("box", 2)],
+        )
+        self.assertTrue(MushafExport.objects.filter(pk=owners.pk).exists())
 
-    def test_visitors_share_one_running_export(self):
+    def test_visitors_share_one_running_export_of_the_same_settings(self):
         with mock.patch(LEAVE_QUEUED, side_effect=lambda job, **_: job):
             first = self.export_as_visitor()
             self.assertEqual(self.export_as_visitor()["id"], first["id"])
-            self.export_as_visitor(dpi=300, expect=409)
-        exports = self.list_exports("gallery")
-        self.assertFalse(exports["visitor_can_export"])
-        self.assertEqual([job["id"] for job in exports["running"]], [first["id"]])
+            second = self.export_as_visitor(dpi=300)
+        running = self.list_exports("gallery")["running"]
+        self.assertEqual([job["id"] for job in running], [first["id"], second["id"]])
+
+    def test_a_visitor_waits_for_the_owners_running_export_of_the_same_settings(self):
+        with mock.patch(LEAVE_QUEUED, side_effect=lambda job, **_: job):
+            self.export()
+            self.export_as_visitor(dpi=300, size="box", expect=409)
+            self.export_as_visitor(dpi=150, size="box")
 
     @override_settings(MAX_VISITOR_EXPORTS=0)
     def test_visitors_export_nothing_where_that_is_switched_off(self):

@@ -231,7 +231,7 @@ logical page number.
 | GET | `/counting-systems`, `/qiraat`, `/suras` | reference data |
 | GET | `/gallery`, `/gallery/{id}` | the published mushafs |
 | GET | `/gallery/{id}/coordinates`, `/lines.zip`, `/export.zip` | a published mushaf's downloads; the zips as for its owner, below |
-| GET, POST | `/gallery/{id}/exports` | the stored export copies and the exports running; make the first copy of a mushaf that has none (`MAX_VISITOR_EXPORTS`) |
+| GET, POST | `/gallery/{id}/exports` | the stored export copies and the exports running; make a copy in a size and resolution that has none (`MAX_VISITOR_EXPORTS`) |
 | POST | `/gallery/{id}/duplicate` | copy a published mushaf into your own (signed in) |
 
 **Mushafs**

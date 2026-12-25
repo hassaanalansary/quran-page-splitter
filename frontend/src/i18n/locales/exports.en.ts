@@ -40,4 +40,8 @@ export const exportsEn = {
   visitorBody:
     "Nobody has exported this mushaf yet. Pick a size and a resolution, and its reviewed pages are made into files once, for everyone. It takes a few minutes.",
   visitorStart: "Prepare the files",
+  visitorOtherTitle: "Need another size or resolution?",
+  visitorOtherBody:
+    "Pick a size and a resolution, and this mushaf's reviewed pages are made into files once, for everyone. It takes a few minutes.",
+  visitorTaken: "The files for this size and resolution are already listed above.",
 };

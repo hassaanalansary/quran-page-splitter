@@ -6,7 +6,7 @@ Rule                                          Setting                          R
 Not while detection rewrites the mushaf       none                             409
 An owner's exports at once                    ``MAX_ACTIVE_EXPORTS_PER_USER``  429
 Visitors may export at all                    ``MAX_VISITOR_EXPORTS`` not 0    403
-A visitor only makes a mushaf's first copy    none                             409
+A visitor makes no copy that there is         none                             409
 All visitors' exports at once                 ``MAX_VISITOR_EXPORTS``          429
 ============================================  ===============================  ==========
 
@@ -24,6 +24,7 @@ from ninja.errors import HttpError
 from accounts.models import User
 from api import i18n
 from api.models import MushafExport, ProcessJob, ProcessJobKindChoices
+from api.services.exports.settings import ExportSettings
 from api.services.jobs.queries import find_active_job_of_mushaf, list_active_exports_of_mushaf
 from api.services.jobs.states import TERMINAL_STATES
 
@@ -44,15 +45,21 @@ def refuse_if_user_has_too_many_exports(user: User | None) -> None:
         raise HttpError(429, i18n.t("too_many_exports_for_user", count=limit))
 
 
-def refuse_visitor_export(mushaf_id: uuid.UUID) -> None:
+def refuse_visitor_export(mushaf_id: uuid.UUID, export_settings: ExportSettings) -> None:
     """Every rule a gallery visitor's export must pass, on top of detection's and the
-    queue's. A visitor makes the first copy, or none: every later one is the owner's call,
-    so visitors cannot run up the bill."""
+    queue's. A visitor makes a copy only in settings that have none, and never replaces
+    one, however old: that is the owner's call. So the visitors of a mushaf can make no
+    more copies than there are settings to choose from, and cannot run up the bill."""
     if not settings.MAX_VISITOR_EXPORTS:
         raise HttpError(403, i18n.t("visitor_exports_off"))
-    if MushafExport.objects.filter(mushaf_id=mushaf_id).exists():
+    size, dpi = export_settings.line_png_size, export_settings.line_png_dpi
+    if MushafExport.objects.filter(mushaf_id=mushaf_id, line_png_size=size, line_png_dpi=dpi).exists():
         raise HttpError(409, i18n.t("export_copy_exists"))
-    if list_active_exports_of_mushaf(mushaf_id):
+    # The owner's: a visitor's own for the same settings is shared, not refused.
+    if any(
+        (job.params["line_png_size"], job.params["line_png_dpi"]) == (size, dpi)
+        for job in list_active_exports_of_mushaf(mushaf_id)
+    ):
         raise HttpError(409, i18n.t("export_already_running"))
     if list_active_exports(for_visitor=True).count() >= settings.MAX_VISITOR_EXPORTS:
         raise HttpError(429, i18n.t("too_many_visitor_exports"))

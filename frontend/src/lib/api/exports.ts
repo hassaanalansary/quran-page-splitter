@@ -52,7 +52,7 @@ export type MushafExports = {
 
 /** What a gallery visitor gets. */
 export type GalleryExports = MushafExports & {
-  /** There is no copy, none is being made, and a visitor may make the first one. */
+  /** Visitors may make a copy, in any size and resolution that has none yet. */
   visitor_can_export: boolean;
 };
 
@@ -89,7 +89,7 @@ export function listGalleryExports(
   return apiGet<GalleryExports>(`/api/gallery/${mushafId}/exports`, signal);
 }
 
-/** Make the first copy of a published mushaf that has none. Works signed out. */
+/** Make a copy of a published mushaf, in settings that have none. Works signed out. */
 export function startGalleryExport(
   mushafId: string,
   settings: LinePngSettings,

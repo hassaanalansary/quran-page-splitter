@@ -27,15 +27,13 @@ def describe_exports_of_mushaf(mushaf: Mushaf) -> dict[str, Any]:
 
 
 def describe_exports_for_visitor(mushaf: Mushaf) -> dict[str, Any]:
-    """The same, for the gallery, with whether a visitor may make the first copy."""
+    """The same, for the gallery, with whether visitors may make copies: each in settings
+    that have none yet (``export_admission.refuse_visitor_export``)."""
     exports = describe_exports_of_mushaf(mushaf)
     return {
         **exports,
         "visitor_can_export": bool(
-            settings.MAX_VISITOR_EXPORTS
-            and not exports["copies"]
-            and not exports["running"]
-            and Page.objects.filter(mushaf=mushaf, reviewed=True).exists()
+            settings.MAX_VISITOR_EXPORTS and Page.objects.filter(mushaf=mushaf, reviewed=True).exists()
         ),
     }
 

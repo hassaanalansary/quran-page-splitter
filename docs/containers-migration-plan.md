@@ -39,9 +39,9 @@ tested first (Phase 1), before any real code.
 | **D3** | A user may have several container jobs: up to 5 each, 20 in total |
 | **D4** | Export is a job, and may run while the same mushaf is being worked on in Ink |
 | **D5** | One stored copy per choice of settings. 200 DPI and 300 DPI are two copies |
-| **D6** | A visitor picks from the copies there are. If there are none, the visitor can make one |
+| **D6** | A visitor picks from the copies there are, or makes one in settings that have none (since 2026-12-25; at first, only when there was no copy at all) |
 | **E1** | Anyone may make that copy, signed in or not, with at most 3 visitor exports at once. Each copy is made once and shared, so the cost is bounded |
-| **E2** | A visitor may make one only when the mushaf has none |
+| **E2** | A visitor may make one only in settings that have none, and never replaces one. So a mushaf has at most 12 copies: 4 sizes × 3 resolutions |
 | **E3** | A copy older than the latest edits is still offered, marked as older |
 | **E4** | "Without images" and "without maps" on `export.zip` work for a single page only. A whole-mushaf copy always has both |
 | **E5** | The export copies live in R2. Every other file stays on the droplet |
@@ -210,6 +210,7 @@ line, `save()` would insert it again.
 Downloads
   ├─ copies exist   200 DPI · tight     110 MB   3 days ago   [Download]
   │                 300 DPI · tight     550 MB   today        [Download]
+  │                 [Need another size or resolution?]  ─▶ the form below
   │
   └─ none           Choose DPI and size  [Prepare the export]
                        ▼
@@ -438,7 +439,7 @@ the end.
 has one core, so a visitor's export would make everyone else wait. Keep
 `MAX_VISITOR_EXPORTS=0` in production (no visitor button) until Phase 5.
 *Pass:* two exports with different settings give two downloads. Ayat cancels a running
-export. Locally, a visitor can make a copy when there is none.
+export. Locally, a visitor can make a copy in settings that have none.
 *Deploy:* build the image (a new package), migrate, then
 `manage.py make_missing_exports --dry-run` and without `--dry-run`. Until a published mushaf
 has a copy, its gallery page has no whole-mushaf download. R2 is in use from this deploy on,
