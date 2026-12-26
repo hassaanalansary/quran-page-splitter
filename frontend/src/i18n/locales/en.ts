@@ -1953,14 +1953,14 @@ export const en = {
       lines: "Lines: {{lines}}.",
       pages: "Neighbouring pages: {{pages}}.",
       stillStands:
-        "Your decisions still stand, and you can go on working. Have another look if you like, then keep the page as it is or approve it.",
+        "Your decisions still stand, and you can go on working. Have another look if you like, then keep the page as it is or confirm it.",
       ayatDiffer:
         "Its lines hold other ayat now, so its words may be wrong. Process it again, unless you know they are right.",
       keep: "Keep as it is",
       keptToast: "Page {{page}} is kept as it is.",
       turnOff: "Don't show these",
       turnedOffToast:
-        "Turned off in this browser. Turn them on again under Page {{page}}, in the panel.",
+        "Turned off in this browser. Turn them on again under “{{section}}”, in the panel.",
       switch: "Tell me when something changed around a page",
       switchHelp: "A reminder to have another look. It never stops your work, on or off.",
       canProcessAgain: "Something changed since Ink read this page. You can have it read again.",
@@ -2176,6 +2176,8 @@ export const en = {
       range: "Range",
     },
     gutterPage: "p. {{page}}",
+    legendHide: "Hide what the colours mean",
+    legendShow: "Show what the colours mean",
     legendShort: "PAWs don't close",
     legendUnfit: "Marks don't fit its text",
     legendUnsettled: "Mark whose type isn't settled",

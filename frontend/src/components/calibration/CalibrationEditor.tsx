@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Minus,
+  Palette,
   Play,
   Plus,
   Redo2,
@@ -24,8 +25,8 @@ import { WordRunProgress } from "@/components/app/WordRunProgress";
 import { WordsGateNotice } from "@/components/app/WordsGateNotice";
 import { PageJump } from "@/components/canvas/PageJump";
 import { PageRail } from "@/components/canvas/PageRail";
-import { useChangeNotices } from "@/hooks/use-change-notices";
 import { useCtrlWheelZoom } from "@/hooks/use-ctrl-wheel-zoom";
+import { useShownPreference } from "@/hooks/use-shown-preference";
 import { useZoomToPointer } from "@/hooks/use-zoom-to-pointer";
 import {
   ApiError,
@@ -128,9 +129,10 @@ import { cn } from "@/lib/utils";
 import type { KnifeControls } from "./BlobDetails";
 import { BlobStrip, STRIP_CHROME } from "./BlobStrip";
 import { BulkPanel } from "./BulkPanel";
-import { HIGHLIGHT_RGB, ROLE_RGB, UNSETTLED_RGB } from "./colors";
+import { HIGHLIGHT_RGB } from "./colors";
 import { ConfirmPageDialog } from "./ConfirmPageDialog";
 import { EvaluationPanel } from "./EvaluationPanel";
+import { InkLegend } from "./InkLegend";
 import { MarkGallery } from "./MarkGallery";
 import { ChangeNoticesSwitch, OldDraftNotice, PageChangeNotice } from "./PageChangeNotice";
 import { WordPlayer } from "./WordPlayback";
@@ -373,7 +375,9 @@ export function CalibrationEditor({
     !Object.values(batch.report?.skipped ?? {}).some((pages) => pages?.includes(page));
   /** Made by an older version of the app: the one draft that takes no edits. */
   const oldDraft = !!doc?.needs_processing;
-  const notices = useChangeNotices();
+  /** Whether Ink says that something changed around a page since it was read. */
+  const notices = useShownPreference("calibration-change-notices-off");
+  const legend = useShownPreference("calibration-legend-off");
   const shownLines = preview ? preview.doc.lines : lines;
   const found = useMemo(() => pageExceptions(lines), [lines]);
   const looks = useMemo(() => attentionItems(shownLines).length, [shownLines]);
@@ -1578,6 +1582,11 @@ export function CalibrationEditor({
             >
               {dim ? <EyeOff size={16} /> : <Eye size={16} />}
             </IconButton>
+            {processed && mode === "blobs" && !legend.shown && (
+              <IconButton label={t("calibration.legendShow")} onClick={() => legend.show(true)}>
+                <Palette size={16} />
+              </IconButton>
+            )}
           </span>
 
           <div className="ms-auto flex flex-none flex-wrap items-center gap-1.5">
@@ -1635,81 +1644,18 @@ export function CalibrationEditor({
             onKeep={() => keepMutation.mutate(changed.signature)}
             onTurnOff={() => {
               notices.show(false);
-              toast.info(t("calibration.changes.turnedOffToast", { page }));
+              toast.info(
+                t("calibration.changes.turnedOffToast", {
+                  section: t("calibration.pageSection", { page }),
+                }),
+              );
             }}
             processAgain={processButton(`${OUTLINE} h-9 px-3.5`)}
           />
         )}
 
-        {/* Legend: the four ink roles, and how a word is drawn. */}
-        {processed && mode === "blobs" && (
-          <div className="flex flex-shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-[18px] pt-2.5 text-[12.5px] text-ink-2">
-            {(["body", "mark", "ornament", "symbol"] as const).map((role) => (
-              <span key={role} className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{
-                    background: `rgb(${ROLE_RGB[role].join(",")})`,
-                    boxShadow: role === "body" ? "0 0 0 1px var(--rule-2)" : undefined,
-                  }}
-                />
-                {t(`calibration.role.${role}`)}
-              </span>
-            ))}
-            <span className="h-4 w-px bg-rule-2" aria-hidden="true" />
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-3 w-[18px] rounded-[2px] border border-dashed"
-                style={{ borderColor: "var(--ov-word)" }}
-                aria-hidden="true"
-              />
-              {t("calibration.legendWord")}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="font-mono text-[11px] font-semibold text-ink-3">2/2</span>
-              {t("calibration.countHelp")}
-            </span>
-            <span className="h-4 w-px bg-rule-2" aria-hidden="true" />
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-3 w-[18px] rounded-[2px] border-2"
-                style={{ borderColor: "var(--ov-warn)", background: "rgba(154, 91, 0, 0.12)" }}
-                aria-hidden="true"
-              />
-              {t("calibration.legendShort")}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-3 w-[18px] rounded-[2px] border-[1.5px] border-dashed"
-                style={{ borderColor: "var(--ov-warn)" }}
-                aria-hidden="true"
-              />
-              {t("calibration.legendUnfit")}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="rounded-[3px] px-1 text-[9.5px] font-bold leading-[13px] text-white"
-                style={{ background: "var(--ov-warn)" }}
-                aria-hidden="true"
-              >
-                ⚑
-              </span>
-              {t("calibration.legendFlagged")}
-            </span>
-            {showTypes && (
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-3 w-3 rounded-full border-2"
-                  style={{
-                    borderColor: `rgb(${UNSETTLED_RGB.join(",")})`,
-                    background: `rgb(${UNSETTLED_RGB.join(",")} / 0.35)`,
-                  }}
-                  aria-hidden="true"
-                />
-                {t("calibration.legendUnsettled")}
-              </span>
-            )}
-          </div>
+        {processed && mode === "blobs" && legend.shown && (
+          <InkLegend showTypes={showTypes} onClose={() => legend.show(false)} />
         )}
 
         {processed && highlights(selectionFilter) && (
@@ -1801,6 +1747,14 @@ export function CalibrationEditor({
           </div>
         )}
 
+        {/* Takes no height: it hangs from the last of the bars above, whichever show. */}
+        <div className="relative z-20 h-0 flex-none">
+          <CanvasHelp
+            guideItems={guideItems}
+            coachText={t("coach.calibration")}
+            className="top-2.5"
+          />
+        </div>
         <div ref={scrollRef} className="flex-1 overflow-auto">
           {canvas}
         </div>
@@ -1858,12 +1812,6 @@ export function CalibrationEditor({
               </span>
             </>
           }
-        />
-
-        <CanvasHelp
-          guideItems={guideItems}
-          coachText={t("coach.calibration")}
-          className="top-[112px]"
         />
       </div>
 
