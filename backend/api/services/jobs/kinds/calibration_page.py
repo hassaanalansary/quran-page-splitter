@@ -51,7 +51,7 @@ def start_calibration_page_job(
     and the old revisions stay in the history.
     """
     refuse_if_mushaf_has_active_job(mushaf.id)
-    refuse_if_user_has_too_many_jobs(user)
+    refuse_if_user_has_too_many_jobs(user, job_runner)
     refuse_if_queue_is_full(job_runner)
     span_start, span_end = find_aya_span_of_page(mushaf, page)
     plan = word_runs.preflight(mushaf, span_start, span_end)

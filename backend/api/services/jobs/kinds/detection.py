@@ -27,7 +27,8 @@ from api.services.jobs.admission import (
 )
 from api.services.jobs.cancellation import cancel_exports_of_mushaf, is_job_cancellation_requested
 from api.services.jobs.creation import create_queued_job
-from api.services.jobs.dispatch import dispatch_job
+from api.services.jobs.dispatch import choose_long_job_runner, dispatch_job
+from api.services.jobs.fresh_connection import use_fresh_database_connection
 from api.services.jobs.progress import record_job_outcome, record_job_progress
 
 
@@ -46,13 +47,14 @@ def start_detection_job(
     "a job is already running" is the more useful answer when both are true. A running
     export is no reason to refuse: it is cancelled, so a visitor never blocks the owner.
 
-    ``job_runner`` overrides the ``JOB_RUNNER`` setting for this one job. The debug
-    commands pass it.
+    ``job_runner`` overrides the settings for this one job (``dispatch.JOB_RUNNERS``). The
+    debug commands pass it.
     """
+    job_runner = job_runner or choose_long_job_runner()
     first_page = int(detection_settings["page_range_start"])
     last_page = int(detection_settings["page_range_end"])
     refuse_if_mushaf_has_active_job(mushaf.id)
-    refuse_if_user_has_too_many_jobs(user)
+    refuse_if_user_has_too_many_jobs(user, job_runner)
     refuse_if_queue_is_full(job_runner)
     processing.preflight(mushaf, first_page, last_page)
     job = create_queued_job(
@@ -80,10 +82,14 @@ def run_detection_job(job: ProcessJob) -> None:
         # can still be traced to its row and its log.
         record_job_progress(job.id, run_id=run_id, log_url=log_url or "")
 
+    def is_cancelled_before_next_page() -> bool:
+        use_fresh_database_connection()
+        return is_job_cancellation_requested(job.id)
+
     result = processing.process(
         job.mushaf,
         **job.params,
-        should_cancel=lambda: is_job_cancellation_requested(job.id),
+        should_cancel=is_cancelled_before_next_page,
         on_progress=record_detection_progress,
         on_run_started=record_run_started,
     )

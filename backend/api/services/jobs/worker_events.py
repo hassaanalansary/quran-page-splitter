@@ -21,7 +21,7 @@ from django.db import connections
 from django.utils import timezone
 
 from api.models import ProcessJob, ProcessJobStateChoices
-from api.services.jobs.dispatch import send_job_to_celery
+from api.services.jobs.celery_dispatch import send_job_to_celery
 
 logger = logging.getLogger(__name__)
 
@@ -56,11 +56,12 @@ def dispatch_long_queued_jobs_again() -> int:
     A message can be lost: Redis restarted without its data, or a worker died holding
     messages it had not started. The row is still ``queued`` and nothing would ever
     run it. Sending a job twice is harmless, because only one claim can win
-    (``claiming.claim_queued_job``).
+    (``claiming.claim_queued_job``). A job that waits for its container is left alone: it
+    was never on this queue.
     """
     waiting_since = timezone.now() - timedelta(seconds=REDISPATCH_AFTER_SECONDS)
     waiting_jobs = ProcessJob.objects.filter(
-        state=ProcessJobStateChoices.QUEUED, requested_at__lt=waiting_since
+        state=ProcessJobStateChoices.QUEUED, runs_in_container=False, requested_at__lt=waiting_since
     ).order_by("requested_at")
     job_ids = list(waiting_jobs.values_list("id", flat=True))
     for job_id in job_ids:

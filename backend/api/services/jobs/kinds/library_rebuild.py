@@ -32,7 +32,7 @@ def start_library_rebuild_job(mushaf: Mushaf, *, user: User | None, job_runner: 
     """Start regrouping the mushaf's fingerprint set and return its job. Refused, like
     every job, while another job holds the mushaf."""
     refuse_if_mushaf_has_active_job(mushaf.id)
-    refuse_if_user_has_too_many_jobs(user)
+    refuse_if_user_has_too_many_jobs(user, job_runner)
     refuse_if_queue_is_full(job_runner)
     job = create_queued_job(
         kind=ProcessJobKindChoices.LIBRARY_REBUILD,

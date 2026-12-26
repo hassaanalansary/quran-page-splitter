@@ -433,6 +433,16 @@ class ProcessJob(BaseModel):
             "long page apart from a worker that died."
         ),
     )
+    runs_in_container = models.BooleanField(
+        default=False,
+        # A default in the database too: code from before this column can then still
+        # create jobs, so going back a version needs no migration.
+        db_default=False,
+        help_text=(
+            "Whether the job was sent to a Cloudflare Container. Those are counted apart from "
+            "the jobs of this server. Turned off again when no container could be started."
+        ),
+    )
     requested_at = models.DateTimeField(
         default=timezone.now, help_text="When the job was asked for. A queued job has been requested, not started."
     )

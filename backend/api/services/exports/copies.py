@@ -23,6 +23,7 @@ from api.models import Mushaf, MushafExport
 from api.services.export import make_download_filename_stem
 from api.services.exports.settings import ExportSettings
 from api.services.exports.write_copy import ExportCopyWriter
+from api.services.jobs.fresh_connection import use_fresh_database_connection
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,8 @@ def save_export_copy(
     try:
         copy.lines_zip_bytes = store_zip(copy.lines_zip, f"{stem}-lines.zip", writer.lines_zip_path)
         copy.data_zip_bytes = store_zip(copy.data_zip, f"{stem}-export.zip", writer.data_zip_path)
+        # Minutes may have passed with no query on this connection.
+        use_fresh_database_connection()
         unused_copy = put_copy_in_place(copy, replace=replace)
     except BaseException:
         delete_files_of_copy(copy)

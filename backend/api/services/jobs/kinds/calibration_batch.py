@@ -36,7 +36,8 @@ from api.services.jobs.admission import (
 )
 from api.services.jobs.cancellation import is_job_cancellation_requested
 from api.services.jobs.creation import create_queued_job
-from api.services.jobs.dispatch import dispatch_job
+from api.services.jobs.dispatch import choose_long_job_runner, dispatch_job
+from api.services.jobs.fresh_connection import use_fresh_database_connection
 from api.services.jobs.progress import record_job_outcome, record_job_progress
 from api.services.jobs.queries import is_job_settled
 
@@ -56,8 +57,9 @@ def start_calibration_batch_job(
 ) -> ProcessJob:
     """Start processing pages ``first``..``last`` as one job and return it. Refuses a
     range in which there is nothing it could process."""
+    job_runner = job_runner or choose_long_job_runner()
     refuse_if_mushaf_has_active_job(mushaf.id)
-    refuse_if_user_has_too_many_jobs(user)
+    refuse_if_user_has_too_many_jobs(user, job_runner)
     refuse_if_queue_is_full(job_runner)
     planned = calibration_batch.plan(mushaf, first, last, refresh=refresh)
     if not planned["process"] and not planned["drafted"]:
@@ -94,6 +96,7 @@ def run_calibration_batch_job(job: ProcessJob) -> None:
     report: Doc = dict(job.report or {})
     cancelled = False
     for page_number in range(job.page_range_start, job.page_range_end + 1):
+        use_fresh_database_connection()
         # Settled under it means another job may hold the mushaf now: stop quietly.
         if is_job_settled(job.id):
             return

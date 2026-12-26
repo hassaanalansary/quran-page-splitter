@@ -51,12 +51,13 @@ from api.services.exports.write_copy import ExportCopyWriter
 from api.services.jobs.admission import refuse_if_queue_is_full
 from api.services.jobs.cancellation import is_job_cancellation_requested
 from api.services.jobs.creation import create_queued_job
-from api.services.jobs.dispatch import dispatch_job
+from api.services.jobs.dispatch import choose_long_job_runner, dispatch_job
 from api.services.jobs.export_admission import (
     refuse_export_while_detection_runs,
     refuse_if_user_has_too_many_exports,
     refuse_visitor_export,
 )
+from api.services.jobs.fresh_connection import use_fresh_database_connection
 from api.services.jobs.keep_alive import keep_job_alive
 from api.services.jobs.progress import record_job_outcome, record_job_progress
 from api.services.jobs.queries import is_job_settled, list_active_exports_of_mushaf
@@ -82,6 +83,7 @@ def start_line_export_job(
         store_line_images=store_line_images,
         for_visitor=False,
     )
+    job_runner = job_runner or choose_long_job_runner()
     with transaction.atomic():
         lock_mushaf_for_new_export(mushaf)
         if running := find_same_export(mushaf, params):
@@ -93,19 +95,22 @@ def start_line_export_job(
     return dispatch_job(job, job_runner=job_runner)
 
 
-def start_visitor_export_job(mushaf: Mushaf, settings: ExportSettings, *, user: User | None = None) -> ProcessJob:
+def start_visitor_export_job(
+    mushaf: Mushaf, settings: ExportSettings, *, user: User | None = None, job_runner: str | None = None
+) -> ProcessJob:
     """A gallery visitor's export: a copy in settings the mushaf has none in, of its
     reviewed pages. Returns its job, or the one another visitor started for the same."""
     params = describe_export(settings, reviewed_only=True, store_line_images=False, for_visitor=True)
+    job_runner = job_runner or choose_long_job_runner()
     with transaction.atomic():
         lock_mushaf_for_new_export(mushaf)
         if running := find_same_export(mushaf, params):
             return running
         refuse_visitor_export(mushaf.id, settings)
         refuse_export_while_detection_runs(mushaf.id)
-        refuse_if_queue_is_full()
+        refuse_if_queue_is_full(job_runner)
         job = create_export_job(mushaf, params, user)
-    return dispatch_job(job)
+    return dispatch_job(job, job_runner=job_runner)
 
 
 def describe_export(
@@ -168,6 +173,7 @@ def run_line_export_job(job: ProcessJob) -> None:
         if not write_pages_of_export(job, writer, settings):
             return
         writer.finish()
+        use_fresh_database_connection()
         # The last look before the copy is replaced: detection may have started since.
         if stop_if_cancelled(job):
             return
@@ -202,6 +208,7 @@ def write_pages_of_export(job: ProcessJob, writer: ExportCopyWriter, settings: E
     page_numbers = list_page_numbers_to_export(job.mushaf, reviewed_only=job.params["reviewed_only"])
     record_job_progress(job.id, phase="rendering", total=len(page_numbers))
     for page_number in page_numbers:
+        use_fresh_database_connection()
         if is_job_settled(job.id) or stop_if_cancelled(job):
             return False
         record_job_progress(job.id, current_page=page_number)

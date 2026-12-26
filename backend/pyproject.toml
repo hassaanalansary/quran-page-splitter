@@ -19,6 +19,7 @@ dependencies = [
     "gunicorn>=27.0.0",
     "whitenoise>=6.12.0",
     "django-storages[s3]>=1.14.6",
+    "requests>=2.34.2",
 ]
 
 [dependency-groups]

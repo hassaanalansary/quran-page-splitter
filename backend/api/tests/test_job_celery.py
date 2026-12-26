@@ -35,8 +35,8 @@ from api.tests.test_process_jobs import _add_templates, _mushaf, _params
 from config.celery import app as celery_app
 from quran.services import suras
 
-#: Where ``dispatch`` publishes a job. Replaced, so that no test needs Redis.
-PUBLISH = "api.services.jobs.dispatch.run_job_task.apply_async"
+#: Where a job is published. Replaced, so that no test needs Redis.
+PUBLISH = "api.services.jobs.celery_dispatch.run_job_task.apply_async"
 
 
 class JobRunnerSettingTests(SimpleTestCase):
@@ -152,7 +152,7 @@ class CeleryEndpointTests(MediaTransactionTestCase):
         waiting for a worker that will never hear of it."""
         with (
             mock.patch(PUBLISH, side_effect=OperationalError("Error 111 connecting to redis:6379.")),
-            self.assertLogs("api.services.jobs.dispatch", level="ERROR"),
+            self.assertLogs("api.services.jobs.celery_dispatch", level="ERROR"),
         ):
             resp = self.start()
 

@@ -1149,6 +1149,7 @@ dependencies = [
     { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pymupdf" },
+    { name = "requests" },
     { name = "whitenoise" },
 ]
 
@@ -1178,6 +1179,7 @@ requires-dist = [
     { name = "pillow", specifier = ">=12.2.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
     { name = "pymupdf", specifier = ">=1.27.2.3" },
+    { name = "requests", specifier = ">=2.34.2" },
     { name = "whitenoise", specifier = ">=6.12.0" },
 ]
 

@@ -25,7 +25,9 @@ column that the worker reads between pages.
 
 That is ``JOB_RUNNER=celery``. With ``thread``, ``dispatch_job`` starts a thread of the
 web process that calls ``execute_job``. With ``inline`` it calls ``execute_job`` itself.
-Everything from ``execute_job`` down is the same in all three.
+With ``LONG_JOB_RUNNER=container`` the three long kinds go to Cloudflare, each to a
+machine of its own that calls ``execute_job`` and is gone. Everything from ``execute_job``
+down is the same in all four.
 
 The modules, in the order a job meets them:
 
@@ -34,13 +36,20 @@ The modules, in the order a job meets them:
 ``admission``        the rules that refuse a job before it exists
 ``export_admission`` the ones an export has of its own: it runs beside other jobs
 ``creation``         writes the job's row, in the ``queued`` state
-``dispatch``         hands the job's id to whatever runs it: Celery, a thread, or the request
+``dispatch``         hands the job's id to whatever runs it: Celery, a thread, the request, or
+                     a container
+``celery_dispatch``  … to the queue in Redis
+``container_dispatch``  … to the Cloudflare Worker, or to Celery when that does not answer
 ``api/tasks.py``     the Celery task: it calls ``execute_job``
+``container_run``    a container's whole life, from ``manage.py run_job``: ``execute_job``, and
+                     what a stopped container does for its job
+``container_jobs``   which running jobs are in a container
 ``execution``        claims the job, runs it, and makes sure it settles, whatever happens
 ``claiming``         ``queued`` → ``running``, for one worker only
 ``runner_registry``  which ``run_…_job`` belongs to which kind
 ``progress``         the worker's writes to the row: progress ticks and the final outcome
 ``keep_alive``       heartbeats for one long step that has no progress to report
+``fresh_connection`` a new database connection for the next page of a long job
 ``cancellation``     cancels a queued job at once, and flags a running one
 ``worker_events``    what a Celery worker does for its jobs when it starts and when it stops
 ``dead_jobs``        marks jobs that nothing will finish as ``interrupted``
