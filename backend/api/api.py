@@ -3,7 +3,7 @@
 from ninja import NinjaAPI
 from ninja.security import django_auth
 
-from api.views import bundles, calibration, exports, finalize, gallery, mushafs, pages, processing
+from api.views import bundles, calibration, exports, finalize, gallery, job_files, mushafs, pages, processing
 from quran.views import counting_systems, qiraat, suras
 
 # Session-cookie auth for everything by default; routers opt out with auth=None
@@ -34,3 +34,6 @@ api.add_router("/mushafs", calibration.router)
 # Reading a bundle to find out which mushaf it belongs to — the step before an
 # import, and the one place bundle handling is not addressed by mushaf id.
 api.add_router("/bundles", bundles.router)
+
+# Files that jobs in containers send back. A token opens it, not a session.
+api.add_router("/internal", job_files.router)
