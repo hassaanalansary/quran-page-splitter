@@ -2011,7 +2011,7 @@ export const ar: typeof en = {
       frozen: "المحرّك القديم",
       canonical: "السطر الكامل",
       calibrated: "بالمعايرة",
-      confirmed: "المؤكّد",
+      confirmed: "المعتمد",
     },
     comparePage: "مقارنة الصفحة {{page}}",
     comparisonUnavailable: "هذه القراءة غير متاحة.",
