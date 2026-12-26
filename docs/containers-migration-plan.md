@@ -5,9 +5,9 @@ what was not is in [section 15](#15-checked-and-not-checked).
 
 | Phase | State |
 |---|---|
-| 1. Test the database link | Next. The test kit is in [`tools/container-link-test/`](../tools/container-link-test/README.md) |
+| 1. Test the database link | **Passed** on 2026-12-26, with link A (Tunnel + Access). The numbers are in [section 10](#10-the-database-link) |
 | 2. Export as a job, with copies | **Built.** Runs on Celery, on the droplet. Not live-tested yet |
-| 3–5. Containers | Waits for Phase 1 to pass |
+| 3–5. Containers | Not started. Waits for your friend's answers ([section 3](#questions-for-your-friend)) |
 
 ---
 
@@ -25,8 +25,8 @@ Not faster jobs. Later, the site mostly serves finished downloads.
 - Export becomes a job. Each choice of settings makes one stored copy, and every download
   is that finished copy.
 
-**The one real risk** is the database connection between a container and the droplet. It is
-tested first (Phase 1), before any real code.
+**The one real risk** is the database connection between a container and the droplet. It was
+tested first (Phase 1), before any real code, and it held for 4 hours.
 
 ---
 
@@ -45,7 +45,7 @@ tested first (Phase 1), before any real code.
 | **E3** | A copy older than the latest edits is still offered, marked as older |
 | **E4** | "Without images" and "without maps" on `export.zip` work for a single page only. A whole-mushaf copy always has both |
 | **E5** | The export copies live in R2. Every other file stays on the droplet |
-| **C3** | Database link: Tunnel + Access, if Phase 1 passes. SSH is the second try |
+| **C3** | Database link: Tunnel + Access. It passed Phase 1, so SSH was not tried |
 | **C8** | The log of a container job arrives when the run ends |
 | **C9** | When the Worker can't be reached, the job falls back to Celery |
 
@@ -87,7 +87,7 @@ When the heavy time is over, cancel Workers Paid and set the jobs back to the dr
 again.
 
 **What speaks against it:** more parts to run, one more deploy step, and a Cloudflare
-feature that is still in beta. If Phase 1 fails, the answer is the bigger droplet.
+feature that is still in beta.
 
 ### Questions for your friend
 
@@ -384,15 +384,27 @@ every page starts on a fresh connection, and a drop between pages is never notic
 in the *middle* of a page can still end the run. The finished pages are kept.
 
 **A frozen link is worse than a dropped one.** Both links have a near end inside the
-container that keeps answering, so a query on a frozen link can wait for ever. The test kit
-counts these apart (`query_hung`). If there are any, the job needs a time limit on its
-queries.
+container that keeps answering, so a query on a frozen link can wait for ever. The test saw
+none. If it ever happens, the job needs a time limit on its queries.
 
 **Use a separate Postgres user, `satr_jobs`:** it reads and writes rows but can't change
 tables.
 
-**Watch the distance.** 40 queries a page at 20 ms each adds 0.8 s a page. Phase 1 measures
-the real number.
+**What Phase 1 measured,** on 2026-12-26: link A, a `basic` container in the EU, two
+connections held for 4 hours.
+
+| | A query every 5 s | A query every 3 min |
+|---|---|---|
+| Drops | none | none |
+| Queries | 2864 | 80 |
+| Median, 95%, slowest | 28 ms, 31 ms, 72 ms | 35 ms, 39 ms, 74 ms |
+| Time to connect | 0.3 s | 0.3 s |
+
+The container also stayed up by itself. It was one run: it does not show how often Cloudflare
+restarts a container, and with no drop, reconnecting was never tried.
+
+**Watch the distance.** 40 queries a page at 28 ms each adds 1.1 s a page, or about 11
+minutes to a word batch of 604 pages.
 
 ---
 
@@ -428,9 +440,10 @@ sign nothing with it.
 
 Each phase has a test to pass before the next one starts.
 
-**Phase 1: test the link.** Throwaway: `tools/container-link-test/`. A bare Worker and one
-small container. It opens the database link, runs a small query every few seconds for 4
-hours, and logs every drop. Try A, then B if A drops.
+**Phase 1: test the link (passed).** A bare Worker and one small container. It opened the
+database link, ran a small query every few seconds for 4 hours, and logged every drop. The
+kit is deleted. Its Worker and start script are a base for Phase 4:
+`git show 984e3b6:tools/container-link-test/README.md`.
 *Pass:* no drop, or only drops that a reconnect repairs, and the container is still up at
 the end.
 *Fail on both:* stop, and resize the droplet. Phase 2 is still worth building.
@@ -533,7 +546,7 @@ but the scheduling policy used here has not.
 - **The job times.** Ayat (up to 40 minutes on a CPU) and words (12 s a page) are your
   numbers, from your machine. The 14 minutes for export is an older measurement, and does
   not include `export.zip`. Costs scale with them.
-- Neither database link was tried from a container.
+- Link B (SSH) was not tried from a container. Link A was ([section 10](#10-the-database-link)).
 - The size of a stored `export.zip` with images and maps.
 - Phase 2 has unit tests, but no export was run on a real mushaf, and nothing was sent to R2.
 - I found no uptime guarantee (SLA) for Containers. That is not proof that there is none.

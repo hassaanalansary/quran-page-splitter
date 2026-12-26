@@ -118,9 +118,7 @@ backend/staticfiles/
 # Cloudflare
 # =====================================
 
-# The real values that `cf deploy --secrets-file` sends (see .secrets.example).
+# The real values that `cf deploy --secrets-file` sends.
 .secrets
 # What `cf deploy` builds.
 .cloudflare/
-# The link test is thrown away after phase 1 (docs/containers-migration-plan.md).
-tools/container-link-test/package-lock.json
