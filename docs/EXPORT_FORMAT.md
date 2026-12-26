@@ -273,7 +273,8 @@ exported. Export the line images again to fix it.
   "calibration": {
     "state": "confirmed",               see below
     "revision": 12, "confirmed_revision": 12,
-    "stale": false                      the lines changed after Ink processed them
+    "stale": false                      the lines changed after Ink processed them,
+                                        and nobody has checked the page since
   },
   "lines": [
     {

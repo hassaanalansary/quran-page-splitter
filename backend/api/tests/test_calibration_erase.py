@@ -84,7 +84,7 @@ class SkipTests(SimpleTestCase):
         fresh = draft_blob(flag="", decided=None, allocations=[{"word_id": 1, "paws": 0}])
         earlier = draft_blob(erased=True, allocations=[], decided=None, flag="")
         document = {"stream": [WORD], "lines": [{"snapshot_id": "a", "blobs": [fresh], "words": []}]}
-        self.assertTrue(calibration.carry_decisions_to_draft(document, {"a": {"blobs": [earlier], "words": []}}))
+        self.assertTrue(calibration.carry_decisions_to_draft(document, [{"snapshot_id": "a", "blobs": [earlier]}]))
         self.assertEqual((fresh["erased"], fresh["allocations"], find_mark_kind(fresh)), (True, [], ""))
 
 

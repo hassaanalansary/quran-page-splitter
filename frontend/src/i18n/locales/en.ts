@@ -836,7 +836,8 @@ export const en = {
           "`pdf_page` is the page's number in the PDF, and `size` is the page image in pixels.",
         pngDpi: "`png_dpi` is the resolution its line images are placed at.",
         reviewed: "`reviewed` says the page's lines and ayat were reviewed in Review.",
-        stale: "`calibration.stale` says the lines changed after Ink processed them.",
+        stale:
+          "`calibration.stale` says the lines changed after Ink processed them, and nobody has checked the page since.",
         lineType: "A line's `type` is `text`, `sura_header` or `besmella`.",
       },
       wordsTitle: "Words",
@@ -1549,7 +1550,7 @@ export const en = {
       preview: "Preview",
       previewHelp: "Rebuild the library at this LIMIT and show it, without saving anything",
       olderVersion:
-        "This page's draft was read with library v{{then}}; it is v{{now}} now. Process the page again to read it with this one.",
+        "This page's draft was read with library v{{then}}; it is v{{now}} now. That is normal: it grows with every page you confirm, and this page needs nothing.",
       previewing: "Preview at {{limit}}, not saved",
       previewFingerprints: "fingerprints {{delta}}",
       discard: "Discard",
@@ -1942,10 +1943,28 @@ export const en = {
       "Read with the library's body/mark answers: going against a sure one costs more than leaving a word a PAW short. Review is still required.",
     heldHint:
       "This page changed elsewhere while you were editing it, so saving these edits would be refused. Reload to take the new version — your unsaved edits here are dropped.",
-    staleHint:
-      "Something the page is measured from changed after this draft was made: its lines were detected again, a segment moved in Review, an erase stroke was drawn, or the aya, sajda or rub-hizb template was captured again. You can still look through the draft and play its words, but not edit it. Process the page again to edit it: the decisions on its unchanged lines are kept.",
-    contextStaleHint:
-      "A neighbouring page's lines changed after this page was processed, so it cannot be previewed until it is processed again. Saving and confirming still work, and processing again keeps your decisions on this page's unchanged lines — save any unsaved edits first.",
+    oldDraftHint:
+      "You can look through it and play its words, but not edit it. Process the page again to edit it: your decisions are kept.",
+    // Something changed around a page since Ink read it
+    changes: {
+      title: "Changed since Ink read this page",
+      separator: ", ",
+      everyLine: "All of its lines.",
+      lines: "Lines: {{lines}}.",
+      pages: "Neighbouring pages: {{pages}}.",
+      stillStands:
+        "Your decisions still stand, and you can go on working. Have another look if you like, then keep the page as it is or approve it.",
+      ayatDiffer:
+        "Its lines hold other ayat now, so its words may be wrong. Process it again, unless you know they are right.",
+      keep: "Keep as it is",
+      keptToast: "Page {{page}} is kept as it is.",
+      turnOff: "Don't show these",
+      turnedOffToast:
+        "Turned off in this browser. Turn them on again under Page {{page}}, in the panel.",
+      switch: "Tell me when something changed around a page",
+      switchHelp: "A reminder to have another look. It never stops your work, on or off.",
+      canProcessAgain: "Something changed since Ink read this page. You can have it read again.",
+    },
 
     // Processing
     process: "Process page {{page}}",
@@ -1980,8 +1999,7 @@ export const en = {
 
     // Status
     statusNotProcessed: "Process this page to start",
-    statusStale: "The draft no longer matches the page",
-    statusContextStale: "A neighbouring page changed — process again to preview",
+    statusOldDraft: "This draft is from an older version of the app",
     statusHeld: "Changed elsewhere — reload to continue",
     statusPreview: "Previewing — accept or discard",
     statusUnsaved: "Unsaved edits",

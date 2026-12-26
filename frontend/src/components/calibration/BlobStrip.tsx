@@ -131,7 +131,7 @@ export function BlobStrip({
   onSelect: (selection: BlobSelection) => void;
   /** Fade every blob that is not asking for a look. */
   dim: boolean;
-  /** Read-only: a neighbouring page's line, a stale draft, or a preview on show. */
+  /** Read-only: a neighbouring page's line, an old draft, or a preview on show. */
   disabled: boolean;
   /** Blobs can still be picked — to be inspected — on a read-only line of this
    * page. Defaults to `!disabled`. */

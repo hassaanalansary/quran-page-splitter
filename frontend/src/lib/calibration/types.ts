@@ -188,6 +188,19 @@ export type PawShortage = {
   certain: boolean;
 };
 
+/** What changed around a page since Ink read it, less what a person already accepted. */
+export type PageChanges = {
+  /** The numbers of its own lines that changed, and whether that is all of them. */
+  lines: number[];
+  every_line: boolean;
+  /** Its lines hold other ayat now, so its words may be other words. */
+  ayat_differ: boolean;
+  /** The neighbouring pages whose lines, or whose approved ink, changed. */
+  pages: number[];
+  /** Names exactly these changes; keeping the page sends it back. */
+  signature: string;
+};
+
 export type CalibrationDocument = {
   settings?: CalibrationSettings;
   /** Ayat short of PAWs after the last reading. Absent from older drafts. */
@@ -197,12 +210,18 @@ export type CalibrationDocument = {
   confirmed_revision: number | null;
   /** The page has been processed for calibration and has a draft. */
   processed: boolean;
-  /** The page's lines changed since processing: the draft is read-only. */
+  /** An older version of the app made the draft: it takes no edits until the page is
+   * processed again. */
+  needs_processing?: boolean;
+  /** The page's lines changed since it was read, and nobody has said it still stands.
+   * Only said: the draft takes edits, previews and confirmation as ever. */
   stale: boolean;
-  /** A neighbouring page's line the page's ayat cross onto changed since it was
-   * processed: it can be edited, saved and confirmed, but not read again — preview
-   * is refused — until it is processed again, which keeps its decisions. */
+  /** The same, of a neighbouring page's line that the page's ayat cross onto. */
   context_stale?: boolean;
+  /** There is something new to read, whether or not somebody kept the page as it is. */
+  can_process_again?: boolean;
+  /** What changed. Absent from a preview. */
+  changes?: PageChanges;
   /** A preview response: shown, never stored. */
   preview?: boolean;
   library: CalibrationLibraryRecord;

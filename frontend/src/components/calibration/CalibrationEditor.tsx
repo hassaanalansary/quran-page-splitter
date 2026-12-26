@@ -24,6 +24,7 @@ import { WordRunProgress } from "@/components/app/WordRunProgress";
 import { WordsGateNotice } from "@/components/app/WordsGateNotice";
 import { PageJump } from "@/components/canvas/PageJump";
 import { PageRail } from "@/components/canvas/PageRail";
+import { useChangeNotices } from "@/hooks/use-change-notices";
 import { useCtrlWheelZoom } from "@/hooks/use-ctrl-wheel-zoom";
 import { useZoomToPointer } from "@/hooks/use-zoom-to-pointer";
 import {
@@ -36,6 +37,7 @@ import {
   isJobActive,
   isJobQueued,
   isJobSettled,
+  keepCalibrationAsItIs,
   previewCalibration,
   processCalibration,
   queryKeys,
@@ -130,6 +132,7 @@ import { HIGHLIGHT_RGB, ROLE_RGB, UNSETTLED_RGB } from "./colors";
 import { ConfirmPageDialog } from "./ConfirmPageDialog";
 import { EvaluationPanel } from "./EvaluationPanel";
 import { MarkGallery } from "./MarkGallery";
+import { ChangeNoticesSwitch, OldDraftNotice, PageChangeNotice } from "./PageChangeNotice";
 import { WordPlayer } from "./WordPlayback";
 import { exceptionKey, problemKey, useTypeName } from "./labels";
 import { LibraryView, type LibraryPlace } from "./LibraryView";
@@ -183,11 +186,11 @@ function readPlace(mushafId: string): LibraryPlace | null {
 /** Exceptions listed in the panel before the rest are left to the confirm dialog. */
 const LISTED = 20;
 
-/** Which server answer the editor holds. A save, a confirmation, a processing, or a
- * page gone stale each change it; a poll or a refocus bringing the same answer back
- * does not — and must not, or it would cost the reviewer their undo history. */
-const docKey = (doc: CalibrationDocument) =>
-  `${doc.page}:${doc.revision}:${doc.processed ? 1 : 0}:${doc.stale ? 1 : 0}`;
+/** Which server answer the editor holds. A save, a confirmation or a processing each
+ * change it; a poll or a refocus bringing the same answer back does not — and must not,
+ * or it would cost the reviewer their undo history. Nor does a change around the page,
+ * which is only said. */
+const docKey = (doc: CalibrationDocument) => `${doc.page}:${doc.revision}:${doc.processed ? 1 : 0}`;
 
 /** The page a location shows. Read defensively: a blocker's `search` is the union of
  * every route's schema, and most of them have no page. */
@@ -368,8 +371,9 @@ export function CalibrationEditor({
     batch.current_page === page &&
     !batch.report?.processed.includes(page) &&
     !Object.values(batch.report?.skipped ?? {}).some((pages) => pages?.includes(page));
-  const stale = !!doc?.stale;
-  const contextStale = !stale && !!doc?.context_stale;
+  /** Made by an older version of the app: the one draft that takes no edits. */
+  const oldDraft = !!doc?.needs_processing;
+  const notices = useChangeNotices();
   const shownLines = preview ? preview.doc.lines : lines;
   const found = useMemo(() => pageExceptions(lines), [lines]);
   const looks = useMemo(() => attentionItems(shownLines).length, [shownLines]);
@@ -520,7 +524,7 @@ export function CalibrationEditor({
 
   const failed = (error: unknown) => {
     if (error instanceof ApiError && error.status === 409) {
-      // Stale revision, stale source, a reused request: every one of them is cured
+      // Stale revision, an old draft, a reused request: every one of them is cured
       // by taking the page as the server has it now.
       toast.error(error.message, { action: { label: t("calibration.reload"), onClick: reload } });
     } else {
@@ -644,6 +648,19 @@ export function CalibrationEditor({
     onError: failed,
   });
 
+  /** Unsaved edits stay as they are: this answers only the notice. */
+  const keepMutation = useMutation({
+    mutationFn: async (signature: string) => {
+      const at = page;
+      return { at, fresh: await keepCalibrationAsItIs(mushafId, at, signature) };
+    },
+    onSuccess: ({ at, fresh }) => {
+      queryClient.setQueryData(calibrationKeys.page(mushafId, at), fresh);
+      toast.success(t("calibration.changes.keptToast", { page: at }));
+    },
+    onError: failed,
+  });
+
   const processMutation = useMutation({
     mutationFn: () => processCalibration(mushafId, page),
     onSuccess: ({ job: started }) => {
@@ -725,8 +742,8 @@ export function CalibrationEditor({
     previewMutation.isPending ||
     acceptMutation.isPending;
   const processed = builtPage === page && !!doc?.processed;
-  /** Edits are accepted: a processed, current page, with nothing else in flight. */
-  const editable = processed && !stale && !held && !preview && !busy;
+  /** Edits are accepted: a processed page, with nothing else in flight. */
+  const editable = processed && !oldDraft && !held && !preview && !busy;
 
   // ── the knife ──────────────────────────────────────────────────────────────
   // Out on one shared body at a time, and only while that body alone is selected on
@@ -738,7 +755,7 @@ export function CalibrationEditor({
     knife && selection.snapshot === knife.snapshot && selection.ids.length === 1
       ? (selectedBlobs.find((blob) => blob.id === knife.blobId) ?? null)
       : null;
-  const knifeOn = knife && knifeBlob && processed && !stale && !held && !preview ? knife : null;
+  const knifeOn = knife && knifeBlob && processed && !oldDraft && !held && !preview ? knife : null;
   useEffect(() => {
     if (knife && !knifeOn) {
       setKnife(null);
@@ -792,7 +809,7 @@ export function CalibrationEditor({
   // check, the noise. It changes only when the server reads the page again (process,
   // realign): saving teaches nothing, so typing a mark teaches the rest of the page
   // at the next realign.
-  const canGuess = processed && !stale && !held;
+  const canGuess = processed && !oldDraft && !held;
   useEffect(() => {
     if (!canGuess || !doc) return;
     const answer = typesOfDocument(doc);
@@ -1097,16 +1114,14 @@ export function CalibrationEditor({
       <StatusLine tone="info">{t("calibration.loadingPage")}</StatusLine>
     ) : !processed ? (
       <StatusLine>{t("calibration.statusNotProcessed")}</StatusLine>
-    ) : stale ? (
-      <StatusLine tone="warning">{t("calibration.statusStale")}</StatusLine>
+    ) : oldDraft ? (
+      <StatusLine tone="warning">{t("calibration.statusOldDraft")}</StatusLine>
     ) : held ? (
       <StatusLine tone="warning">{t("calibration.statusHeld")}</StatusLine>
     ) : preview ? (
       <StatusLine tone="info">{t("calibration.statusPreview")}</StatusLine>
     ) : dirty ? (
       <StatusLine>{t("calibration.statusUnsaved")}</StatusLine>
-    ) : contextStale ? (
-      <StatusLine tone="warning">{t("calibration.statusContextStale")}</StatusLine>
     ) : looks ? (
       <StatusLine tone="action">{t("calibration.statusLook", { count: looks })}</StatusLine>
     ) : confirmedHead ? (
@@ -1115,10 +1130,16 @@ export function CalibrationEditor({
       <StatusLine tone="success">{t("calibration.statusClean")}</StatusLine>
     );
 
-  const processButton = (className?: string) => (
+  /** The changes to tell of: not over a preview, which is a reading of its own. */
+  const changed =
+    processed && !oldDraft && !preview && notices.shown && (doc?.stale || doc?.context_stale)
+      ? doc.changes
+      : undefined;
+
+  const processButton = (className: string = PRIMARY) => (
     <button
       type="button"
-      className={cn(PRIMARY, className)}
+      className={className}
       onClick={() => processMutation.mutate()}
       disabled={
         !ready || running || processMutation.isPending || dirty || busy || !!preview || held
@@ -1126,7 +1147,7 @@ export function CalibrationEditor({
     >
       {processingHere || processMutation.isPending ? (
         <BusyLabel>{t("calibration.processing")}</BusyLabel>
-      ) : stale || contextStale ? (
+      ) : processed ? (
         t("calibration.processAgain", { page })
       ) : (
         t("calibration.process", { page })
@@ -1157,7 +1178,7 @@ export function CalibrationEditor({
         {t("calibration.discardPreview")}
       </button>
     </div>
-  ) : !processed || stale ? (
+  ) : !processed || oldDraft ? (
     processButton()
   ) : (
     <div className="flex flex-col gap-2.5">
@@ -1165,9 +1186,9 @@ export function CalibrationEditor({
         <button
           type="button"
           className={`${OUTLINE} flex-1`}
-          title={contextStale ? t("calibration.statusContextStale") : t("calibration.previewHelp")}
+          title={t("calibration.previewHelp")}
           onClick={() => previewMutation.mutate()}
-          disabled={!editable || contextStale}
+          disabled={!editable}
         >
           {previewMutation.isPending ? (
             <BusyLabel>{t("calibration.previewing")}</BusyLabel>
@@ -1288,6 +1309,7 @@ export function CalibrationEditor({
             : null
         }
         compare={answer}
+        tellsOlderVersion={notices.shown}
         previewLimit={previewLimit}
         onPreviewLimit={setPreviewLimit}
         zoom={galleryZoom}
@@ -1602,23 +1624,21 @@ export function CalibrationEditor({
           </div>
         </div>
 
-        {/* Stale: said on the canvas, where the editing stopped, with the way out. The
-            draft can still be looked through and played; only editing waits. */}
-        {processed && stale && (
-          <div
-            role="status"
-            className="mx-[18px] mt-2.5 flex flex-shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border-s-4 border-warn bg-warn-wash px-3.5 py-2.5"
-          >
-            <span className="flex min-w-[240px] flex-1 flex-col gap-0.5">
-              <strong className="text-[13px] font-semibold text-warn-text">
-                {t("calibration.statusStale")}
-              </strong>
-              <span className="text-[12.5px] leading-snug text-ink-2">
-                {t("calibration.staleHint")}
-              </span>
-            </span>
-            {processButton("h-9 flex-none px-3.5 text-[13px]")}
-          </div>
+        {processed && oldDraft && (
+          <OldDraftNotice processAgain={processButton(cn(PRIMARY, "h-9 px-3.5 text-[13px]"))} />
+        )}
+        {changed && (
+          <PageChangeNotice
+            changes={changed}
+            keeping={keepMutation.isPending}
+            disabled={running || busy || held}
+            onKeep={() => keepMutation.mutate(changed.signature)}
+            onTurnOff={() => {
+              notices.show(false);
+              toast.info(t("calibration.changes.turnedOffToast", { page }));
+            }}
+            processAgain={processButton(`${OUTLINE} h-9 px-3.5`)}
+          />
         )}
 
         {/* Legend: the four ink roles, and how a word is drawn. */}
@@ -1849,14 +1869,6 @@ export function CalibrationEditor({
 
       <div className={playing ? "hidden" : "contents"}>
         <Aside intro={pageLine} status={status} footer={footer}>
-          {contextStale && (
-            <Hint tone="warning">
-              <div className="flex flex-col items-stretch gap-2">
-                {t("calibration.contextStaleHint")}
-                {processButton()}
-              </div>
-            </Hint>
-          )}
           {held && (
             <Hint tone="warning">
               <div className="flex flex-col items-start gap-2">
@@ -2115,7 +2127,16 @@ export function CalibrationEditor({
                     revision={doc.revision}
                     confirmedRevision={doc.confirmed_revision}
                     library={doc.library}
-                  />
+                  >
+                    <ChangeNoticesSwitch shown={notices.shown} onShow={notices.show} />
+                    {/* Kept as it is, or with the notices off: still there for who wants it. */}
+                    {doc.can_process_again && !changed && !oldDraft && (
+                      <div className="flex flex-col items-start gap-2 text-[12px] leading-snug text-ink-3">
+                        {t("calibration.changes.canProcessAgain")}
+                        {processButton(`${OUTLINE} h-8 px-3`)}
+                      </div>
+                    )}
+                  </PageCard>
                 )}
               </Fold>
             )}
@@ -2158,12 +2179,14 @@ function PageCard({
   revision,
   confirmedRevision,
   library,
+  children,
 }: {
   mushafId: string;
   page: number;
   revision: number;
   confirmedRevision: number | null;
   library: CalibrationDocument["library"];
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -2201,6 +2224,7 @@ function PageCard({
       >
         {t("calibration.downloadPage")}
       </a>
+      {children}
     </PanelCard>
   );
 }

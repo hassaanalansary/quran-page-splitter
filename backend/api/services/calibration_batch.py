@@ -14,14 +14,15 @@ What a batch does to each page of its range::
     a draft, still current                    left alone              current
                                                 — or processed again  refresh   (with ``refresh``)
     a draft whose lines or neighbours
-      changed since                           processed again         stale
+      changed since, and nobody said
+      it is fine as it is                     processed again         stale
     a confirmed page                          left alone              confirmed
     not reviewed, not numbered, not there     left alone              not_reviewed, not_numbered, missing
 
 **What a person decided is kept.** A draft someone worked on is processed again like
 any other: every word's box comes from the ink given to it, and the decisions on its
-blobs — roles, owners, types, erases — are put back on every line whose pixels did not
-change (``calibration.carry_decisions_to_draft``). Only a confirmed page is never processed
+blobs — roles, owners, types, erases — are put back on the same ink, on lines that
+changed too (``calibration.carry_decisions_to_draft``). Only a confirmed page is never processed
 over. ``make_fresh_draft_of_page``'s revision check refuses a draft saved in the seconds between
 deciding a page and storing it.
 
@@ -41,7 +42,8 @@ from ninja.errors import HttpError
 
 from api import i18n
 from api.models import CalibrationReview, LineTypeChoices, Mushaf, Page, Segment
-from api.services import calibration, calibration_progress
+from api.services import calibration_progress
+from api.services.calibration_changes import has_unaccepted_changes
 
 Doc = dict[str, Any]
 
@@ -154,6 +156,4 @@ def decide_batch_page_when_reached(mushaf: Mushaf, number: int, *, refresh: bool
     if reason != "drafted":
         return reason, revision
     stored = CalibrationReview.objects.get(mushaf=mushaf, page_number=number)
-    lines_current = calibration.are_line_snapshots_current(mushaf, stored.payload.get("lines", []))
-    current = lines_current and calibration.are_context_lines_current(mushaf, stored.payload.get("context", []))
-    return ("current" if current else "stale"), revision
+    return ("stale" if has_unaccepted_changes(mushaf, stored.payload) else "current"), revision

@@ -46,6 +46,7 @@ the ink given to the word). All x and y are **page** pixels.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import logging
 import math
@@ -56,6 +57,7 @@ from typing import Any, cast
 
 import numpy as np
 from django.db import transaction
+from PIL import Image
 
 from accounts.models import User
 from api.models import (
@@ -88,6 +90,7 @@ from api.services.blob_contents import (
     write_decided,
     write_reading,
 )
+from api.services.calibration_changes import describe_page_changes, find_confirmed_rows
 from api.services.calibration_cuts import (
     CutRefused,
     LineRaster,
@@ -97,10 +100,8 @@ from api.services.calibration_cuts import (
     set_cut_from_edit,
 )
 from api.services.calibration_errors import refuse_request
-from api.services.calibration_examples import (
-    find_confirmed_revision_of_review,
-    find_confirmed_revisions,
-)
+from api.services.calibration_examples import find_confirmed_revision_of_review, find_confirmed_revisions
+from api.services.calibration_places import find_blobs_again, find_lines_of_rows, find_rows_again
 from api.services.calibration_settings import serialize_calibration_settings
 from api.services.calibration_structure import (
     find_roles_allowed_for_blob,
@@ -117,6 +118,7 @@ from api.services.fingerprint_store import (
 from api.services.habit_counts import load_mushaf_habits
 from api.services.line_prices import list_span_keys, price_blobs_by_library_keys
 from api.services.page_reader import read_words_of_document
+from core.imaging.edge_ink import find_ink
 from core.text import letters_of, line_marks, paws
 from core.text.contents import ContentsKey, ContentsKeyError, find_role_of_key, format_contents_key
 from core.word_boundary import IjamMode, WordBoundaryInput, WordInput, detect_words
@@ -189,33 +191,6 @@ def price_short_words(stream: list[Doc], habits: HabitCounts) -> dict[int, int]:
 # ---------------------------------------------------------------------------
 # Reading a page
 # ---------------------------------------------------------------------------
-def are_line_snapshots_current(mushaf: Mushaf, rows: list[Doc]) -> bool:
-    """Whether every row's snapshot still describes the line it was taken from.
-
-    False once the page is re-processed (new ``Line`` rows), a segment is moved in
-    review, an erase stroke is drawn, or a measuring template is re-captured.
-    """
-    stored = {
-        str(s.pk): s for s in CalibrationSnapshot.objects.filter(mushaf=mushaf, pk__in=[r["snapshot_id"] for r in rows])
-    }
-    for row in rows:
-        snapshot = stored.get(row["snapshot_id"])
-        if snapshot is None:
-            return False
-        line = (
-            Line.objects.filter(
-                page__mushaf=mushaf, page__page_number=snapshot.page_number, line_number=snapshot.line_number
-            )
-            .select_related("page__mushaf")
-            .first()
-        )
-        if line is None or str(line.pk) != row["line_id"]:
-            return False
-        if snapshots.source_fingerprint(line) != snapshot.fingerprint:
-            return False
-    return True
-
-
 def _attach_urls(mushaf: Mushaf, document: Doc) -> None:
     rows = document.get("lines", []) + document.get("context", [])
     stored = {
@@ -226,16 +201,6 @@ def _attach_urls(mushaf: Mushaf, document: Doc) -> None:
         if snapshot is not None:
             row["image_url"] = snapshot.image.url
             row["labels_url"] = snapshot.labels.url
-
-
-def are_context_lines_current(mushaf: Mushaf, rows: list[Doc]) -> bool:
-    if not are_line_snapshots_current(mushaf, rows):
-        return False
-    approved = find_approved_context_rows(mushaf, {row["page_number"] for row in rows})
-    return all(
-        row.get("approval_fingerprint") == approved.get(row["snapshot_id"], {}).get("approval_fingerprint")
-        for row in rows
-    )
 
 
 def page_document(mushaf: Mushaf, page: int) -> Doc:
@@ -255,17 +220,12 @@ def page_document(mushaf: Mushaf, page: int) -> Doc:
     document["processed"] = bool(document["lines"])
     document["settings"] = serialize_calibration_settings(mushaf)
     _attach_urls(mushaf, document)
-    # Stale snapshots stay readable — the reviewer can see what they had — but no
-    # longer accept edits: labels only mean something against the current pixels.
-    # A draft made before contents keys is read-only the same way, until processed again.
-    document["stale"] = bool(document["lines"]) and (
-        not is_document_current(document) or not are_line_snapshots_current(mushaf, document["lines"])
-    )
-    # A neighbouring line changed: the page can still be edited, saved and confirmed,
-    # but not read again until it is processed again — which keeps its decisions.
-    document["context_stale"] = (
-        bool(document["lines"]) and not document["stale"] and not are_context_lines_current(mushaf, document["context"])
-    )
+    # The one draft that cannot be worked on: made before contents keys, so nothing here
+    # reads what its blobs hold. Processing the page again makes one that can.
+    document["needs_processing"] = bool(document["lines"]) and not is_document_current(document)
+    # Lines that changed since are only said: the draft keeps the pictures it was read
+    # from, so it stays open for editing, preview and confirmation.
+    document.update(describe_page_changes(mushaf, document))
     return document
 
 
@@ -395,37 +355,6 @@ def build_blank_row(snapshot: CalibrationSnapshot, line: Line, library: Library,
     }
 
 
-def find_approved_context_rows(mushaf: Mushaf, pages: set[int]) -> dict[str, Doc]:
-    """Rows of *confirmed* neighbouring pages, by snapshot id — the approved context.
-
-    Only confirmed ones: a neighbour's draft is somebody's work in progress, and
-    treating it as settled would let one unfinished page constrain another.
-    """
-    found: dict[str, Doc] = {}
-    for review in CalibrationReview.objects.filter(
-        mushaf=mushaf, page_number__in=pages, confirmed_revision__isnull=False
-    ):
-        revision = find_confirmed_revision_of_review(review)
-        if revision is None:
-            continue
-        for row in revision.payload.get("lines", []):
-            # Content-based so unchanged approvals and gallery copies stay valid. An
-            # erase is named only where there is one, so approvals stored before it
-            # existed keep their fingerprints.
-            fingerprint = snapshots.digest_json(
-                {
-                    "blobs": [
-                        {key: blob.get(key) for key in ("id", "role", "allocations")}
-                        | ({"erased": True} if blob.get("erased") else {})
-                        for blob in row["blobs"]
-                    ],
-                    "words": row["words"],
-                }
-            )
-            found[row["snapshot_id"]] = {**row, "approval_fingerprint": fingerprint}
-    return found
-
-
 def make_fresh_draft_of_page(
     mushaf: Mushaf,
     page: int,
@@ -457,8 +386,8 @@ def make_fresh_draft_of_page(
     current = load_current_set(mushaf, hiding_page=page if hid_own_page else None)
     library = current.library
     templates = snapshots.Templates.load_for_mushaf(mushaf)
-    approved = find_approved_context_rows(mushaf, {line.page.page_number for line in lines} - {page})
-    before = {row["snapshot_id"]: row for row in (earlier.payload.get("lines", []) if earlier else [])}
+    approved = find_confirmed_rows(mushaf, {line.page.page_number for line in lines} - {page})
+    before = earlier.payload.get("lines", []) if earlier else []
 
     rendered: dict[Any, Any] = {}
     rows: list[Doc] = []
@@ -551,24 +480,33 @@ def make_fresh_draft_of_page(
     return True
 
 
-def carry_decisions_to_draft(document: Doc, before: dict[str, Doc]) -> bool:
-    """Put an earlier draft's decisions back on the lines that did not change.
+def carry_decisions_to_draft(document: Doc, before: list[Doc]) -> bool:
+    """Put an earlier draft's decisions back on the ink they were made on.
 
     A line whose sources are unchanged keeps its snapshot, and so its blob ids: what
     the reviewer decided about blob 23 still means blob 23. A changed line has a new
-    snapshot and starts over — its old labels described other pixels. Allocations
-    outside the new span are dropped with the span. Words are not carried: their
-    boxes come from the ink, which the next reading gives them.
+    snapshot and other ids, but the ink sits where it did on the page, so each blob is
+    found again by its place (:mod:`api.services.calibration_places`); ink that is not
+    there any more, or was joined or cut, starts over. Allocations outside the new span
+    are dropped with the span. Words are not carried: their boxes come from the ink,
+    which the next reading gives them.
 
     Returns whether anything was carried.
     """
     stream = {word["id"] for word in document["stream"]}
     carried = False
+    rows_before = find_rows_again(document["lines"], before)
     for row in document["lines"]:
-        old = before.get(row["snapshot_id"])
+        old = rows_before.get(row["snapshot_id"])
         if old is None:
             continue
-        kept = {blob["id"]: blob for blob in old["blobs"]}
+        is_same_snapshot = old["snapshot_id"] == row["snapshot_id"]
+        kept = (
+            {blob["id"]: blob for blob in old["blobs"]}
+            if is_same_snapshot
+            else find_blobs_again(row["blobs"], old["blobs"])
+        )
+        raster = LineRaster(row["snapshot_id"])
         for blob in row["blobs"]:
             earlier = kept.get(blob["id"])
             if earlier is None:
@@ -590,13 +528,17 @@ def carry_decisions_to_draft(document: Doc, before: dict[str, Doc]) -> bool:
             ):
                 blob.update(ownership_explicit=True, allocations=allocations)
                 carried = True
-                if earlier.get("cut"):
+                if earlier.get("cut") and is_same_snapshot:
                     # The same pixels, so the same pieces. The reading these decisions
                     # go into ends in ``_box_words``, which drops the cut if the span
                     # took one of its words away.
                     blob["cut"] = copy.deepcopy(earlier["cut"])
+                elif earlier.get("cut"):
+                    # The same ink measured again: cut it again along the same lines.
+                    with contextlib.suppress(CutRefused):
+                        set_cut_from_edit(blob, earlier["cut"], row["bbox"], raster)
             if "erased" in earlier and blob["role"] in TEXT_ROLES:
-                # The same pixels, so the same noise: the erase holds, and so does the
+                # The same ink, so the same noise: the erase holds, and so does the
                 # mark of a blob erased once and restored, which the export looks for.
                 blob["erased"] = bool(earlier["erased"])
                 if blob["erased"]:
@@ -614,6 +556,8 @@ def make_row_a_constraint(row: Doc) -> Doc:
     """
     row["readonly"] = True
     row["approved"] = True
+    # What its own reviewer accepted was accepted for that page, not for this one.
+    row.pop("accepted_state", None)
     for blob in row["blobs"]:
         if blob["role"] in TEXT_ROLES:
             write_decided(blob, find_contents_of_blob(blob))
@@ -1529,7 +1473,7 @@ def _blob_ayas(blob: Doc, row: Doc, references: dict[int, Doc]) -> set[str]:
     return nearby or {word["aya"] for word in row["words"]}
 
 
-def apply_edits_to_draft(mushaf: Mushaf, review: CalibrationReview, data: Doc) -> Doc:
+def apply_edits_to_draft(review: CalibrationReview, data: Doc) -> Doc:
     """The draft with the client's edits applied — validated, never trusted.
 
     The client sends every editable line whole: every blob's decisions, a shared
@@ -1544,8 +1488,8 @@ def apply_edits_to_draft(mushaf: Mushaf, review: CalibrationReview, data: Doc) -
     if data["revision"] != review.revision:
         refuse_request("stale_revision")
     document: Doc = copy.deepcopy(review.payload)
-    if not is_document_current(document) or not are_line_snapshots_current(mushaf, document.get("lines", [])):
-        refuse_request("stale_source")
+    if not is_document_current(document):
+        refuse_request("old_draft")
     incoming = {line["snapshot_id"]: line for line in data["lines"]}
     if len(incoming) != len(data["lines"]) or set(incoming) != {row["snapshot_id"] for row in document["lines"]}:
         refuse_request("invalid_edits", 422)
@@ -1654,18 +1598,6 @@ def _joinable(word_ids: list[int], references: dict[int, Doc], role: str) -> boo
     )
 
 
-def refuse_if_context_lines_changed(mushaf: Mushaf, document: Doc) -> None:
-    """Refuse to read a page across neighbouring lines that have since changed.
-
-    Reading the page again aligns the ayat that cross its breaks against those
-    lines' snapshots; if one of them was re-processed, re-reviewed or erased, the
-    reading would place words against ink that is no longer there. Saving and
-    confirming read nothing, so only a preview and an accepted one need this.
-    """
-    if not are_context_lines_current(mushaf, document.get("context", [])):
-        refuse_request("stale_context")
-
-
 def preview(mushaf: Mushaf, page: int, data: Doc) -> Doc:
     """The draft with these edits, re-aligned — shown, never stored.
 
@@ -1676,8 +1608,7 @@ def preview(mushaf: Mushaf, page: int, data: Doc) -> Doc:
     review = find_review_of_page(mushaf, page)
     if review is None or not review.payload.get("lines"):
         refuse_request("not_processed", 422, page=page)
-    edited = apply_edits_to_draft(mushaf, review, data)
-    refuse_if_context_lines_changed(mushaf, edited)
+    edited = apply_edits_to_draft(review, data)
     document = align_document(
         mushaf,
         edited,
@@ -1692,6 +1623,7 @@ def preview(mushaf: Mushaf, page: int, data: Doc) -> Doc:
         revision=review.revision,
         confirmed_revision=review.confirmed_revision,
         processed=True,
+        needs_processing=False,
         stale=False,
         preview=True,
     )
@@ -1754,35 +1686,43 @@ def read_words_of_draft(mushaf: Mushaf, document: Doc) -> None:
 ERASE_FRINGE = 1
 
 
-def erased_ink(mushaf: Mushaf, page: int, lines: list[Line]) -> dict[str, tuple[np.ndarray, int, int]]:
+def erased_ink(
+    mushaf: Mushaf, page: int, lines: list[Line], page_image: Image.Image
+) -> dict[str, tuple[np.ndarray, int, int]]:
     """The ink a person erased on a page, to cut out of its line PNGs: line id → a mask
     of it (:func:`erased_mask`), and the page x and y of the mask's top-left corner.
 
-    From the page's draft as it stands — what the v2 export writes too. Only for a line
-    whose snapshot still describes it: an erase names blobs of the pixels it was made
-    on, and a line measured again has other pixels and other ids.
+    From the page's draft as it stands — what the v2 export writes too. An erase names
+    blobs of the picture it was made on, placed in page pixels, so it holds on a line cut
+    otherwise since: the ink has not moved. ``page_image`` is the page as rendered now,
+    where that is looked up; an erase whose ink is not there (another PDF page stands
+    there now) is left out.
     """
     review = find_review_of_page(mushaf, page)
-    rows = {row["line_id"]: row for row in (review.payload.get("lines") or [])} if review else {}
+    rows = (review.payload.get("lines") or []) if review else []
     erasing = {
-        key: (line, ids)
-        for line in lines
-        if (key := str(line.pk)) in rows and (ids := {blob["id"] for blob in rows[key]["blobs"] if blob.get("erased")})
+        row["snapshot_id"]: ids for row in rows if (ids := {blob["id"] for blob in row["blobs"] if blob.get("erased")})
     }
     if not erasing:
         return {}
-    stored = {
-        str(s.pk): s
-        for s in CalibrationSnapshot.objects.filter(mushaf=mushaf, pk__in=[rows[key]["snapshot_id"] for key in erasing])
-    }
+    placed = find_lines_of_rows(rows, lines)
     found = {}
-    for key, (line, ids) in erasing.items():
-        snapshot = stored.get(rows[key]["snapshot_id"])
-        if snapshot is None or snapshots.source_fingerprint(line) != snapshot.fingerprint:
+    for snapshot in CalibrationSnapshot.objects.filter(mushaf=mushaf, pk__in=list(erasing)):
+        line, ids = placed.get(str(snapshot.pk)), erasing[str(snapshot.pk)]
+        if line is None:
             continue
-        box = snapshot.metadata["bbox"]
-        found[key] = (erased_mask(snapshots.read_raster(snapshot), ids), int(box["x"]), int(box["y"]))
+        raster = snapshots.read_raster(snapshot)
+        x, y = int(snapshot.metadata["bbox"]["x"]), int(snapshot.metadata["bbox"]["y"])
+        if is_ink_still_there(page_image, np.isin(raster, list(ids)), x, y):
+            found[str(line.pk)] = (erased_mask(raster, ids), x, y)
     return found
+
+
+def is_ink_still_there(page_image: Image.Image, ink: np.ndarray, x: int, y: int) -> bool:
+    """Whether nearly all of a mask's pixels, laid at page x and y, are ink on the page."""
+    height, width = ink.shape
+    on_page = find_ink(page_image.crop((x, y, x + width, y + height)))
+    return int(np.count_nonzero(on_page & ink)) * 10 >= int(np.count_nonzero(ink)) * 9
 
 
 def erased_mask(raster: np.ndarray, erased: set[int]) -> np.ndarray:

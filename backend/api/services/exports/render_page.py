@@ -68,7 +68,7 @@ def cut_page_lines(mushaf: Mushaf, page: Page, line_png_size: str) -> CutPage:
     column = coordinates.page_column(page)
     lines = list(page.lines.order_by("line_number").prefetch_related("erase_strokes"))
     # Blobs a person erased in Calibrate — noise the cutting left — go too.
-    erased = calibration.erased_ink(mushaf, page.page_number, lines)
+    erased = calibration.erased_ink(mushaf, page.page_number, lines, image)
 
     # Cut up front rather than written one at a time: a page-sized canvas can only be
     # sized once every line on the page has been cut, erased and (when tight) cropped.

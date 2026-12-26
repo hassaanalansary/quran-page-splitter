@@ -1,16 +1,22 @@
-"""Storing a reviewer's work on a page: saving the draft, and confirming it.
+"""Storing a reviewer's work on a page: saving the draft, confirming it, and keeping it
+as it is after something around it changed.
 
-Both read the reviewer's edits the same way::
+The first two read the reviewer's edits the same way::
 
     save_page_draft                         confirm_page
       read_reviewer_edits                     read_reviewer_edits
       (already landed? → the page as is)      (already landed? → the page as is)
                                               refuse_unacknowledged_exceptions
-                                              write_confirmed_words
+                                              accept_page_changes
+                                              write_words_of_rows
       bump_review_revision                    bump_review_revision
                                               record_confirmed_revision
                                               add_confirmed_page_to_library
       store_review_payload                    store_review_payload
+
+A confirmation is a person's word on the page as it is now, so it also settles whatever
+changed around it since it was read (:mod:`api.services.calibration_changes`).
+:func:`keep_page_as_it_is` says only that, and changes nothing else.
 
 **Idempotent per ``request_id``:** a retried request that already landed returns the
 current state instead of applying twice, and a *different* request reusing the id is
@@ -29,7 +35,6 @@ fingerprint set, in the same transaction.
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -53,10 +58,11 @@ from api.services.calibration import (
     exceptions,
     page_document,
     read_words_of_draft,
-    refuse_if_context_lines_changed,
     refuse_request,
 )
+from api.services.calibration_changes import accept_page_changes, describe_page_changes
 from api.services.calibration_examples import find_confirmed_revision_of_review
+from api.services.calibration_places import find_lines_of_rows
 from api.services.fingerprint_updates import add_confirmed_page_to_library
 from api.services.habit_counts import count_habits_of_page
 
@@ -95,12 +101,35 @@ def confirm_page(mushaf: Mushaf, page: int, data: Doc, *, user: User | None = No
     if edits.already_landed:
         return page_document(mushaf, page)
     refuse_unacknowledged_exceptions(edits.document, data)
-    write_confirmed_words(edits)
+    accept_page_changes(mushaf, edits.document)
+    write_words_of_rows(page, edits.page_row, edits.document["lines"])
     replaced = find_confirmed_revision_of_review(edits.review)
     bump_review_revision(edits)
     revision = record_confirmed_revision(edits, ijam=mushaf.ijam_mode != "ignore")
     add_confirmed_page_to_library(mushaf, page, revision, replaced)
     store_review_payload(mushaf, page, edits, activity_type=ActivityTypeChoices.CALIBRATION_CONFIRMED, user=user)
+    return page_document(mushaf, page)
+
+
+@transaction.atomic
+def keep_page_as_it_is(mushaf: Mushaf, page: int, signature: str) -> Doc:
+    """The reviewer looked at what changed around the page, and its Ink still stands.
+
+    ``signature`` names the changes they were shown: one made since is not accepted
+    unseen. A confirmed page's words are written again when its lines were saved anew in
+    Review, which took the words away with the old lines.
+    """
+    page_row = Page.objects.select_for_update().filter(mushaf=mushaf, page_number=page).first()
+    review = CalibrationReview.objects.select_for_update().filter(mushaf=mushaf, page_number=page).first()
+    if review is None or not review.payload.get("lines"):
+        refuse_request("not_processed", 422, page=page)
+    if describe_page_changes(mushaf, review.payload)["changes"]["signature"] != signature:
+        refuse_request("stale_revision")
+    changes = accept_page_changes(mushaf, review.payload)
+    review.save(update_fields=["payload", "updated_at"])
+    confirmed = find_confirmed_revision_of_review(review)
+    if confirmed is not None and any(change.is_replaced for change in changes):
+        write_words_of_rows(page, page_row, confirmed.payload["lines"])
     return page_document(mushaf, page)
 
 
@@ -115,9 +144,8 @@ def read_reviewer_edits(mushaf: Mushaf, page: int, data: Doc, *, confirm: bool) 
     if has_request_landed(review, request):
         return ReviewerEdits(page_row, review, review.payload, request, already_landed=True)
 
-    document = apply_edits_to_draft(mushaf, review, data)
+    document = apply_edits_to_draft(review, data)
     if data.get("realign"):
-        refuse_if_context_lines_changed(mushaf, document)
         document = align_document(
             mushaf,
             document,
@@ -150,18 +178,21 @@ def refuse_unacknowledged_exceptions(document: Doc, data: Doc) -> None:
         refuse_request("exceptions", 422, count=len(found))
 
 
-def write_confirmed_words(edits: ReviewerEdits) -> None:
-    """The page's words, the product the exports read."""
-    if edits.page_row is None:
-        refuse_request("stale_source")
+def write_words_of_rows(page: int, page_row: Page | None, rows: list[Doc]) -> None:
+    """The page's words, the product the exports read, each on its line as the page has
+    it now. A line that is no longer on the page takes its words with it."""
+    if page_row is None:
+        refuse_request("not_found", 404, page=page)
+    lines = find_lines_of_rows(rows, list(page_row.lines.all()))
     word_coordinates.replace_page_words(
-        edits.page_row,
+        page_row,
         [
             {
-                "line_id": uuid.UUID(row["line_id"]),
+                "line_id": lines[row["snapshot_id"]].pk,
                 "words": [{key: word[key] for key in ("word_id", "start_x", "end_x")} for word in row["words"]],
             }
-            for row in edits.document["lines"]
+            for row in rows
+            if row["snapshot_id"] in lines
         ],
     )
 

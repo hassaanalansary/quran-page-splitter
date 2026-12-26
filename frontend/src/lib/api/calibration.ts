@@ -65,6 +65,14 @@ export function confirmCalibration(id: string, page: number, draft: CalibrationD
   );
 }
 
+/** Say the page still stands after these changes: the notice about them goes, and its
+ * decisions and confirmation stay as they are. Refused when more changed since. */
+export function keepCalibrationAsItIs(id: string, page: number, signature: string) {
+  return apiJson<CalibrationDocument>("POST", `${pagePath(id, page)}/keep`, { signature }).then(
+    readDocumentFromServer,
+  );
+}
+
 /** One blob against the library that answers for the page: body or mark, a mark's
  * type, and the blob's distance to every kept shape. Asked with the draft, so marks
  * typed here and not yet saved count. `limit` asks a previewed library. */

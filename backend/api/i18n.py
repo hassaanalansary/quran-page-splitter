@@ -152,25 +152,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "This page changed since you opened it — in another tab, or by a run. Reload it to continue.",
         "ar": "تغيّرت هذه الصفحة منذ فتحتها — في تبويب آخر أو بعملية تشغيل. أعد تحميلها للمتابعة.",
     },
-    "calibration_stale_source": {
-        "en": (
-            "This page's lines changed since it was processed (re-processed, reviewed, or erased). "
-            "Process it again to calibrate the current lines."
-        ),
-        "ar": (
-            "تغيّرت أسطر هذه الصفحة منذ معالجتها (أُعيدت معالجتها أو مراجعتها أو مُسح منها شيء). "
-            "عالجها من جديد لمعايرة الأسطر الحالية."
-        ),
-    },
-    "calibration_stale_context": {
-        "en": (
-            "A neighbouring page's lines changed since this page was processed, so it cannot be read again "
-            "across them. Process it again — the decisions on its unchanged lines are kept."
-        ),
-        "ar": (
-            "تغيّرت أسطر صفحة مجاورة منذ معالجة هذه الصفحة، فلا يمكن قراءتها من جديد عبرها. "
-            "عالجها من جديد — وتبقى القرارات المتّخذة في أسطرها التي لم تتغيّر."
-        ),
+    "calibration_old_draft": {
+        "en": "This page's draft was made by an older version of the app. Process the page again to work on it.",
+        "ar": "أُنشئت مسودّة هذه الصفحة بإصدار أقدم من التطبيق. عالج الصفحة من جديد للعمل عليها.",
     },
     "calibration_invalid_edits": {
         "en": "These edits do not match the page they were made on. Reload the page and try again.",

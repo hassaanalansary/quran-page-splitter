@@ -1026,7 +1026,7 @@ On the server, `save` (without `confirm`) does the following:
 1. It locks the `Page` row and then the `CalibrationReview` row (`select_for_update`), always in this order, so that two saves cannot deadlock. A page that was never processed is refused (`not_processed`).
 2. **Idempotency.** The `request_id` is looked up in the draft's `request` and in the revisions. If this very request already landed (a retry after a lost response), the current state is returned and nothing is applied twice; if a *different* request reuses the id, it is refused (`request_reused`).
 3. `_apply_edits` applies the edits to a copy of the stored draft, and validates them, never trusting them:
-   - `revision` must be the review's current one (`stale_revision`), and every line's snapshot must still describe its line (`stale_source`);
+   - `revision` must be the review's current one (`stale_revision`). A line that changed since the page was processed is only told to the reviewer; the draft keeps the snapshot it was read from;
    - the lines and blobs sent must be exactly the draft's, and `_merge_blob` checks every blob: a text role, a known exception, allocations that name words of the span, a shared body only across consecutive words of one aya, 0 to 8 PAWs, no PAWs on a mark;
    - a **decision** is only what the client says is one. A role that merely differs from the stored one is not (undoing an accepted preview sends back the old reading, and that must not become a hard lock nobody set);
    - a type typed by a person (`subtype_explicit = True`) replaces the text's, and removes its `subtype_source`;

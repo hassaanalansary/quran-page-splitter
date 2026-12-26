@@ -90,6 +90,7 @@ from api.services.blob_contents import (
     find_touching_marks,
     is_mark_named_by_person,
 )
+from api.services.calibration_changes import find_changed_lines
 from api.services.calibration_cuts import cut_fits_blob, piece_of_word, word_of_each_cut_pixel
 from api.services.exports.settings import ExportSettings, read_settings_of_stored_line_pngs
 from core.imaging.ink_alpha import (
@@ -154,9 +155,9 @@ line's words[k-1]; in a blob map, the blob whose "id" it is.
 Each page says how far its calibration got: "confirmed" (approved, unchanged since),
 "edited" (approved, then changed), "draft" (processed, never approved - unchecked), or
 "none" (never calibrated: word boxes only, no blobs). "stale": the page's lines changed
-after it was processed. Export the line images again after editing lines, or a PNG's
-placement may no longer match it ("png.outdated" says when its size does not, or when
-it was cut with other erases than the page has now).
+after it was processed, and nobody has checked the page since. Export the line images
+again after editing lines, or a PNG's placement may no longer match it ("png.outdated"
+says when its size does not, or when it was cut with other erases than the page has now).
 """
 
 
@@ -376,7 +377,7 @@ def _calibration_state(mushaf: Mushaf, review: CalibrationReview | None, rows: l
         "state": state,
         "revision": review.revision,
         "confirmed_revision": review.confirmed_revision,
-        "stale": not calibration.are_line_snapshots_current(mushaf, rows),
+        "stale": any(not change.is_accepted for change in find_changed_lines(mushaf, rows)),
     }
 
 

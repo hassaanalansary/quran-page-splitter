@@ -20,13 +20,13 @@ from accounts.models import User
 from api import i18n
 from api.models import Mushaf, ProcessJob, ProcessJobKindChoices, ProcessJobStateChoices
 from api.services import word_runs
+from api.services.blob_contents import is_document_current
 from api.services.calibration import (
-    are_context_lines_current,
-    are_line_snapshots_current,
     find_aya_span_of_page,
     find_review_of_page,
     make_fresh_draft_of_page,
 )
+from api.services.calibration_changes import has_page_changed
 from api.services.jobs.admission import (
     refuse_if_mushaf_has_active_job,
     refuse_if_queue_is_full,
@@ -46,8 +46,8 @@ def start_calibration_page_job(
     A page already processed from the sources it still has is refused: there is
     nothing new to read. A page whose sources changed since may be processed again.
     Its sources are its own lines and the neighbouring lines its ayat cross onto, and
-    they change when a page is processed again, reviewed again, or erased on. Every
-    decision on a line that did not change is kept (``calibration.carry_decisions_to_draft``),
+    they change when a page is processed again, reviewed again, or erased on. The
+    decisions are put back on the same ink (``calibration.carry_decisions_to_draft``),
     and the old revisions stay in the history.
     """
     refuse_if_mushaf_has_active_job(mushaf.id)
@@ -59,8 +59,8 @@ def start_calibration_page_job(
     if (
         review is not None
         and review.payload.get("lines")
-        and are_line_snapshots_current(mushaf, review.payload["lines"])
-        and are_context_lines_current(mushaf, review.payload.get("context", []))
+        and is_document_current(review.payload)
+        and not has_page_changed(mushaf, review.payload)
     ):
         raise HttpError(409, i18n.t("calibration_already_processed", page=page))
     job = create_queued_job(

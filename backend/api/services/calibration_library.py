@@ -222,7 +222,7 @@ def compare_blob_with_library(mushaf: Mushaf, page: int, data: Doc) -> Doc:
     review = calibration.find_review_of_page(mushaf, page)
     if review is None or not review.payload.get("lines"):
         refuse_request("not_processed", 422, page=page)
-    rows = calibration.apply_edits_to_draft(mushaf, review, data)["lines"]
+    rows = calibration.apply_edits_to_draft(review, data)["lines"]
     row = next((row for row in rows if row["snapshot_id"] == data["snapshot_id"]), None)
     blob = next((blob for blob in (row["blobs"] if row else []) if blob["id"] == data["blob_id"]), None)
     snapshot = CalibrationSnapshot.objects.filter(mushaf=mushaf, pk=data["snapshot_id"]).first()

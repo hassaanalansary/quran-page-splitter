@@ -12,7 +12,8 @@ A page is finished when all of these hold:
     its lines were checked               Page.lines_finalized
     every line's image was exported      Line.line_png
     Ink approved it, unchanged since     CalibrationReview.confirmed_revision == revision
-    and its lines have not moved since   the calibration document's ``stale``
+    and its lines have not changed since the calibration document's ``stale``
+      (or a person kept it as it is)
 
 The last needs every line's snapshot measured against the line, so it is asked only
 of the page picked: one that fails it is left out and another is picked.
@@ -86,7 +87,7 @@ def pick_finished_page() -> tuple[Mushaf, int, dict[str, Any]] | None:
         if mushaf is None or not query_finished_pages().filter(mushaf=mushaf, page_number=page_number).exists():
             continue
         document = calibration.page_document(mushaf, page_number)
-        if document["processed"] and not document["stale"]:
+        if document["processed"] and not document["needs_processing"] and not document["stale"]:
             return mushaf, page_number, document
     return None
 

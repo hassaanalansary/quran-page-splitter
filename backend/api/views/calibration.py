@@ -119,6 +119,11 @@ class ConfirmIn(DraftIn):
     acknowledge_exceptions: bool = False
 
 
+class KeepIn(Schema):
+    #: The changes the reviewer was shown (``changes.signature`` of the page's document).
+    signature: str = Field(max_length=64)
+
+
 class ProcessOut(Schema):
     job: JobOut
 
@@ -268,6 +273,14 @@ def confirm_calibration(request: HttpRequest, mushaf_id: uuid.UUID, page_number:
     return _json(
         saving_service.confirm_page(mushaf, page_number, data.model_dump(mode="json"), user=current_user(request))
     )
+
+
+@router.post("/{mushaf_id}/pages/{page_number}/calibration/keep")
+def keep_calibration(request: HttpRequest, mushaf_id: uuid.UUID, page_number: int, data: KeepIn) -> JsonResponse:
+    """Something changed around the page since it was read, and its Ink still stands: the
+    notice about these changes goes. The decisions and the confirmation stay as they are."""
+    mushaf = mushaf_service.get_mushaf(mushaf_id, user=current_user(request))
+    return _json(saving_service.keep_page_as_it_is(mushaf, page_number, data.signature))
 
 
 # ---------------------------------------------------------------------------

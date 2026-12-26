@@ -63,6 +63,7 @@ export function LibraryView({
   settings,
   selected,
   compare,
+  tellsOlderVersion,
   previewLimit,
   onPreviewLimit,
   zoom,
@@ -77,6 +78,8 @@ export function LibraryView({
   /** The one blob selected on the page, pinned at the top with its answer. */
   selected: { line: CalibrationLine; blob: CalibrationBlob } | null;
   compare: { data: LibraryCompare | null; loading: boolean } | null;
+  /** Say when the library has grown since the page was read. */
+  tellsOlderVersion: boolean;
   /** A LIMIT being previewed: the library rebuilt at it, nothing saved. */
   previewLimit: number | null;
   onPreviewLimit: (limit: number | null) => void;
@@ -515,7 +518,7 @@ export function LibraryView({
         )
       )}
 
-      {older && library.draft_version !== null && (
+      {tellsOlderVersion && older && library.draft_version !== null && (
         <p className="m-0 rounded-control bg-sunk px-3 py-2 text-[12.5px] leading-snug text-ink-2">
           {t("calibration.library.olderVersion", {
             then: library.draft_version,

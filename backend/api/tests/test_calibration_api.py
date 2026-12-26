@@ -344,19 +344,23 @@ class DraftTests(CalibrationApiTestCase):
         self.decide(self.ornament_of(self.doc, body), "body")
         self.assertEqual(self.put(1, body).status_code, 422)
 
-    def test_a_changed_source_makes_the_draft_read_only(self):
-        Segment.objects.filter(line__page__page_number=1, line__line_number=1).update(bbox_w=480)
-        self.assertTrue(self.document(1)["stale"])
-        self.assertEqual(self.put(1, self.draft(self.doc)).status_code, 409)
-
-    def test_erasing_a_lines_edge_ink_in_finalize_makes_the_draft_read_only(self):
+    def test_erasing_a_lines_edge_ink_in_finalize_is_a_change(self):
         # The snapshot is measured without the ink the line gives up, so it is a new one.
         line = Line.objects.filter(page__mushaf=self.mushaf, page__page_number=1, line_number=1)
         line.update(erase_edge_ink=True)
         self.assertTrue(self.document(1)["stale"])
-        # A line that keeps its edge ink signs as it always did: nothing else goes stale.
+        # A line that keeps its edge ink signs as it always did: nothing else changed.
         line.update(erase_edge_ink=False)
         self.assertFalse(self.document(1)["stale"])
+
+    def test_a_draft_made_before_contents_keys_is_the_one_that_must_be_processed(self):
+        review = CalibrationReview.objects.get(mushaf=self.mushaf, page_number=1)
+        review.payload.pop("format")
+        review.save(update_fields=["payload"])
+        self.assertTrue(self.document(1)["needs_processing"])
+        self.assertEqual(self.put(1, self.draft(self.doc)).status_code, 409)
+        self.assertEqual(self.process(1).status_code, 202)
+        self.assertFalse(self.document(1)["needs_processing"])
 
 
 class PreviewTests(CalibrationApiTestCase):
@@ -891,49 +895,6 @@ class CrossingTestCase(CalibrationApiTestCase):
     def process(self, page: int):
         with drawn_pages(ringless={1: (2,)}):
             return self.client.post(self.url(page, "/process"))
-
-
-class ContextTests(CrossingTestCase):
-    def test_a_changed_neighbour_stops_reading_until_the_page_is_processed_again(self):
-        self.assertEqual(self.process(1).status_code, 202)
-        self.doc = self.document(1)
-        self.assertEqual([(row["page_number"], row["line_number"]) for row in self.doc["context"]], [(2, 1)])
-        self.assertEqual([row["status"] for row in self.doc["lines"]], ["exact", "exact"])
-        body = self.draft(self.doc)
-        self.decide(self.draft_blob(body, 0, DOT[0]), "mark")
-        self.assertEqual(self.put(1, body).status_code, 200)
-        # The neighbouring line is re-reviewed.
-        Segment.objects.filter(line__page__page_number=2, line__line_number=1).update(bbox_w=700 - RING[0] - 1)
-        document = self.document(1)
-        self.assertEqual((document["stale"], document["context_stale"]), (False, True))
-        preview = self.client.post(self.url(1, "/preview"), self.draft(document), content_type="application/json")
-        self.assertEqual(preview.status_code, 409)
-        # Saving reads nothing, so it still works; processing again is now allowed,
-        # and keeps the decision made on the unchanged line.
-        self.assertEqual(self.put(1, self.draft(document)).status_code, 200)
-        self.assertEqual(self.process(1).status_code, 202)
-        fresh = self.document(1)
-        self.assertFalse(fresh["context_stale"])
-        self.assertTrue(self.blob_at(fresh["lines"][0], DOT[0])["decided"])
-
-    def test_changed_confirmed_labels_in_context_require_reprocessing(self):
-        self.process(2)
-        self.confirm(2, self.draft(self.document(2), acknowledge_exceptions=True))
-        self.process(1)
-        before = self.document(1)
-        self.assertFalse(before["context_stale"])
-        self.doc = self.document(2)
-        body = self.draft(self.doc, acknowledge_exceptions=True)
-        self.decide(self.draft_blob(body, 0, DOT[0]), "body")
-        self.assertEqual(self.confirm(2, body).status_code, 200)
-        after = self.document(1)
-        self.assertTrue(after["context_stale"])
-        self.assertEqual(
-            self.client.post(self.url(1, "/preview"), self.draft(after), content_type="application/json").status_code,
-            409,
-        )
-        self.process(1)
-        self.assertFalse(self.document(1)["context_stale"])
 
 
 class CopyTests(CalibrationApiTestCase):
