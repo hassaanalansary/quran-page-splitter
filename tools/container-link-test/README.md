@@ -41,6 +41,8 @@ docker compose -f docker-compose.production.yml -f tunnel.yml up -d --no-deps li
 
 ## 2b. Link B: SSH
 
+First add `openssh-client` to `container/Dockerfile`: the line is there in a comment.
+
 Port 22 must accept any address, because a container has no fixed one. On your machine:
 
 ```bash
