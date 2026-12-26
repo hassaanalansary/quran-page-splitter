@@ -61,7 +61,7 @@ class LinePngDpiChoices(models.IntegerChoices):
 class RunStatusChoices(models.TextChoices):
     # Set when the run row is created and kept until the run settles. A row left
     # in this state belongs to a run whose process died; the next run on the same
-    # mushaf settles it as INTERRUPTED (see services/processing._settle_stale_runs).
+    # mushaf settles it as INTERRUPTED (see services/processing.mark_stale_runs_interrupted).
     RUNNING = "running", "Running"
     COMPLETED = "completed", "Completed"
     ABORTED_LINE_DETECTION = "aborted_line_detection", "Aborted Line Detection"

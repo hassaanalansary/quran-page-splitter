@@ -589,7 +589,7 @@ cut semantics.
 ## 10. HTTP API reference
 
 Base `/api` (Django Ninja). Interactive docs at `/api/docs`. UUIDs are strings.
-Media URLs use a leading-slash absolute path helper (`_media_url`) because
+Media URLs use a leading-slash absolute path helper (`build_url_of_media_file`) because
 `MEDIA_URL="media/"` would otherwise make `FieldFile.url` relative and break in the SPA.
 
 | Method | Path | Notes |
@@ -855,7 +855,7 @@ These are load-bearing. Violating them silently breaks things.
    a separator belongs to the aya on its right and **completes** it.
 7. **Finalize overrides are Y/H-only.** X/W always come from the page column
    (`coordinates.page_column`), so all line PNGs share width and left edge.
-8. **Media URLs need a leading slash.** Use the `_media_url` helper (backend) /
+8. **Media URLs need a leading slash.** Use the `build_url_of_media_file` helper (backend) /
    `mediaUrl` (frontend); raw `FieldFile.url` is relative and breaks in the SPA.
 9. **Every mutation emits an `ActivityEvent`** at its commit point.
 10. **`reference_data.json` (`backend/api/data/`) seeds every reference table** by natural

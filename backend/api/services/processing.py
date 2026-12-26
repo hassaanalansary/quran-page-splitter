@@ -93,17 +93,17 @@ def process(
         expected_lines=expected_lines,
     )
     sura_header_locator = SuraHeaderLocator(
-        _load_image(sura_template),
-        ignore=_ignore_rect(sura_template.ignore_rects),
+        load_template_image(sura_template),
+        ignore=build_ignore_rect(sura_template.ignore_rects),
         slots=sura_header_slots,
         threshold=sura_header_threshold,
         max_sura_headers=max_sura_headers,
         prefer_acceleration=prefer_acceleration,
     )
     aya_processor = AyaSeparatorProcessor(
-        template=_load_image(aya_template),
+        template=load_template_image(aya_template),
         config=AyaSeparatorConfig(match_threshold=match_threshold),
-        ignore_rect=_ignore_rect(aya_template.ignore_rects),
+        ignore_rect=build_ignore_rect(aya_template.ignore_rects),
         prefer_acceleration=prefer_acceleration,
     )
 
@@ -116,7 +116,7 @@ def process(
     log_rel, log_path = run_logs.allocate()
     token = log_path.stem
     # Line-detection debug PNGs live under MEDIA_ROOT so they can be served and
-    # shown in the abort diagnostics (see ``_media_url``).
+    # shown in the abort diagnostics (see ``build_url_of_media_file``).
     results_dir = Path(settings.MEDIA_ROOT) / "run_debug" / token
     results_dir.mkdir(parents=True, exist_ok=True)
     prune_run_debug(results_dir.parent)
@@ -135,7 +135,7 @@ def process(
         "bounds": bounds,
     }
 
-    _settle_stale_runs(mushaf)
+    mark_stale_runs_interrupted(mushaf)
     run = ProcessingRun.objects.create(
         mushaf=mushaf,
         settings=settings_used,
@@ -180,7 +180,7 @@ def process(
     handler = run_logs.attach(log_path)
     try:
         with pdf.open_document(mushaf.pdf_file.path) as doc:
-            images = _render_pages(doc, mushaf.first_quran_pdf_page, page_numbers, overrides, report)
+            images = render_pages_one_by_one(doc, mushaf.first_quran_pdf_page, page_numbers, overrides, report)
             output = pipeline.run(
                 images,
                 filenames=filenames,
@@ -197,7 +197,7 @@ def process(
     abort_at = output.get("abort_at")
     if isinstance(abort_at, dict):
         debug_paths = abort_at.pop("line_debug_outputs", None) or []
-        abort_at["debug_images"] = [_media_url(p) for p in debug_paths]
+        abort_at["debug_images"] = [build_url_of_media_file(p) for p in debug_paths]
     cancel_at = output.get("cancel_at")
 
     #: The logical page the run came to rest on — the one that failed detection,
@@ -262,10 +262,10 @@ def preflight(mushaf: Mushaf, page_range_start: int, page_range_end: int) -> tup
     call is never left unguarded.
     """
     validators.validate_page_range(mushaf, page_range_start, page_range_end)
-    return _required_templates(mushaf)
+    return find_required_templates(mushaf)
 
 
-def _render_pages(
+def render_pages_one_by_one(
     doc: fitz.Document,
     first_quran_pdf_page: int,
     page_numbers: list[int],
@@ -317,7 +317,7 @@ def prune_run_logs(runs_dir: Path, keep: int | None = None) -> int:
     return run_logs.prune(runs_dir, keep)
 
 
-def _settle_stale_runs(mushaf: Mushaf) -> int:
+def mark_stale_runs_interrupted(mushaf: Mushaf) -> int:
     """Close out ``running`` rows left behind by a crash or a server restart.
 
     Nothing can finish them — the in-memory job that owned them is gone — so the
@@ -371,7 +371,7 @@ def list_runs(mushaf: Mushaf) -> list[dict]:
     return serialized[::-1]
 
 
-def _required_templates(mushaf: Mushaf) -> tuple[Template, Template]:
+def find_required_templates(mushaf: Mushaf) -> tuple[Template, Template]:
     by_type = {t.type: t for t in mushaf.templates.all()}
     try:
         return by_type["sura_header"], by_type["aya_separator"]
@@ -379,19 +379,19 @@ def _required_templates(mushaf: Mushaf) -> tuple[Template, Template]:
         raise HttpError(400, i18n.t("templates_required")) from None
 
 
-def _load_image(template: Template) -> Image.Image:
+def load_template_image(template: Template) -> Image.Image:
     image = Image.open(template.image.path)
     image.load()
     return image
 
 
-def _ignore_rect(data: dict) -> IgnoreRect | None:
+def build_ignore_rect(data: dict) -> IgnoreRect | None:
     if not data:
         return None
     return IgnoreRect(x=data["x"], y=data["y"], w=data["w"], h=data["h"])
 
 
-def _media_url(path: str) -> str:
+def build_url_of_media_file(path: str) -> str:
     """Absolute path under MEDIA_ROOT → a leading-slash ``/media/...`` URL."""
     rel = Path(path).resolve().relative_to(Path(settings.MEDIA_ROOT).resolve())
     media_url = settings.MEDIA_URL.lstrip("/")
