@@ -183,6 +183,8 @@ docker compose run --rm django python manage.py migrate
 docker compose up -d
 ```
 
+If `LONG_JOB_RUNNER` is `container`, wait for the long jobs to finish before you start, or cancel them: a Cloudflare Container keeps the old code until its job ends.
+
 `up -d` replaces only the containers whose image changed. When it replaces the worker, the worker asks its running jobs to stop at their next page and waits up to 10 minutes for them. Such a job ends as `cancelled` with a page to resume from. Jobs that were still waiting in the queue stay queued and start when the new worker is up.
 
 ## Moving your data to the server
@@ -277,6 +279,9 @@ The app's own log files are in the `production_django_logs` volume: `quran.log` 
 | `MAX_QUEUED_JOBS` | the same file | 20 | Jobs that may wait for a slot |
 | `MAX_ACTIVE_EXPORTS_PER_USER` | the same file | 2 | Exports one user may have queued or running, counted apart from the jobs above |
 | `MAX_VISITOR_EXPORTS` | the same file | 0 | Exports the gallery's visitors may have running, all together. 0 means that visitors only download the copies there are. An export keeps one core busy for minutes |
+| `LONG_JOB_RUNNER` | the same file | empty | `container` runs ayat, word batches and exports in Cloudflare Containers. Empty, every job runs on this server. See [Going back from containers](#going-back-from-containers) |
+| `JOBS_WORKER_URL`, `JOBS_WORKER_TOKEN`, `JOB_FILES_TOKEN` | the same file | unset | The Worker that starts the containers, the token it asks for, and the token a container sends its files with |
+| `MAX_CONTAINER_JOBS_PER_USER`, `CONTAINER_JOB_SLOTS` | the same file | 5, 20 | Container jobs one user may have, and all users together. Exports count in the second only |
 | `R2_BUCKET_NAME` and the other `R2_…` | the same file | unset | Where the finished export copies are kept. Unset, they go to the media volume, where one full mushaf's copy can take over a gigabyte |
 | `GUNICORN_WORKERS`, `GUNICORN_THREADS` | the same file | 3, 4 | The web server's processes, and threads in each |
 | `client_max_body_size` | `compose/production/nginx/default.conf` | `2g` | The largest upload nginx lets through. The app has no limit of its own. Rebuild `nginx` after a change |
@@ -289,6 +294,18 @@ After editing an env file, recreate the services that read it:
 ```bash
 docker compose up -d --force-recreate django celeryworker
 ```
+
+## Going back from containers
+
+Empty `LONG_JOB_RUNNER` in `.envs/.production/.django`, then:
+
+```bash
+docker compose up -d django
+```
+
+New jobs run on this server again. A container that is still running finishes its job, unless you cancel it in the app. When the Worker does not answer, a job comes to this server by itself.
+
+To go back to the code from before containers, check out the older commit, build, and `up -d`. The database can stay as it is: the older code ignores the one new column (`process_job.runs_in_container`).
 
 ## Upgrading Postgres to a new major version
 

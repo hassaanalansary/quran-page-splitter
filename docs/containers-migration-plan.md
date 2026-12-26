@@ -7,7 +7,8 @@ what was not is in [section 15](#15-checked-and-not-checked).
 |---|---|
 | 1. Test the database link | **Passed** on 2026-12-26, with link A (Tunnel + Access). The numbers are in [section 10](#10-the-database-link) |
 | 2. Export as a job, with copies | **Built.** Runs on Celery, on the droplet. Not live-tested yet |
-| 3–5. Containers | Not started. Waits for your friend's answers ([section 3](#questions-for-your-friend)) |
+| 3. Containers, the Django side | **Built** on 2026-12-26, switched off (`LONG_JOB_RUNNER` is empty). Not live-tested yet |
+| 4–5. The Worker, and the rollout | Not started |
 
 ---
 
@@ -34,7 +35,7 @@ tested first (Phase 1), before any real code, and it held for 4 hours.
 
 | | Decision |
 |---|---|
-| **D1** | Long jobs go to Containers. The final yes waits for your friend's feedback |
+| **D1** | Long jobs go to Containers. Since 2026-12-26 without waiting for your friend's answers, because going back is one setting ([section 13](#13-going-back-deploys-monitoring)) |
 | **D2** | One page of word detection stays on the droplet. A warm container is a later step, if pages start to queue (section 14) |
 | **D3** | A user may have several container jobs: up to 5 each, 20 in total |
 | **D4** | Export is a job, and may run while the same mushaf is being worked on in Ink |
@@ -277,32 +278,37 @@ there only (**E4**).
 
 ## 8. Code changes: containers
 
-**Django, new files**
+### Django (built)
 
-| File | What it does |
+| Where | What it does |
 |---|---|
-| `api/services/jobs/container_dispatch.py` | `send_new_job_to_container(job_id)`: POST to the Worker, 10 s limit. If it fails, log it and call `send_new_job_to_celery` |
-| `api/management/commands/run_job.py` | `run_job <job_id>`: calls `execute_job`. On SIGTERM it calls the existing `flag_running_jobs_of_worker`, so the job stops at its next page |
-| `api/services/job_files/droplet_storage.py` | `DropletBackedStorage` (section 9) |
-| `api/services/job_files/upload.py` | `upload_job_file(...)`: sends one file to the droplet |
-| `api/views/job_files.py` | `PUT /api/internal/job-files/<path>`: receives it |
-| `compose/production/django/start-container-job` | Opens the database tunnel, then `exec /entrypoint python manage.py run_job "$JOB_ID"` |
+| `jobs/dispatch.py` | The `container` runner, and `choose_long_job_runner()` for the three long kinds |
+| `jobs/container_dispatch.py` | POSTs the job's id to the Worker, 10 s limit. If that fails, the job goes to Celery |
+| `jobs/container_run.py`, `manage.py run_job` | The other end: runs the job. On SIGTERM it stops at the next page |
+| `jobs/fresh_connection.py` | A new database connection before each page and before the outcome (section 10) |
+| `api/services/job_files/`, `api/views/job_files.py` | The files (section 9) |
+| `compose/production/django/start-container-job` | Opens the tunnel, then `exec /entrypoint python manage.py run_job "$JOB_ID"` |
 
-The tunnel opens *before* `/entrypoint`, which waits up to 30 s for Postgres.
+**One new column,** which the first plan did not have: `ProcessJob.runs_in_container`
+(migration 0046). The limits need it. A queued job has no worker yet, so nothing else says
+whether it waits for a container or for Celery. A job that falls back to Celery is counted
+as the droplet's from then on.
 
-**Django, existing files**
+**What Phase 4 must match:**
 
-| File | Change |
-|---|---|
-| `config/settings.py` | `LONG_JOB_RUNNER` (empty: use `JOB_RUNNER`), `CONTAINER_JOB_SLOTS=20`, `MAX_CONTAINER_JOBS_PER_USER=5`, `JOBS_WORKER_URL`, `JOBS_WORKER_TOKEN`, `JOB_FILES_TOKEN`, `MEDIA_ORIGIN_URL` |
-| `jobs/dispatch.py` | The `container` runner, and `choose_long_job_runner()` |
-| The three long kinds | `job_runner = job_runner or choose_long_job_runner()`. The parameter already exists |
-| The same three, and `jobs/execution.py` | `close_old_connections()` before each page and before the outcome (section 10) |
-| `services/processing.py` | Sends the run log, and an aborted page's debug images, when the run ends |
-| `compose/production/django/Dockerfile` | The start script and a pinned `cloudflared` |
-| `.envs/.production.example/.django`, `DEPLOY.md` | The new settings, and the deploy order |
+- The Worker answers **202** when it starts a container. Django takes anything else as a no,
+  and gives the job to Celery.
+- The Worker gives the container: `JOB_ID`, `MEDIA_ORIGIN_URL`, `JOB_FILES_TOKEN`,
+  `DATABASE_TUNNEL_HOSTNAME`, `TUNNEL_SERVICE_TOKEN_ID`, `TUNNEL_SERVICE_TOKEN_SECRET`,
+  `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, the `R2_*` settings,
+  `SECRET_KEY`, `DEBUG=False`, `CACHE_URL=locmemcache://` and `OPENCV_ACCEL=cpu`. Not
+  `POSTGRES_HOST`: it is the container's end of the tunnel, and the start script sets it.
+- A job whose container has not claimed it after 10 minutes is marked `interrupted`
+  (`JOB_QUEUE_TIMEOUT_SECONDS`).
 
-**Cloudflare, a new folder `jobs-worker/`**
+### Cloudflare (Phase 4)
+
+A new folder, `jobs-worker/`:
 
 | File | What it does |
 |---|---|
@@ -338,7 +344,8 @@ write  job saves a snapshot or a loose line image
 - Every place that reads `.path` keeps working, because the file really is local.
 - `/media/` is already public, so reading needs no secret.
 - The endpoint accepts a file only with the right token, for a job that is `running`, and
-  only under that job's own folder, `run_debug/` or the run logs.
+  only for that job's own mushaf, `run_debug/` folder and log.
+- A request that meets a 502 (the site during a deploy) is sent again, for about a minute.
 - The feature cache (`features-v*.npz`) is not copied. The container measures again what it
   needs: slower at the start of a batch, never wrong.
 - An owner's export sends about 9,000 small images back, and `export.zip` reads as many
@@ -458,8 +465,9 @@ export. Locally, a visitor can make a copy in settings that have none.
 has a copy, its gallery page has no whole-mushaf download. R2 is in use from this deploy on,
 because its keys are already on the droplet.
 
-**Phase 3: containers, the Django side,** merged with `LONG_JOB_RUNNER` empty.
+**Phase 3: containers, the Django side (built),** merged with `LONG_JOB_RUNNER` empty.
 *Pass:* production behaves exactly as before.
+*Deploy:* build the image, migrate (0046), `up -d`. Set nothing.
 
 **Phase 4: the Worker,** deployed. Nothing calls it yet except you: from `manage.py shell`,
 start a one-page job with `job_runner="container"`.
@@ -485,7 +493,7 @@ and export copies go to a local folder.
 | Level | How | Catches |
 |---|---|---|
 | Unit tests | `just test`, with the Worker call mocked | the rules of section 5, the Celery fallback, refused uploads, one copy per settings |
-| Container without Cloudflare | a compose profile that runs `/start-container-job` against the local stack, no tunnel | the start script, files, SIGTERM |
+| Container without Cloudflare | `docker compose stop celeryworker`, start a job in the app, `just run-queued-job-in-container`. No tunnel | the start script, files, SIGTERM (`docker stop <container>`) |
 | Worker and container together | `cf dev` in `jobs-worker/` | the token, the environment |
 
 ---
@@ -496,6 +504,7 @@ and export copies go to a local folder.
 |---|---|
 | By itself | The Worker doesn't answer: the job goes to Celery on the droplet |
 | By hand | Empty `LONG_JOB_RUNNER`, `docker compose up -d django`. Running containers finish, or are cancelled from the app |
+| To older code | Check it out, build, `up -d`. The database stays as it is: older code ignores the new column |
 | For good | Delete the Worker, the tunnel and the `satr_jobs` user. The export copies stay in R2 |
 
 `celeryworker` stays for good: it has the short jobs, and it is the fallback.
@@ -549,6 +558,9 @@ but the scheduling policy used here has not.
 - Link B (SSH) was not tried from a container. Link A was ([section 10](#10-the-database-link)).
 - The size of a stored `export.zip` with images and maps.
 - Phase 2 has unit tests, but no export was run on a real mushaf, and nothing was sent to R2.
+- Phase 3 ran in tests only: each long job in a process of its own, with an empty disk and
+  its files over HTTP. The start script ran in the real image, but not with a job behind a
+  tunnel. No real mushaf, and no Cloudflare.
 - I found no uptime guarantee (SLA) for Containers. That is not proof that there is none.
 
 **Sources:**
