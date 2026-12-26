@@ -8,6 +8,7 @@ import {
   EyeOff,
   Minus,
   Palette,
+  PanelBottomOpen,
   Play,
   Plus,
   Redo2,
@@ -138,6 +139,7 @@ import { ChangeNoticesSwitch, OldDraftNotice, PageChangeNotice } from "./PageCha
 import { WordPlayer } from "./WordPlayback";
 import { exceptionKey, problemKey, useTypeName } from "./labels";
 import { LibraryView, type LibraryPlace } from "./LibraryView";
+import { LookGroup, LookRow } from "./LookGroup";
 import { SelectionBar } from "./SelectionBar";
 import { HOTKEY_TYPES, subtypeGlyph } from "./subtypes";
 
@@ -378,6 +380,7 @@ export function CalibrationEditor({
   /** Whether Ink says that something changed around a page since it was read. */
   const notices = useShownPreference("calibration-change-notices-off");
   const legend = useShownPreference("calibration-legend-off");
+  const bar = useShownPreference("calibration-bar-off");
   const shownLines = preview ? preview.doc.lines : lines;
   const found = useMemo(() => pageExceptions(lines), [lines]);
   const looks = useMemo(() => attentionItems(shownLines).length, [shownLines]);
@@ -833,11 +836,12 @@ export function CalibrationEditor({
   const passes = (line: CalibrationLine, blob: CalibrationLine["blobs"][number]) =>
     passesFilter(blob, line.snapshot_id, selectionFilter, expectations, doubts);
 
-  // What the library answers for the one selected blob, while the bar's library panel
-  // is open: asked for shortly after it is selected, and again when the draft it is
+  // What the library answers for the one selected blob, while the bar and its library
+  // panel are open: asked for shortly after it is selected, and again when the draft it is
   // judged against changes — the last answer for the same blob stays up meanwhile, so
   // editing it does not blank the panel.
   const compared =
+    bar.shown &&
     libraryOpen &&
     canGuess &&
     selectedBlobs.length === 1 &&
@@ -959,6 +963,19 @@ export function CalibrationEditor({
   const selectCell = (next: BlobSelection) => {
     select(next);
     reveal(`[data-gallery="${CSS.escape(`${next.snapshot}:${next.ids[0]}`)}"]`, "vertical");
+  };
+
+  /** Put the selection's bar away — and the knife, whose way back is on it. */
+  const hideBar = () => {
+    putKnifeAway();
+    bar.show(false);
+  };
+  /** Bring the bar back, and what is selected out from under it. */
+  const showBar = () => {
+    bar.show(true);
+    if (!selection.ids.length) return;
+    if (mode === "gallery") selectCell(selection);
+    else selectAndReveal(selection);
   };
 
   /** Select all of a word's ink, and bring its box into view. */
@@ -1759,7 +1776,7 @@ export function CalibrationEditor({
           {canvas}
         </div>
 
-        {processed && mode !== "library" && (
+        {processed && mode !== "library" && bar.shown && (
           <SelectionBar
             line={selectedLine}
             blobs={selectedBlobs}
@@ -1785,6 +1802,7 @@ export function CalibrationEditor({
             onUnassign={() => commit(unassignMarks(lines, selection))}
             onGiveBack={() => commit(giveBackToStructure(lines, selection))}
             knife={knifeControls}
+            onHide={hideBar}
           />
         )}
 
@@ -1810,6 +1828,11 @@ export function CalibrationEditor({
               <span className="rounded-control border border-rule-2 bg-card px-2.5 py-1">
                 <PageJump page={page} pageCount={pageCount} onPageChange={onPageChange} />
               </span>
+              {processed && mode !== "library" && !bar.shown && (
+                <IconButton label={t("calibration.bar.show")} onClick={showBar}>
+                  <PanelBottomOpen size={17} />
+                </IconButton>
+              )}
             </>
           }
         />
@@ -1834,7 +1857,11 @@ export function CalibrationEditor({
                 {t("calibration.needsLook")}
               </h2>
               {found.length > 0 && (
-                <LookGroup title={t("calibration.look.acknowledge")} count={found.length}>
+                <LookGroup
+                  kind="acknowledge"
+                  title={t("calibration.look.acknowledge")}
+                  count={found.length}
+                >
                   {found.slice(0, LISTED).map((item, index) => (
                     <LookRow
                       key={`${item.kind}-${item.line_number}-${index}`}
@@ -1874,7 +1901,11 @@ export function CalibrationEditor({
                 </LookGroup>
               )}
               {shortages.length > 0 && (
-                <LookGroup title={t("calibration.look.shortages")} count={shortages.length}>
+                <LookGroup
+                  kind="shortages"
+                  title={t("calibration.look.shortages")}
+                  count={shortages.length}
+                >
                   {shortages.map((item) => {
                     const short = item.words
                       .map((id) => wordOn.get(id))
@@ -1901,7 +1932,7 @@ export function CalibrationEditor({
                 </LookGroup>
               )}
               {suspects.length > 0 && (
-                <LookGroup title={t("calibration.look.noise")} count={suspects.length}>
+                <LookGroup kind="noise" title={t("calibration.look.noise")} count={suspects.length}>
                   {suspects.map(({ line, blob, found: item }) => (
                     <LookRow
                       key={`${line.snapshot_id}:${blob.id}`}
@@ -1917,26 +1948,28 @@ export function CalibrationEditor({
                       {item.edge ? ` · ${t("calibration.noise.edge")}` : ""}
                     </LookRow>
                   ))}
+                  <button
+                    type="button"
+                    className={`${OUTLINE} h-[34px] text-[12.5px]`}
+                    disabled={!editable}
+                    onClick={() =>
+                      commit(
+                        suspects.reduce(
+                          (current, { line, blob }) =>
+                            setErased(
+                              current,
+                              { snapshot: line.snapshot_id, ids: [blob.id] },
+                              true,
+                            ),
+                          lines,
+                        ),
+                      )
+                    }
+                    title={t("calibration.noise.eraseAllHelp")}
+                  >
+                    {t("calibration.noise.eraseAll", { count: suspects.length })}
+                  </button>
                 </LookGroup>
-              )}
-              {suspects.length > 0 && (
-                <button
-                  type="button"
-                  className={`${OUTLINE} h-[34px] text-[12.5px]`}
-                  disabled={!editable}
-                  onClick={() =>
-                    commit(
-                      suspects.reduce(
-                        (current, { line, blob }) =>
-                          setErased(current, { snapshot: line.snapshot_id, ids: [blob.id] }, true),
-                        lines,
-                      ),
-                    )
-                  }
-                  title={t("calibration.noise.eraseAllHelp")}
-                >
-                  {t("calibration.noise.eraseAll", { count: suspects.length })}
-                </button>
               )}
               {(doc?.issues.length ?? 0) > 0 && (
                 <div className="flex flex-col gap-1.5">
@@ -2299,64 +2332,6 @@ function WordList({
         </div>
       )}
     </section>
-  );
-}
-
-/** One of the things that ask for a look: its name and how many, then its rows. */
-function LookGroup({
-  title,
-  count,
-  children,
-}: {
-  title: string;
-  count: number;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] font-semibold">{title}</span>
-        <span className="font-mono text-[12px] text-warn-text">{count}</span>
-      </span>
-      {children}
-    </div>
-  );
-}
-
-/** A row that opens its line: where it is, what it is, and the word when known. */
-function LookRow({
-  tag,
-  title,
-  word,
-  disabled,
-  onClick,
-  children,
-}: {
-  tag: string;
-  title: string;
-  word?: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      className="flex min-h-[34px] cursor-pointer items-center gap-2.5 rounded-control bg-warn-wash px-2.5 py-1 text-start transition-[filter] hover:brightness-[0.97] disabled:cursor-default"
-    >
-      <span className="flex-none font-mono text-[11.5px] font-semibold text-warn-text">{tag}</span>
-      <span dir="auto" className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-2">
-        {children}
-      </span>
-      {word && (
-        <span lang="ar" dir="rtl" className="flex-none font-quran text-[17px] leading-normal">
-          {word}
-        </span>
-      )}
-    </button>
   );
 }
 

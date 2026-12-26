@@ -1,8 +1,8 @@
-import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ROLE_RGB, UNSETTLED_RGB } from "./colors";
+import { HideButton } from "./HideButton";
 
 /** What the colours and outlines on the page's ink mean: the four roles of a blob, how a
  * word and its count are drawn, and the signs that ask for a look. Closed, it gives its
@@ -71,15 +71,7 @@ export function InkLegend({ showTypes, onClose }: { showTypes: boolean; onClose:
           </LegendItem>
         )}
       </div>
-      <button
-        type="button"
-        title={t("calibration.legendHide")}
-        aria-label={t("calibration.legendHide")}
-        onClick={onClose}
-        className="-mt-0.5 flex h-6 w-6 flex-none cursor-pointer items-center justify-center rounded-[6px] text-ink-3 transition-colors hover:bg-sunk hover:text-ink"
-      >
-        <X size={14} aria-hidden="true" />
-      </button>
+      <HideButton label={t("calibration.legendHide")} onHide={onClose} className="-mt-0.5" />
     </div>
   );
 }

@@ -57,6 +57,8 @@ export const en = {
     progressReviewed: "{{done}} of {{total}} reviewed",
     progressExported: "{{done}} of {{total}} lines exported",
     howItWorks: "How this step works",
+    foldSpine: "Fold the steps to a narrow strip",
+    unfoldSpine: "Show the steps' names",
   },
   // The mushaf hub (overview, pages, runs, export, settings)
   hub: {
@@ -1679,6 +1681,8 @@ export const en = {
         noneNamed: "its text names none here",
         otherTouching: "+ Other…",
       },
+      hide: "Hide this bar",
+      show: "Show the bar for what is selected",
       empty: "Nothing selected — click a blob, or press ← to begin.",
       keyBlob: "blob by blob — left is onward, as Arabic reads",
       keyLine: "line by line",

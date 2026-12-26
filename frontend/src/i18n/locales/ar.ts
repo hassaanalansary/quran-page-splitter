@@ -58,6 +58,8 @@ export const ar: typeof en = {
     progressReviewed: "{{done}} من {{total}} مراجَعة",
     progressExported: "{{done}} من {{total}} سطراً مُصدَّراً",
     howItWorks: "كيف تعمل هذه الخطوة",
+    foldSpine: "اطوِ قائمة الخطوات",
+    unfoldSpine: "أظهر أسماء الخطوات",
   },
   hub: {
     breadcrumb: "مسار التنقل",
@@ -1655,6 +1657,8 @@ export const ar: typeof en = {
         noneNamed: "لا يذكر نصّها علامةً هنا",
         otherTouching: "+ علامة أخرى…",
       },
+      hide: "أخفِ هذا الشريط",
+      show: "أظهر شريط التحديد",
       empty: "لا شيء محدَّد — انقر بقعة، أو اضغط ← لتبدأ.",
       keyBlob: "بقعةً بقعة — اليسار هو التالي كما يُقرأ العربي",
       keyLine: "سطرًا سطرًا",

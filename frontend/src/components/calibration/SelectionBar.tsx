@@ -31,6 +31,7 @@ import { BelongsTo } from "./BelongsTo";
 import { BlobCrop, type KnifeControls } from "./BlobDetails";
 import { ChipRow, ContentsChips } from "./ContentsChips";
 import { ROLE_RGB } from "./colors";
+import { HideButton } from "./HideButton";
 import { attentionHelpKey, attentionKey, useTypeName } from "./labels";
 import { HOTKEY_TYPES, SUBTYPES, SUBTYPE_GLYPHS, hotkeyOf, subtypeGlyph } from "./subtypes";
 
@@ -57,7 +58,7 @@ type Note = { text: string; warn: boolean };
  * Everything about the selection, in one place under the lines, at one height —
  * every control in sight, nothing behind a scroll.
  *
- *     ┌ picture · role · type · status · flags · where, who decided · [Ask the library] ┐
+ *     ┌ picture · role · type · status · flags · where, who chose · [Ask the library] × ┐
  *     ├ what it is, what it holds ─────────────┬ belongs to ──────────┬ library says ──┤
  *     │ Body|Mark  Erase       Broken Unsure   │ word · aya · 3/3 · ✓ │ (only while    │
  *     │ Letters   ٱ [لر] حمن                    │ Move to word ▾       │  open: asked   │
@@ -69,6 +70,8 @@ type Note = { text: string; warn: boolean };
  * accepted with a click or A — with any other type and a pair behind two selects.
  * *Library says* is the fingerprint library's answer for the one selected blob; it is
  * asked only while its panel is open, since each ask sends the whole draft.
+ *
+ * It can be put away, and the page rail's button brings it back. The keys work without it.
  */
 export function SelectionBar({
   line,
@@ -95,6 +98,7 @@ export function SelectionBar({
   onUnassign,
   onGiveBack,
   knife,
+  onHide,
 }: {
   line: CalibrationLine | null;
   blobs: CalibrationBlob[];
@@ -130,6 +134,8 @@ export function SelectionBar({
   onGiveBack: () => void;
   /** The knife on the one selected shared body. */
   knife: KnifeControls;
+  /** Put the bar away, its height given to the lines. */
+  onHide: () => void;
 }) {
   const { t } = useTranslation();
   const typeName = useTypeName();
@@ -151,7 +157,7 @@ export function SelectionBar({
       ["Ctrl+S", t("calibration.bar.keySave")],
     ];
     return (
-      <Frame>
+      <Frame onHide={onHide}>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
           <p className="m-0 text-[13px] text-ink-2">{t("calibration.bar.empty")}</p>
           <dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-5 gap-y-1.5">
@@ -385,9 +391,9 @@ export function SelectionBar({
     );
 
   return (
-    <Frame>
+    <Frame onHide={onHide}>
       {/* ── what is selected ── */}
-      <div className="flex flex-none flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-rule-soft px-4 py-2">
+      <div className="flex flex-none flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-rule-soft py-2 pe-11 ps-4">
         {single && line.image_url && (
           <BlobCrop
             url={line.image_url}
@@ -785,17 +791,23 @@ function LibraryAnswer({
   );
 }
 
-/** The bar's card, set into the well under the strips, at its one height. */
-function Frame({ children }: { children: ReactNode }) {
+/** The bar's card, set into the well under the strips, at its one height, with the ×
+ * that puts it away in its corner. */
+function Frame({ onHide, children }: { onHide: () => void; children: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="flex-shrink-0 bg-well px-[18px] pb-3 pt-0.5">
       <section
         aria-label={t("calibration.bar.label")}
-        className="flex flex-col overflow-hidden rounded-panel border border-rule bg-card"
+        className="relative flex flex-col overflow-hidden rounded-panel border border-rule bg-card"
         style={{ height: HEIGHT }}
       >
         {children}
+        <HideButton
+          label={t("calibration.bar.hide")}
+          onHide={onHide}
+          className="absolute end-2.5 top-2.5 bg-card"
+        />
       </section>
     </div>
   );
