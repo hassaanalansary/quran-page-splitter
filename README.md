@@ -127,6 +127,7 @@ npm run dev                  # http://localhost:5173
 | `just check` | ruff and mypy, in the container |
 | `just dump-db quran.dump` | dump the database to a file |
 | `just restore-db quran.dump` | **replace** the database with a dump (`pg_dump -Fc`), then migrate |
+| `just run-queued-job-in-container` | one waiting job in a container of its own, as in Cloudflare. Run `docker compose stop celeryworker` first, or the worker takes the job |
 | `just flower` | a page showing the worker and its tasks, on `:5555` |
 | `just down` | stop everything; `just prune` also deletes the database |
 

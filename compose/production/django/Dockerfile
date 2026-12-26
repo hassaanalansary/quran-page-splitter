@@ -1,5 +1,6 @@
-# The production image of the backend. The web server and the Celery worker both
-# run from it, with a different start script each.
+# The production image of the backend. The web server, the Celery worker and the
+# containers that Cloudflare starts for one job each all run from it, with a different
+# start script each.
 
 # Build stage: the dependencies, installed into /app/.venv.
 FROM docker.io/python:3.13.13-slim-bookworm AS python-build-stage
@@ -27,8 +28,12 @@ RUN addgroup --system django && adduser --system --ingroup django django
 COPY --chown=django:django ./compose/production/django/entrypoint /entrypoint
 COPY --chown=django:django ./compose/production/django/start /start
 COPY --chown=django:django ./compose/production/django/celery/worker/start /start-celeryworker
-RUN sed -i 's/\r$//g' /entrypoint /start /start-celeryworker \
-  && chmod +x /entrypoint /start /start-celeryworker
+COPY --chown=django:django ./compose/production/django/start-container-job /start-container-job
+RUN sed -i 's/\r$//g' /entrypoint /start /start-celeryworker /start-container-job \
+  && chmod +x /entrypoint /start /start-celeryworker /start-container-job
+
+# Used by /start-container-job only: the way from a Cloudflare Container to Postgres.
+COPY --from=docker.io/cloudflare/cloudflared:2026.12.2 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 
 COPY --from=python-build-stage --chown=django:django /app /app
 

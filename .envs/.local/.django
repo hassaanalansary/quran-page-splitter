@@ -14,6 +14,8 @@ ALLOWED_HOSTS=localhost,127.0.0.1,django
 JOB_RUNNER=celery
 JOB_WORKER_SLOTS=2
 CELERY_BROKER_URL=redis://redis:6379/0
+# What a job in a container sends its files with (just run-queued-job-in-container).
+JOB_FILES_TOKEN=local-only-not-a-secret
 # Exports that gallery visitors may have running, all of them together. 0 = none.
 MAX_VISITOR_EXPORTS=3
 

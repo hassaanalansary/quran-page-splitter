@@ -100,6 +100,29 @@ services:
       - "5173:5173"
     command: npm run dev -- --host 0.0.0.0
 
+  # One job in a container of its own, as Cloudflare runs it, but with no tunnel: the
+  # production image, a disk of its own, and its files over HTTP.
+  #   just run-queued-job-in-container
+  jobcontainer:
+    profiles: [jobcontainer]
+    build:
+      context: .
+      dockerfile: ./compose/production/django/Dockerfile
+    image: quran_page_splitter_production_django
+    depends_on:
+      - django
+      - postgres
+    env_file:
+      - ./.envs/.local/.django
+      - ./.envs/.local/.postgres
+    environment:
+      MEDIA_ORIGIN_URL: http://django:8000
+      CACHE_URL: locmemcache://
+      JOB_ID: ${JOB_ID:-}
+    entrypoint: /start-container-job
+    # A page takes a while, and the job stops only between two of them.
+    stop_grace_period: 15m
+
   # Flower: a web page that shows the worker and its tasks.
   #   just flower, then http://localhost:5555
   flower:

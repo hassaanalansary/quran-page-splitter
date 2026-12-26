@@ -1,0 +1,30 @@
+#!/bin/bash
+# Runs one job in a Cloudflare Container: the job named by JOB_ID. The container ends
+# when the job does. What the Worker sets, and what for, is in DEPLOY.md.
+
+set -o errexit
+set -o pipefail
+set -o nounset
+
+# The droplet's Postgres, brought to 127.0.0.1 of this container. cloudflared logs in with
+# TUNNEL_SERVICE_TOKEN_ID and TUNNEL_SERVICE_TOKEN_SECRET. When the tunnel ends it is
+# opened again, and the job's next page finds it there.
+keep_database_tunnel_open() {
+  while true; do
+    cloudflared access tcp \
+      --hostname "$DATABASE_TUNNEL_HOSTNAME" \
+      --url "${POSTGRES_HOST}:${POSTGRES_PORT}" || true
+    echo "The database tunnel ended. Opening it again." >&2
+    sleep 1
+  done
+}
+
+# Without a hostname there is no tunnel: the local trial reaches Postgres directly.
+if [ -n "${DATABASE_TUNNEL_HOSTNAME:-}" ]; then
+  export POSTGRES_HOST=127.0.0.1
+  keep_database_tunnel_open &
+fi
+
+# The entrypoint waits for Postgres, so for the tunnel too. `exec` makes the job the
+# process that Cloudflare's SIGTERM reaches.
+exec /entrypoint python manage.py run_job "$JOB_ID"

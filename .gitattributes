@@ -5,6 +5,7 @@
 justfile                          text eol=lf
 Dockerfile                        text eol=lf
 compose/**/start                  text eol=lf
+compose/**/start-*                text eol=lf
 compose/**/entrypoint             text eol=lf
 compose/**/maintenance/*          text eol=lf
 compose/**/*.conf                 text eol=lf

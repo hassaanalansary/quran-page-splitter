@@ -68,7 +68,7 @@ check-frontend:
 
 # The backend tests, inside the django container: `just test`, `just test api.tests.test_job_queue`.
 test *args:
-    docker compose run --rm -e JOB_RUNNER=thread -e CACHE_URL=locmemcache:// django python manage.py test --parallel 4 {{args}}
+    docker compose run --rm -e JOB_RUNNER=thread -e LONG_JOB_RUNNER= -e CACHE_URL=locmemcache:// django python manage.py test --parallel 4 {{args}}
 
 # Dump the database to a file on the host: `just dump-db quran.dump`.
 dump-db file:
@@ -80,6 +80,21 @@ restore-db file:
     docker compose cp "{{file}}" postgres:/backups/transfer.dump
     docker compose exec postgres restore transfer.dump
     docker compose run --rm django python manage.py migrate
+
+# A trial of what runs in a Cloudflare Container. Stop the worker first, or it takes the
+# job: `docker compose stop celeryworker`. Then start a job in the app, and run this.
+
+# Run the job that waits longest in a container of its own, with its files over HTTP.
+run-queued-job-in-container:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    job_id=$(echo "SELECT id FROM process_job WHERE state = 'queued' ORDER BY requested_at LIMIT 1" \
+      | docker compose exec -T postgres sh -c 'psql -tA -U "$POSTGRES_USER" -d "$POSTGRES_DB"')
+    if [ -z "$job_id" ]; then
+      echo "No job is waiting. Stop the worker (docker compose stop celeryworker), then start a job in the app."
+      exit 1
+    fi
+    JOB_ID="$job_id" docker compose run --build --rm jobcontainer
 
 # Start Flower, a page that shows the worker and its tasks: http://localhost:5555
 flower:
