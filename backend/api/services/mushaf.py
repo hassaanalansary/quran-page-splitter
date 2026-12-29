@@ -29,8 +29,9 @@ from api.models import (
     TemplateTypeChoices,
     VisibilityChoices,
 )
-from api.services import activity, pdf
+from api.services import activity
 from api.services.media_urls import build_media_url, build_versioned_media_url
+from core import pdf
 from quran.models import Rawi, SuraAyaCount
 
 logger = logging.getLogger(__name__)

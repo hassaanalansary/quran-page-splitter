@@ -1,4 +1,4 @@
-"""Tests for api.services.pdf (pure helpers, no DB)."""
+"""Tests for core.pdf (pure helpers, no DB)."""
 
 import hashlib
 import tempfile
@@ -6,8 +6,8 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from api.services import pdf
 from api.tests.helpers import make_pdf_bytes
+from core import pdf
 
 
 class Sha256Tests(SimpleTestCase):

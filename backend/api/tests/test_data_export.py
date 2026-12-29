@@ -22,12 +22,13 @@ from PIL import Image, ImageDraw
 
 from api.models import Line, LinePngSizeChoices, LineWord, Mushaf, MushafExport, Page, VisibilityChoices
 from api.services import calibration_snapshots as snapshots
-from api.services import editing, pdf
+from api.services import editing
 from api.services.exports import export_page
 from api.services.exports.render_page import cut_page_lines, encode_page_lines
 from api.services.jobs.kinds.line_export import start_line_export_job
 from api.tests.helpers import default_user
 from api.tests.test_calibration_api import BODIES, DOT, FUSED, LINE_TOPS, RING, CalibrationApiTestCase, drawn_pages
+from core import pdf
 
 
 class ExportTestCase(CalibrationApiTestCase):
@@ -72,7 +73,7 @@ class ExportTestCase(CalibrationApiTestCase):
             image.save(out, format="PNG")
             return out.getvalue()
 
-        with mock.patch("api.services.pdf.render_page", side_effect=inked):
+        with mock.patch("core.pdf.render_page", side_effect=inked):
             yield
 
     def export_lines_inked_at(self, rows: list[tuple[int, int]]) -> None:

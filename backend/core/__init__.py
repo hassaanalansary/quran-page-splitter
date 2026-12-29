@@ -9,6 +9,7 @@ without knowing which it is. ``api.services`` is the only place the two meet.
     text/            the Quran as text: letters, words, suras — no pixels
     page_detection/  a rendered page → its lines and aya segments
     word_boundary/   line images + the words they hold → where each word ends
+    pdf.py           a PDF → its pages as images
     trace.py         give one run its own log file
 
 **Two engines, two shapes.** ``word_boundary`` is handed a ``WordBoundaryInput``

@@ -9,7 +9,7 @@ from django.test import SimpleTestCase
 from PIL import Image
 
 from api.models import Line, LineWord
-from api.services import cloning, coordinates, editing, export, pdf
+from api.services import cloning, coordinates, editing, export
 from api.services.calibration_batch import decide_batch_page_when_reached
 from api.services.calibration_places import find_blobs_again, match_places
 from api.services.exports import export_page
@@ -25,6 +25,7 @@ from api.tests.test_calibration_api import (
     _drawn_page,
     drawn_pages,
 )
+from core import pdf
 
 
 class ChangesTestCase(CalibrationApiTestCase):

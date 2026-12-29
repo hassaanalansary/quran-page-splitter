@@ -31,7 +31,8 @@ from PIL import Image
 
 from api import i18n, validators
 from api.models import ActivityTypeChoices, Mushaf, Page, ProcessingRun, RunStatusChoices, Template
-from api.services import activity, coordinates, pdf, run_logs
+from api.services import activity, coordinates, run_logs
+from core import pdf
 from core.imaging import IgnoreRect
 from core.page_detection import (
     AyaSeparatorConfig,

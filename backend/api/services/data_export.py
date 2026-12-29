@@ -81,7 +81,7 @@ from api.models import (
     Page,
     Segment,
 )
-from api.services import calibration, coordinates, pdf, word_inputs
+from api.services import calibration, coordinates, word_inputs
 from api.services import calibration_snapshots as snapshots
 from api.services.blob_contents import (
     TEXT_ROLES,
@@ -93,6 +93,7 @@ from api.services.blob_contents import (
 from api.services.calibration_changes import find_changed_lines
 from api.services.calibration_cuts import cut_fits_blob, piece_of_word, word_of_each_cut_pixel
 from api.services.exports.settings import ExportSettings, read_settings_of_stored_line_pngs
+from core import pdf
 from core.imaging.ink_alpha import (
     WORKING_DPI,
     is_ink_alpha_png,

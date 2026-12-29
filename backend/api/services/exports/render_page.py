@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from PIL import Image
 
 from api.models import INK_CROPPED_PNG_SIZES, PAGE_SIZED_PNG_SIZES, Line, LineTypeChoices, Mushaf, Page
-from api.services import calibration, coordinates, pdf
+from api.services import calibration, coordinates
 from api.services.export import (
     crop_to_ink_rows,
     cut_erased,
@@ -28,6 +28,7 @@ from api.services.export import (
     pad_image_to_size,
     render_line_image,
 )
+from core import pdf
 from core.imaging.ink_alpha import measure_ink_black
 
 
