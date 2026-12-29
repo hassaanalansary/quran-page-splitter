@@ -32,6 +32,11 @@ dev = [
     "flower>=2.2.0",
     "tblib>=3.2.2",
 ]
+# All that the page-drawing image installs (compose/production/page-drawer). Same lock file,
+# so it draws with the very version that Django has.
+page-drawer = [
+    "pymupdf>=1.27.2.3",
+]
 
 [tool.ruff]
 target-version = "py313"
@@ -50,7 +55,7 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["api", "config", "core", "quran"]
+known-first-party = ["api", "config", "core", "page_drawer", "quran"]
 
 [tool.ruff.lint.per-file-ignores]
 # Auto-generated Django migrations: don't hand-format long help_text (E501)
@@ -127,7 +132,7 @@ module = "allauth.*"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["api.tests.*", "accounts.tests", "quran.tests.*", "core.tests.*"]
+module = ["api.tests.*", "accounts.tests", "quran.tests.*", "core.tests.*", "page_drawer.tests.*"]
 disallow_untyped_defs = false
 check_untyped_defs = false
 

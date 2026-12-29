@@ -96,6 +96,17 @@ run-queued-job-in-container:
     fi
     JOB_ID="$job_id" docker compose run --build --rm jobcontainer
 
+# Draw the pages of a PDF with the image that Cloudflare will run: `just draw-pages some.pdf /tmp/drawn-pages`.
+draw-pages pdf folder:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export COMPOSE_FILE=docker-compose.page-drawer.yml
+    mkdir -p "{{folder}}"
+    export PDF_PATH=$(realpath "{{pdf}}") PAGES_FOLDER=$(realpath "{{folder}}")
+    export PDF_SHA256=$(sha256sum "$PDF_PATH" | cut -d' ' -f1)
+    trap 'docker compose down' EXIT
+    docker compose run --build --rm pagedrawer
+
 # Start Flower, a page that shows the worker and its tasks: http://localhost:5555
 flower:
     docker compose --profile tools up -d flower

@@ -1163,6 +1163,9 @@ dev = [
     { name = "ruff" },
     { name = "tblib" },
 ]
+page-drawer = [
+    { name = "pymupdf" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1193,6 +1196,7 @@ dev = [
     { name = "ruff", specifier = ">=0.15.12" },
     { name = "tblib", specifier = ">=3.2.2" },
 ]
+page-drawer = [{ name = "pymupdf", specifier = ">=1.27.2.3" }]
 
 [[package]]
 name = "redis"

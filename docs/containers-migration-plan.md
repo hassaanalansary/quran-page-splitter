@@ -341,7 +341,24 @@ instead, and a container asks R2, never the droplet.
   mushaf made from it.
 - The browser loads a page image straight from R2.
 
-**Until that is built, a job in a container has no files.** `LONG_JOB_RUNNER` stays empty.
+### The page-drawing image (built)
+
+`backend/page_drawer`, and `compose/production/page-drawer/Dockerfile`. What it is told and
+what it says is in the package's `__init__.py`. Nothing starts it yet. To try it on a real
+PDF, with a stand-in for R2 and Django: `just draw-pages some.pdf /tmp/drawn-pages`.
+
+Drawing a whole mushaf takes minutes, and nobody waits for that:
+
+- The setup page opens as soon as the page count is known.
+- The first ten pages are drawn first, then the last ten, then the rest in order.
+- When the user jumps to a page that is not drawn yet, the browser draws it from the PDF in
+  R2 with pdf.js, for the screen only. A template is still cut from the drawn image: pdf.js
+  is a second renderer, and its pixels are not the ones the engines read.
+- pdf.js reads only the part of the PDF that it needs, if it may see that R2 can send parts.
+  So the bucket's CORS rule must expose `Accept-Ranges` and `Content-Range`, and allow the
+  request header `Range`. Without that it downloads the whole PDF.
+
+**Until the files are in R2, a job in a container has none.** `LONG_JOB_RUNNER` stays empty.
 
 ---
 
@@ -514,6 +531,11 @@ from the same commit.
 the container waits 10 minutes for the next page of the same mushaf. The first page is
 slow, the rest are not. Waiting costs about $0.06 an hour, because an idle core is free and
 only the memory is billed.
+
+**Later: an image for the engines.** On 2026-12-29 it was left out of this move. `core/`
+imports nothing from Django, so ayat could follow the page-drawing image. The word engine is
+a project of its own: its services read the database between the engine's steps, and Ink runs
+it inside web requests.
 
 ---
 

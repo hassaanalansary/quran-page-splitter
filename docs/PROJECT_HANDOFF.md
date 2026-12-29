@@ -89,6 +89,9 @@ backend/
     word_boundary/    the word engine: ink, ornaments, alignment (span.py), library, mark check
     text/             what the Uthmani text says a word prints: PAWs, marks, pause signs
     imaging/          template matching and image helpers
+    pdf.py            opens a PDF and draws its pages
+  page_drawer/ a program of its own: draws every page of one PDF, over HTTP. No Django; it has
+               its own small image. Nothing starts it yet
 frontend/
   src/routes/        file-based routes (see §7)
   src/components/    app/ (shell, details hub, dialogs, auth), canvas/, calibration/, ui/
@@ -97,14 +100,14 @@ frontend/
 docs/          ENGINES_FLOW.md, EXPORT_FORMAT.md, this page, plans/, CELERY_DOCKER_HANDOFF.md
 compose/       the Docker images and their start scripts, local/ and production/
 .envs/         the env files of the Docker stacks: .local/ (tracked), .production.example/ (templates)
-docker-compose.local.yml, docker-compose.production.yml, justfile, DEPLOY.md
+docker-compose.local.yml, docker-compose.production.yml, docker-compose.page-drawer.yml, justfile, DEPLOY.md
 ```
 
 The services, grouped:
 
 | area | modules |
 | --- | --- |
-| mushafs and pages | `mushaf`, `pdf`, `editing`, `coordinates`, `line_images`, `activity` |
+| mushafs and pages | `mushaf`, `editing`, `coordinates`, `line_images`, `activity` |
 | line engine | `processing`, `run_logs` |
 | jobs | `jobs/` (a package: one module per step of a job, see its `__init__.py`), `jobs/kinds/` (`detection`, `calibration_page`, `calibration_batch`, `library_rebuild`, `line_export`: each kind's `start_…_job` and `run_…_job`) |
 | word engine | `calibration` (process / save / confirm / preview), `blob_contents` (what a blob holds: its `decided` and `reading` keys), `page_reader` (the word reader over a draft), `habit_counts`, `calibration_snapshots`, `calibration_marks` (the ink's arrangements: ∴, a sign's dots), `mark_noise`, `calibration_library`, `library_keys` (the Library view's keys, on demand), `calibration_batch`, `calibration_progress`, `word_inputs`, `word_runs` (preflight), `word_coordinates` (writes `LineWord`) |

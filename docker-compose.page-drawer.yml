@@ -1,0 +1,43 @@
+# The page-drawing image alone, on a real PDF, without Django and without Cloudflare.
+#
+#   just draw-pages ~/some-mushaf.pdf /tmp/drawn-pages
+#
+#   pagedrawer ──GET the PDF, PUT the pages, POST the reports──▶ pretendservices ──▶ the folder
+#
+# `pretendservices` stands in for R2 and Django. Run it again on the same folder, and only
+# the pages that are missing are drawn.
+
+# A project of its own, so that taking it down never touches the local stack.
+name: quran-page-drawer
+
+services:
+  pagedrawer:
+    build:
+      context: .
+      dockerfile: ./compose/production/page-drawer/Dockerfile
+    image: quran_page_splitter_page_drawer
+    depends_on:
+      pretendservices:
+        condition: service_healthy
+    environment:
+      PDF_URL: http://pretendservices:8080/mushaf.pdf
+      PDF_SHA256: ${PDF_SHA256:?Use `just draw-pages`, which fills this in}
+      PAGE_IMAGES_URL: http://pretendservices:8080/pages
+      REPORT_URL: http://pretendservices:8080/report
+    # One processor, as the container on Cloudflare will have.
+    cpus: 1
+
+  pretendservices:
+    image: docker.io/python:3.13.13-slim-bookworm
+    # A small first process that passes the stop signal on, so `down` is quick.
+    init: true
+    # As you, so the images belong to you.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - ./backend/page_drawer/tests/pretend_services.py:/pretend_services.py:ro
+      - ${PDF_PATH:?Use `just draw-pages`, which fills this in}:/mushaf.pdf:ro
+      - ${PAGES_FOLDER:?Use `just draw-pages`, which fills this in}:/pages
+    command: python /pretend_services.py /mushaf.pdf /pages
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8080), 1)"]
+      interval: 1s
