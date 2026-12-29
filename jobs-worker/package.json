@@ -1,0 +1,17 @@
+{
+  "name": "satr-jobs-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "cf workers types && tsc --noEmit",
+    "test": "vitest run",
+    "deploy": "cf deploy --secrets-file .secrets"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "cf": "1.4.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

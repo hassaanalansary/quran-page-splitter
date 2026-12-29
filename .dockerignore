@@ -11,6 +11,7 @@
 # time, through compose, and never from the image.
 .envs
 backend/.env
+**/.secrets
 
 # Made by running the app, not part of it.
 backend/.venv
@@ -29,7 +30,9 @@ frontend/node_modules
 frontend/dist
 frontend/.tanstack
 
-# Data and notes that no image needs.
+# Data, notes and other programs, which no image needs.
 wl-out
 data
 docs
+jobs-worker
+tools
