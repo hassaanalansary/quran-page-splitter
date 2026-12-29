@@ -41,14 +41,19 @@ CELERY_BROKER_URL=redis://redis:6379/0
 # MAX_VISITOR_EXPORTS=0
 #
 # The long jobs (ayat, the word batch, exports) can run in Cloudflare Containers, one
-# for each job. LONG_JOB_RUNNER=container turns that on. Empty, which is also the way
-# back, JOB_RUNNER has every job. It needs the jobs Worker of
-# docs/containers-migration-plan.md, which is not built yet.
-# LONG_JOB_RUNNER=
+# for each job, and so can the drawing of a new PDF's pages. Each has its own switch.
+# Empty, which is also the way back, it all runs here. Both need the jobs Worker and the
+# files in R2: "Jobs in containers" in DEPLOY.md.
+# LONG_JOB_RUNNER=container
+# PAGE_DRAWING_RUNNER=container
+# The Worker's address, and the token between the two (openssl rand -hex 32). The Worker
+# has the same one in jobs-worker/.secrets.
 # JOBS_WORKER_URL=
 # JOBS_WORKER_TOKEN=
 # MAX_CONTAINER_JOBS_PER_USER=5
 # CONTAINER_JOB_SLOTS=20
+# After this many seconds without its container, a job runs here after all.
+# CONTAINER_START_TIMEOUT_SECONDS=30
 
 # --- Cache ---------------------------------------------------------------
 # allauth counts its rate limits here. Redis is shared by every gunicorn worker.

@@ -34,6 +34,13 @@ dropdb --force --if-exists --username="${POSTGRES_USER}" "${POSTGRES_DB}"
 createdb --username="${POSTGRES_USER}" --owner="${POSTGRES_USER}" "${POSTGRES_DB}"
 # --no-owner: the dump may name a role that does not exist here, such as the
 # `postgres` role of the machine it was made on. Everything goes to POSTGRES_USER.
-pg_restore --no-owner --role="${POSTGRES_USER}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" "${backup_path}"
+# --no-acl: the same for the rights of `satr_jobs`. They are given again below.
+pg_restore --no-owner --no-acl --role="${POSTGRES_USER}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" "${backup_path}"
+
+jobs_user="$(psql --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" --tuples-only --no-align \
+  --command="SELECT 1 FROM pg_roles WHERE rolname = 'satr_jobs'")"
+if [[ -n "${jobs_user}" ]]; then
+  create-jobs-user
+fi
 
 echo "Restored '${POSTGRES_DB}' from ${backup_path}"

@@ -1,0 +1,8 @@
+# The tunnel from Cloudflare to the postgres service, for the jobs that run in Cloudflare
+# Containers. Needed only with COMPOSE_PROFILES=tunnel in server.env.
+#
+# A template: see the head of .django beside this file.
+
+# From the tunnel's page in the Cloudflare dashboard. Whoever has it can stand in for this
+# server's end of the tunnel. DEPLOY.md, "Jobs in containers", has the steps.
+TUNNEL_TOKEN=CHANGE-ME

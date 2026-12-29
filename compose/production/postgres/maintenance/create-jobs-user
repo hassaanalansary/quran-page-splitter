@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Make `satr_jobs`, the database user of the jobs in Cloudflare Containers.
+#
+#   docker compose exec postgres create-jobs-user                  makes it, and prints its password
+#   docker compose exec postgres create-jobs-user --new-password   changes the password, and prints it
+#
+# It reads and writes rows, and cannot change a table or make one. Of the accounts it reads
+# only the users, because a job belongs to one. Sessions and logins it does not see.
+#
+# Safe to run again: a user that exists keeps its password, and only gets its rights anew.
+
+set -o errexit
+set -o pipefail
+set -o nounset
+
+export PGPASSWORD="${POSTGRES_PASSWORD}"
+
+run_sql() {
+  psql --quiet --no-align --tuples-only --set=ON_ERROR_STOP=1 \
+    --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" "$@"
+}
+
+has_password="$(run_sql --command="SELECT 1 FROM pg_authid WHERE rolname = 'satr_jobs' AND rolpassword IS NOT NULL")"
+
+run_sql <<'SQL'
+BEGIN;
+SELECT 'CREATE ROLE satr_jobs' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'satr_jobs') \gexec
+-- The limit leaves room for the site itself, whatever the jobs do: Postgres takes 100.
+ALTER ROLE satr_jobs LOGIN CONNECTION LIMIT 50;
+-- A container that froze in the middle of a transaction must not hold its locks for ever.
+ALTER ROLE satr_jobs SET idle_in_transaction_session_timeout = '10min';
+
+GRANT USAGE ON SCHEMA public TO satr_jobs;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO satr_jobs;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO satr_jobs;
+-- The tables of later migrations.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO satr_jobs;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO satr_jobs;
+
+-- Django's own tables, and those of the logins.
+SELECT format('REVOKE ALL ON %I FROM satr_jobs', tablename)
+FROM pg_tables
+WHERE schemaname = 'public' AND tablename ~ '^(account|socialaccount|auth|django|app_user)_|^app_user$' \gexec
+GRANT SELECT ON app_user TO satr_jobs;
+COMMIT;
+SQL
+
+if [[ -z "${has_password}" || "${1:-}" == "--new-password" ]]; then
+  password="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+  # From standard input: a command line can be read by everyone on the machine.
+  run_sql <<< "ALTER ROLE satr_jobs PASSWORD '${password}'"
+  echo "The password of satr_jobs. It is shown only now:"
+  echo "${password}"
+else
+  echo "satr_jobs has its rights again. Its password is the same as before."
+fi

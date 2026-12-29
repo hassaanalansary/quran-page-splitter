@@ -16,7 +16,10 @@
 #                │
 #                └──▶ redis ──▶ celeryworker
 #
-# Only traefik publishes ports. Nothing else is reachable from outside.
+#   a job's container on Cloudflare ─▶ cloudflared ─▶ postgres
+#
+# Only traefik publishes ports. cloudflared opens none: it calls Cloudflare, and Cloudflare
+# lets nobody through it but the holder of a service token (DEPLOY.md, "Jobs in containers").
 
 volumes:
   production_postgres_data: {}
@@ -72,6 +75,18 @@ services:
       - production_postgres_data_backups:/backups
     env_file:
       - ./.envs/.production/.postgres
+
+  # Off until COMPOSE_PROFILES=tunnel is in server.env.
+  cloudflared:
+    profiles: [tunnel]
+    image: docker.io/cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    env_file:
+      - path: ./.envs/.production/.cloudflared
+        required: false
+    command: tunnel --no-autoupdate run
 
   redis:
     image: docker.io/redis:8.10.3-alpine

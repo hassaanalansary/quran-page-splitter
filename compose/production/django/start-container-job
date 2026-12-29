@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs one job in a Cloudflare Container: the job named by JOB_ID. The container ends
-# when the job does. What the Worker sets is in docs/containers-migration-plan.md, section 8.
+# when the job does. The Worker sets its environment (jobs-worker/src/job-env.ts).
 
 set -o errexit
 set -o pipefail
@@ -24,6 +24,9 @@ if [ -n "${DATABASE_TUNNEL_HOSTNAME:-}" ]; then
   export POSTGRES_HOST=127.0.0.1
   keep_database_tunnel_open &
 fi
+
+# This disk is gone when the job is done, so the run's log goes to the file storage.
+export STORE_RUN_LOGS=true
 
 # The entrypoint waits for Postgres, so for the tunnel too. `exec` makes the job the
 # process that Cloudflare's SIGTERM reaches.
