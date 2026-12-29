@@ -177,6 +177,7 @@ function MushafCard({ mushaf }: { mushaf: Mushaf }) {
         {!imgFailed ? (
           <img
             src={mushaf.thumbnail_url ?? pageImageUrl(mushaf.id, 1, mushaf.updated_at)}
+            crossOrigin="anonymous"
             alt=""
             loading="lazy"
             draggable={false}

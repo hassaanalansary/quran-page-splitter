@@ -146,6 +146,7 @@ export function HubBand({
               {!coverFailed && (
                 <img
                   src={mushaf.thumbnail_url ?? pageImageUrl(mushaf.id, 1, mushaf.updated_at)}
+                  crossOrigin="anonymous"
                   alt={t("details.rail_coverAlt", { name: mushaf.name })}
                   draggable={false}
                   onError={() => setCoverFailed(true)}

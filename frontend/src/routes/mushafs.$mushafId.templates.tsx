@@ -313,7 +313,14 @@ function TemplatesPage() {
                 </span>
                 {/* A crop of the scan: it stays on white, as the page does. */}
                 <span className="flex h-8 w-16 flex-none items-center justify-center overflow-hidden rounded-[4px] border border-rule-2 bg-white">
-                  {url && <img src={url} alt="" className="max-h-full max-w-full object-contain" />}
+                  {url && (
+                    <img
+                      src={url}
+                      crossOrigin="anonymous"
+                      alt=""
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  )}
                 </span>
                 <span className="flex w-[74px] flex-none flex-col items-end gap-0.5">
                   <span className={`text-[12px] font-semibold ${state.tone}`}>{state.label}</span>

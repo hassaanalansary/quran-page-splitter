@@ -99,6 +99,7 @@ function MushafCover({ mushaf }: { mushaf: MushafDetail }) {
       {!failed && (
         <img
           src={mushaf.thumbnail_url ?? pageImageUrl(mushaf.id, 1, mushaf.updated_at)}
+          crossOrigin="anonymous"
           alt=""
           draggable={false}
           onError={() => setFailed(true)}

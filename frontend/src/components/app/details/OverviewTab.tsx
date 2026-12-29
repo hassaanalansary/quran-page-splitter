@@ -579,6 +579,7 @@ function TemplatesCard({
                 >
                   <img
                     src={template.image_url}
+                    crossOrigin="anonymous"
                     alt={t("details.rail_templateAlt", { label })}
                     className="max-h-full max-w-full object-contain"
                   />
@@ -607,6 +608,7 @@ function TemplatesCard({
           <div className="flex justify-center rounded-lg bg-white p-3">
             <img
               src={open.image_url}
+              crossOrigin="anonymous"
               alt={t("details.rail_templateAlt", { label: t(`templates.name_${open.type}`) })}
               className="max-h-[60vh] max-w-full object-contain"
             />
