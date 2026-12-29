@@ -60,8 +60,8 @@ In the interface the tool is called **SATR** (سَطْر).
   so they stop at their next page; one that starts sends long-waiting jobs again. The
   flow is drawn in `services/jobs/__init__.py`.
   `LONG_JOB_RUNNER=container` gives detection, a calibration batch and an export a
-  Cloudflare Container each, with limits of their own and their files over HTTP
-  (`services/job_files/`). It is off: [containers-migration-plan.md](containers-migration-plan.md).
+  Cloudflare Container each, with limits of their own. It is off, and waits for the files
+  to move to R2: [containers-migration-plan.md](containers-migration-plan.md).
 - **Pages are rendered on demand** from the stored PDF and never stored; only a
   cover thumbnail is cached. Every meaningful change writes an `ActivityEvent`.
 
@@ -107,7 +107,6 @@ The services, grouped:
 | mushafs and pages | `mushaf`, `pdf`, `editing`, `coordinates`, `line_images`, `activity` |
 | line engine | `processing`, `run_logs` |
 | jobs | `jobs/` (a package: one module per step of a job, see its `__init__.py`), `jobs/kinds/` (`detection`, `calibration_page`, `calibration_batch`, `library_rebuild`, `line_export`: each kind's `start_…_job` and `run_…_job`) |
-| files of a job in a container | `job_files/` (a package: see its `__init__.py`) |
 | word engine | `calibration` (process / save / confirm / preview), `blob_contents` (what a blob holds: its `decided` and `reading` keys), `page_reader` (the word reader over a draft), `habit_counts`, `calibration_snapshots`, `calibration_marks` (the ink's arrangements: ∴, a sign's dots), `mark_noise`, `calibration_library`, `library_keys` (the Library view's keys, on demand), `calibration_batch`, `calibration_progress`, `word_inputs`, `word_runs` (preflight), `word_coordinates` (writes `LineWord`) |
 | exports and sharing | `export` (cutting one line PNG, one page's zip, the coordinates), `data_export` (`mushaf-export/v2`), `exports/` (a package: the stored copies of a whole mushaf's two zips, one per line size and DPI, see its `__init__.py`), `bundle` (`mushaf-work/v2`), `cloning`, `gallery` |
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs one job in a Cloudflare Container: the job named by JOB_ID. The container ends
-# when the job does. What the Worker sets, and what for, is in DEPLOY.md.
+# when the job does. What the Worker sets is in docs/containers-migration-plan.md, section 8.
 
 set -o errexit
 set -o pipefail

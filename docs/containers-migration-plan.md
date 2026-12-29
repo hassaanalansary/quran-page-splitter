@@ -45,7 +45,7 @@ tested first (Phase 1), before any real code, and it held for 4 hours.
 | **E2** | A visitor may make one only in settings that have none, and never replaces one. So a mushaf has at most 12 copies: 4 sizes × 3 resolutions |
 | **E3** | A copy older than the latest edits is still offered, marked as older |
 | **E4** | "Without images" and "without maps" on `export.zip` work for a single page only. A whole-mushaf copy always has both |
-| **E5** | The export copies live in R2. Every other file stays on the droplet |
+| **E5** | The export copies live in R2. Since 2026-12-29 every other file goes there too ([section 9](#9-files)) |
 | **C3** | Database link: Tunnel + Access. It passed Phase 1, so SSH was not tried |
 | **C8** | The log of a container job arrives when the run ends |
 | **C9** | When the Worker can't be reached, the job falls back to Celery |
@@ -103,19 +103,19 @@ feature that is still in beta.
 
 ```
 browser ──▶ droplet: traefik ▶ nginx ▶ django ──▶ postgres
-   ▲                            │  ▲                 ▲
-   │          1. POST /jobs/<id>│  │ 3. small files  │ 2. SQL
-   │                            ▼  │  (HTTPS)        │   (tunnel)
+   ▲                            │                    ▲
+   │          1. POST /jobs/<id>│                    │ 2. SQL
+   │                            ▼                    │   (tunnel)
    │       Cloudflare:  Worker ▶ Durable Object ▶ container
    │                             one per job         │
-   └────────── downloads ───────── R2 ◀──────────────┘ 4. export copies
+   └── 4. pages, downloads ─────── R2 ◀──────────────┘ 3. files
 ```
 
 1. Django creates the job row as today, then POSTs the **job id** to the Worker.
 2. The Worker starts one container for that id. The container runs `execute_job(job_id)`,
    the same function the Celery worker calls.
-3. It borrows the files it needs from the droplet, and sends the small ones back.
-4. Finished export copies go to R2, and browsers download them from there.
+3. It reads the files it needs from R2, and writes its own there.
+4. Browsers load page images and download finished copies from R2.
 
 In Django terms: the Worker is a very small view, and the Durable Object is a row with a
 method that owns one container.
@@ -286,7 +286,6 @@ there only (**E4**).
 | `jobs/container_dispatch.py` | POSTs the job's id to the Worker, 10 s limit. If that fails, the job goes to Celery |
 | `jobs/container_run.py`, `manage.py run_job` | The other end: runs the job. On SIGTERM it stops at the next page |
 | `jobs/fresh_connection.py` | A new database connection before each page and before the outcome (section 10) |
-| `api/services/job_files/`, `api/views/job_files.py` | The files (section 9) |
 | `compose/production/django/start-container-job` | Opens the tunnel, then `exec /entrypoint python manage.py run_job "$JOB_ID"` |
 
 **One new column,** which the first plan did not have: `ProcessJob.runs_in_container`
@@ -298,8 +297,8 @@ as the droplet's from then on.
 
 - The Worker answers **202** when it starts a container. Django takes anything else as a no,
   and gives the job to Celery.
-- The Worker gives the container: `JOB_ID`, `MEDIA_ORIGIN_URL`, `JOB_FILES_TOKEN`,
-  `DATABASE_TUNNEL_HOSTNAME`, `TUNNEL_SERVICE_TOKEN_ID`, `TUNNEL_SERVICE_TOKEN_SECRET`,
+- The Worker gives the container: `JOB_ID`, `DATABASE_TUNNEL_HOSTNAME`,
+  `TUNNEL_SERVICE_TOKEN_ID`, `TUNNEL_SERVICE_TOKEN_SECRET`,
   `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, the `R2_*` settings,
   `SECRET_KEY`, `DEBUG=False`, `CACHE_URL=locmemcache://` and `OPENCV_ACCEL=cpu`. Not
   `POSTGRES_HOST`: it is the container's end of the tunnel, and the start script sets it.
@@ -329,43 +328,20 @@ A new folder, `jobs-worker/`:
 
 ---
 
-## 9. Files a job borrows
+## 9. Files
 
-```
-read   job asks for pdf_file.path
-         ├─ on local disk?  use it
-         └─ missing?        GET https://<site>/media/<name>, keep it, use it
+Phase 3 lent a container the droplet's files over HTTP and took back what it wrote. That
+code is gone since 2026-12-29 (`git log --grep "HTTP file code"`): every file moves to R2
+instead, and a container asks R2, never the droplet.
 
-write  job saves a snapshot or a loose line image
-         ├─ write to local disk
-         └─ PUT /api/internal/job-files/<name>, the droplet writes it to /media
-```
+- R2 is the default storage: PDFs, covers, templates, line images, snapshots and logs.
+- A PDF goes from the browser straight to R2.
+- The pages of a PDF are drawn once, into R2, by a small image of their own that has no
+  Django and no database password. They are kept as long as the PDF, one copy for every
+  mushaf made from it.
+- The browser loads a page image straight from R2.
 
-- Every place that reads `.path` keeps working, because the file really is local.
-- `/media/` is already public, so reading needs no secret.
-- The endpoint accepts a file only with the right token, for a job that is `running`, and
-  only for that job's own mushaf, `run_debug/` folder and log.
-- A request that meets a 502 (the site during a deploy) is sent again, for about a minute.
-- The feature cache (`features-v*.npz`) is not copied. The container measures again what it
-  needs: slower at the start of a batch, never wrong.
-- An owner's export sends about 9,000 small images back, and `export.zip` reads as many
-  label images. At a guessed 40 ms each, that is about 6 minutes each way. If it is too
-  slow, send several at once.
-
-**Run logs.** The live viewer reads a file on the droplet. For a container job the log
-arrives when the run ends, so the viewer is empty until then. The page counter stays live.
-The endpoint also prunes old logs, as `run_logs.allocate` does today.
-
-**PDF uploads don't change.** The DNS records are "DNS only", so the 100 MB proxy limit
-doesn't apply, and nginx allows 2 GB. If the records ever go behind Cloudflare's proxy,
-uploads need this instead:
-
-```
-1. browser ─▶ Django   "I have a PDF"  ◀─ presigned link, 1 hour
-2. browser ─▶ R2       PUT uploads/<uuid>.pdf      (one PUT, up to 5 GiB)
-3. browser ─▶ Django   "done"
-4. Django copies it from R2, then does what create_mushaf does today
-```
+**Until that is built, a job in a container has no files.** `LONG_JOB_RUNNER` stays empty.
 
 ---
 
@@ -420,8 +396,7 @@ minutes to a word batch of 604 pages.
 | Secret | Lives in | Protects |
 |---|---|---|
 | `JOBS_WORKER_TOKEN` | the droplet's `.django`, Worker secret | starting jobs |
-| `JOB_FILES_TOKEN` | the droplet's `.django`, Worker secret | sending files to the droplet |
-| `R2_*` keys | the droplet's `.django` (already there), Worker secret | the export copies |
+| `R2_*` keys | the droplet's `.django` (already there), Worker secret | the files |
 | `satr_jobs` password | Postgres, Worker secret | the database |
 | Access service token, or SSH key | Worker secret | the road to the database |
 | Tunnel token | a new file in `.envs/.production/` | the droplet's end of the tunnel |
@@ -493,7 +468,7 @@ and export copies go to a local folder.
 | Level | How | Catches |
 |---|---|---|
 | Unit tests | `just test`, with the Worker call mocked | the rules of section 5, the Celery fallback, refused uploads, one copy per settings |
-| Container without Cloudflare | `docker compose stop celeryworker`, start a job in the app, `just run-queued-job-in-container`. No tunnel | the start script, files, SIGTERM (`docker stop <container>`) |
+| Container without Cloudflare (once the files are in R2) | `docker compose stop celeryworker`, start a job in the app, `just run-queued-job-in-container`. No tunnel | the start script, files, SIGTERM (`docker stop <container>`) |
 | Worker and container together | `cf dev` in `jobs-worker/` | the token, the environment |
 
 ---
@@ -559,7 +534,7 @@ but the scheduling policy used here has not.
 - The size of a stored `export.zip` with images and maps.
 - Phase 2 has unit tests, but no export was run on a real mushaf, and nothing was sent to R2.
 - Phase 3 ran in tests only: each long job in a process of its own, with an empty disk and
-  its files over HTTP. The start script ran in the real image, but not with a job behind a
+  its files over HTTP, a way that is gone since (section 9). The start script ran in the real image, but not with a job behind a
   tunnel. No real mushaf, and no Cloudflare.
 - I found no uptime guarantee (SLA) for Containers. That is not proof that there is none.
 

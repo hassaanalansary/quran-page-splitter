@@ -2,7 +2,7 @@
 none can be started, and how they are counted apart from the jobs of this server.
 
 No container runs here. The call to the jobs Worker is replaced, so a job stays ``queued``
-until a test claims it, as its container would. The files are ``test_job_files``.
+until a test claims it, as its container would.
 """
 
 import signal
@@ -22,7 +22,7 @@ from ninja.errors import HttpError
 from api.models import ProcessJob, ProcessJobKindChoices
 from api.services.jobs.admission import refuse_if_queue_is_full, refuse_if_user_has_too_many_jobs
 from api.services.jobs.claiming import claim_queued_job
-from api.services.jobs.container_jobs import is_run_still_in_container, name_container_worker
+from api.services.jobs.container_jobs import name_container_worker
 from api.services.jobs.container_run import stop_job_on_sigterm
 from api.services.jobs.dead_jobs import mark_dead_jobs_interrupted
 from api.services.jobs.dispatch import CELERY, CONTAINER, INLINE, choose_long_job_runner, dispatch_job
@@ -345,8 +345,7 @@ class FreshConnectionInTransactionTests(MediaTestCase):
         self.assertTrue(type(mushaf).objects.filter(pk=mushaf.pk).exists())
 
 
-class RunInContainerTests(MediaTestCase):
-    def test_only_a_running_job_of_a_container_says_so(self):
-        job = create_job_row(bare_mushaf())
-        self.assertFalse(is_run_still_in_container(uuid.uuid4()))
-        self.assertEqual(name_container_worker(job.id), f"container@{job.id}")
+class ContainerWorkerNameTests(SimpleTestCase):
+    def test_the_job_names_its_container(self):
+        job_id = uuid.uuid4()
+        self.assertEqual(name_container_worker(job_id), f"container@{job_id}")

@@ -101,7 +101,8 @@ services:
     command: npm run dev -- --host 0.0.0.0
 
   # One job in a container of its own, as Cloudflare runs it, but with no tunnel: the
-  # production image, a disk of its own, and its files over HTTP.
+  # production image and a disk of its own. Until the files are in R2 that disk has no
+  # PDF, so a job started here fails.
   #   just run-queued-job-in-container
   jobcontainer:
     profiles: [jobcontainer]
@@ -116,7 +117,6 @@ services:
       - ./.envs/.local/.django
       - ./.envs/.local/.postgres
     environment:
-      MEDIA_ORIGIN_URL: http://django:8000
       CACHE_URL: locmemcache://
       JOB_ID: ${JOB_ID:-}
     entrypoint: /start-container-job

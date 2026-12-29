@@ -314,9 +314,9 @@ JOB_QUEUE_TIMEOUT_SECONDS = env.int("JOB_QUEUE_TIMEOUT_SECONDS", default=600)
 
 # --- Jobs in containers --------------------------------------------------
 # Used only when LONG_JOB_RUNNER is "container". The plan is in
-# docs/containers-migration-plan.md, the code in api/services/jobs/container_*.py and
-# api/services/job_files/. These jobs are counted apart from this server's: they take
-# none of its cores, but each one costs money. A limit set to 0 is switched off.
+# docs/containers-migration-plan.md, the code in api/services/jobs/container_*.py.
+# These jobs are counted apart from this server's: they take none of its cores, but each
+# one costs money. A limit set to 0 is switched off.
 
 #: Containers running at once, all users together. One more job is refused, 429.
 CONTAINER_JOB_SLOTS = env.int("CONTAINER_JOB_SLOTS", default=20)
@@ -327,17 +327,6 @@ MAX_CONTAINER_JOBS_PER_USER = env.int("MAX_CONTAINER_JOBS_PER_USER", default=5)
 #: the token it asks for.
 JOBS_WORKER_URL = env("JOBS_WORKER_URL", default="").rstrip("/")
 JOBS_WORKER_TOKEN = env("JOBS_WORKER_TOKEN", default="")
-
-#: The token a container sends its files with (api/views/job_files.py). Set on the server
-#: and in the container. While it is empty the server takes no files.
-JOB_FILES_TOKEN = env("JOB_FILES_TOKEN", default="")
-
-# Set INSIDE a container only, never on the server.
-#: The site that keeps the files, such as https://satr.example.com. Setting it makes the
-#: container borrow its files from there (STORAGES below).
-MEDIA_ORIGIN_URL = env("MEDIA_ORIGIN_URL", default="")
-#: The job the container was started for.
-CONTAINER_JOB_ID = env("JOB_ID", default="")
 
 
 # --- Celery --------------------------------------------------------------
@@ -392,11 +381,8 @@ STORAGES = {
     # as "line-03_AbC1234.png", so every re-export had to delete before saving.
     # The URLs of files saved over this way carry a version, so a browser never
     # shows the copy it kept from before (api/services/media_urls.py).
-    # Inside a job's container the same files are the server's, borrowed over HTTP.
     "default": {
-        "BACKEND": "api.services.job_files.droplet_storage.DropletBackedStorage"
-        if MEDIA_ORIGIN_URL
-        else "django.core.files.storage.FileSystemStorage",
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
         "OPTIONS": {"allow_overwrite": True},
     },
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},

@@ -84,7 +84,7 @@ restore-db file:
 # A trial of what runs in a Cloudflare Container. Stop the worker first, or it takes the
 # job: `docker compose stop celeryworker`. Then start a job in the app, and run this.
 
-# Run the job that waits longest in a container of its own, with its files over HTTP.
+# Run the job that waits longest in a container of its own. It fails until the files are in R2.
 run-queued-job-in-container:
     #!/usr/bin/env bash
     set -euo pipefail
