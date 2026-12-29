@@ -25,7 +25,6 @@ Two small downloads are built here too: one page's stored PNGs as a zip
 (``build_lines_zip_of_page``), and the aya coordinates (``coordinates_json``).
 """
 
-import shutil
 import uuid
 import zipfile
 from tempfile import SpooledTemporaryFile
@@ -45,6 +44,7 @@ from api.models import (
 )
 from api.services import coordinates
 from api.services import mushaf as mushaf_service
+from api.services.files.stored_files import read_stored_files
 from core.imaging import apply_eraser_stroke, find_edge_ink, find_ink, make_transparent
 from core.imaging.ink_alpha import (
     encode_colour_png,
@@ -69,7 +69,7 @@ def build_lines_zip_of_page(
     included — nothing is rendered here.
     """
     mushaf = mushaf_service.get_mushaf(mushaf_id, user=user, write=False)
-    lines = (
+    lines = list(
         Line.objects.filter(page__mushaf=mushaf, page__page_number=page_number)
         .exclude(line_png="")
         .exclude(line_png=None)
@@ -82,13 +82,10 @@ def build_lines_zip_of_page(
     written = 0
     # Already-compressed PNGs: storing them is much faster and no bigger.
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
-        for line in lines:
-            name = line.line_png.name
-            if not name or not line.line_png.storage.exists(name):
-                continue  # media file went missing — skip rather than fail the download
-            arcname = f"page-{page_number:04d}/line-{line.line_number:02d}.png"
-            with line.line_png.open("rb") as source, archive.open(arcname, "w") as target:
-                shutil.copyfileobj(source, target)
+        for line, png in zip(lines, read_stored_files(line.line_png.name for line in lines), strict=True):
+            if png is None:
+                continue  # the file went missing — skip rather than fail the download
+            archive.writestr(f"page-{page_number:04d}/line-{line.line_number:02d}.png", png)
             written += 1
 
     if not written:

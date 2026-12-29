@@ -20,7 +20,8 @@ from api.services import calibration_snapshots as snapshots
 from api.services import fingerprint_store
 from api.services.build_once import BuildOnce
 from api.services.calibration_examples import find_confirmed_revisions, load_revision_payloads
-from api.services.calibration_feature_files import saved_features_path
+from api.services.calibration_feature_files import name_features_file
+from api.services.files.local_copies import get_local_path
 from api.tests.test_calibration_api import CalibrationApiTestCase
 
 
@@ -62,7 +63,7 @@ class FeatureFileTests(ConfirmedPageTestCase):
         snapshot = self.snapshot()
         snapshots.FEATURES_CACHE.clear()
         measured = snapshots.blob_features(snapshot)
-        self.assertTrue(saved_features_path(snapshot).exists())
+        self.assertTrue(get_local_path(name_features_file(snapshot)).exists())
         snapshots.FEATURES_CACHE.clear()
         with mock.patch.object(snapshots, "measure_blob_features", side_effect=AssertionError("measured again")):
             read = snapshots.blob_features(snapshot)
@@ -74,11 +75,11 @@ class FeatureFileTests(ConfirmedPageTestCase):
         snapshot = self.snapshot()
         snapshots.FEATURES_CACHE.clear()
         measured = snapshots.blob_features(snapshot)
-        saved_features_path(snapshot).write_bytes(b"not an archive")
+        get_local_path(name_features_file(snapshot)).write_bytes(b"not an archive")
         snapshots.FEATURES_CACHE.clear()
         again = snapshots.blob_features(snapshot)
         self.assertEqual(sorted(again), sorted(measured))
-        self.assertIsNotNone(np.load(saved_features_path(snapshot)))
+        self.assertIsNotNone(np.load(get_local_path(name_features_file(snapshot))))
 
 
 class BuildOnceTests(SimpleTestCase):

@@ -15,6 +15,7 @@ from django.db.models import F
 from api.models import CalibrationReview, CalibrationRevision, CalibrationRevisionKind, CalibrationSnapshot, Mushaf
 from api.services import calibration_snapshots as snapshots
 from api.services.blob_contents import SOME_BODY, SOME_MARK, TEXT_ROLES, find_contents_of_blob
+from api.services.calibration_feature_files import fetch_saved_features
 from core.text.contents import find_role_of_key, format_contents_key, is_key_complete
 
 Doc = dict[str, Any]
@@ -112,6 +113,7 @@ def find_example_key(blob: Doc) -> str:
 def collect_library_examples(mushaf: Mushaf, revisions: list[CalibrationRevision]) -> list[dict]:
     ids = {line["snapshot_id"] for revision in revisions for line in revision.payload.get("lines", [])}
     stored = {str(s.pk): s for s in CalibrationSnapshot.objects.filter(mushaf=mushaf, pk__in=ids)}
+    fetch_saved_features(stored.values())
     samples = []
     for revision in revisions:
         for line in revision.payload.get("lines", []):

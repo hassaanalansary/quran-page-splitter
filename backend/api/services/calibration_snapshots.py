@@ -24,16 +24,18 @@ import hashlib
 import io
 import json
 from collections import OrderedDict
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 import numpy as np
-from django.core.files.base import ContentFile
 from PIL import Image
 
 from api.models import CalibrationSnapshot, Line, Mushaf, Template
 from api.services import line_images
 from api.services.calibration_feature_files import read_saved_features, save_features
+from api.services.files.local_copies import fetch_local_copies, get_local_path, keep_local_copy
+from api.services.files.stored_files import name_file_of_field, save_stored_files
 from core.word_boundary import LineImage
 from core.word_boundary.examples import FEATURE_VERSION, feature_vector
 from core.word_boundary.ink import Blob, LineInk, analyse_line
@@ -256,8 +258,13 @@ def snapshot_line(
         fingerprint=fingerprint,
         metadata={**extraction.metadata, "source_fingerprint": fingerprint},
     )
-    snapshot.image.save("image.png", ContentFile(png_bytes(extraction.image)), save=False)
-    snapshot.labels.save("labels.png", ContentFile(png_bytes(encode_labels(extraction.raster))), save=False)
+    files = [
+        (name_file_of_field(snapshot.image, "image.png"), png_bytes(extraction.image)),
+        (name_file_of_field(snapshot.labels, "labels.png"), png_bytes(encode_labels(extraction.raster))),
+    ]
+    save_stored_files(files)
+    for name, data in files:
+        keep_local_copy(name, data)
     snapshot.save()
     return snapshot
 
@@ -274,9 +281,14 @@ def restore_blob(raw: dict[str, Any]) -> Blob:
     return Blob(**{key: value for key, value in raw.items() if key in BLOB_FIELDS})
 
 
+def fetch_snapshot_files(snapshots: Iterable[CalibrationSnapshot]) -> None:
+    """Have the images and rasters of many snapshots at hand, before each is read."""
+    fetch_local_copies([name for snapshot in snapshots for name in (snapshot.image.name, snapshot.labels.name)])
+
+
 def read_raster(snapshot: CalibrationSnapshot) -> np.ndarray:
-    with snapshot.labels.open("rb") as handle:
-        return decode_labels(Image.open(io.BytesIO(handle.read())))
+    with Image.open(get_local_path(snapshot.labels.name)) as image:
+        return decode_labels(image)
 
 
 def load_measured_line(snapshot: CalibrationSnapshot) -> tuple[LineImage, LineInk]:
@@ -286,9 +298,8 @@ def load_measured_line(snapshot: CalibrationSnapshot) -> tuple[LineImage, LineIn
     blobs it is handed, and a shared object would carry one preview into the next.
     """
     data = snapshot.metadata
-    with snapshot.image.open("rb") as handle:
-        image = Image.open(io.BytesIO(handle.read()))
-        image.load()
+    image = Image.open(io.BytesIO(get_local_path(snapshot.image.name).read_bytes()))
+    image.load()
     raster = read_raster(snapshot)
     dx, dy = data["offset_x"], data["offset_y"]
     rows, cols = np.where(raster > 0)

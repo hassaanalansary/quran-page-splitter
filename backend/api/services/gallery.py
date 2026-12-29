@@ -15,7 +15,7 @@ from django.utils import timezone
 from accounts.models import User
 from api.models import Line, Mushaf, VisibilityChoices
 from api.services import mushaf as mushaf_service
-from api.services.media_urls import build_media_url
+from api.services.media_urls import build_versioned_media_url
 
 #: Columns read for a gallery card. ``owner__display_name`` and ``owner__email``
 #: feed ``User.public_name``'s fallback — the raw address is never serialized.
@@ -59,7 +59,7 @@ def serialize_gallery_row(row: dict, *, viewer_id: object = None) -> dict:
         "logical_page_count": last - first + 1,
         "processed_page_count": row["processed_page_count"],
         "reviewed_page_count": row["reviewed_page_count"],
-        "thumbnail_url": build_media_url(row["thumbnail"]),
+        "thumbnail_url": build_versioned_media_url(row["thumbnail"], row["updated_at"]),
         "published_at": row["published_at"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],

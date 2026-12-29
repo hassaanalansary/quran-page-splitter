@@ -93,6 +93,8 @@ from api.services.blob_contents import (
 from api.services.calibration_changes import find_changed_lines
 from api.services.calibration_cuts import cut_fits_blob, piece_of_word, word_of_each_cut_pixel
 from api.services.exports.settings import ExportSettings, read_settings_of_stored_line_pngs
+from api.services.files.local_copies import fetch_local_copies, get_local_path
+from api.services.files.stored_files import read_stored_files
 from core import pdf
 from core.imaging.ink_alpha import (
     WORKING_DPI,
@@ -167,9 +169,8 @@ says when its size does not, or when it was cut with other erases than the page 
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class LinePng:
-    """One line's PNG: its bytes (when they are to go in the zip), its size, whether it
-    is ink as alpha or in colour, and the rows a *tight* size cut off its box. Empty for
-    a line that has none."""
+    """One line's PNG: its bytes, its size, whether it is ink as alpha or in colour, and
+    the rows a *tight* size cut off its box. Empty for a line that has none."""
 
     data: bytes | None = None
     size: tuple[int, int] | None = None
@@ -184,18 +185,27 @@ def describe_line_png(data: bytes, *, trim_top: int, trim_bottom: int) -> LinePn
     return LinePng(data, size, ink, trim_top, trim_bottom)
 
 
-def read_stored_line_png(line: Line, *, include: bool) -> LinePng:
-    """The line's stored PNG (``Line.line_png``), its bytes only when they are to go in
-    the zip. Without a size for a line never exported, or whose file has gone missing."""
-    trim_top, trim_bottom = line.line_png_trim_top, line.line_png_trim_bottom
-    name = line.line_png.name if line.line_png else ""
-    if not name or not line.line_png.storage.exists(name):
-        return LinePng(trim_top=trim_top, trim_bottom=trim_bottom)
-    with line.line_png.open("rb") as handle:
-        data = handle.read() if include else None
-        # Only the header (and the palette) is read when the bytes are not wanted.
-        size, ink = read_png_size_and_ink(io.BytesIO(data) if data is not None else handle)
-    return LinePng(data, size, ink, trim_top, trim_bottom)
+def read_stored_line_pngs(lines: list[Line]) -> dict[Any, LinePng]:
+    """The stored PNG (``Line.line_png``) of each line, by line id. Without bytes or size
+    for a line never exported, or whose file has gone missing."""
+    exported = [line for line in lines if line.line_png]
+    contents = dict(
+        zip(
+            (line.pk for line in exported),
+            read_stored_files(line.line_png.name for line in exported),
+            strict=True,
+        )
+    )
+    found = {}
+    for line in lines:
+        trim_top, trim_bottom = line.line_png_trim_top, line.line_png_trim_bottom
+        data = contents.get(line.pk)
+        found[line.pk] = (
+            LinePng(trim_top=trim_top, trim_bottom=trim_bottom)
+            if data is None
+            else describe_line_png(data, trim_top=trim_top, trim_bottom=trim_bottom)
+        )
+    return found
 
 
 def read_png_size_and_ink(source: IO[bytes]) -> tuple[tuple[int, int] | None, str | None]:
@@ -357,7 +367,7 @@ def load_export_context(mushaf: Mushaf, settings: ExportSettings) -> ExportConte
         else []
     )
     try:
-        sizes = pdf.page_sizes(mushaf.pdf_file.path)
+        sizes = pdf.page_sizes(str(get_local_path(mushaf.pdf_file.name)))
     except Exception:  # an unreadable PDF costs the page sizes, never the export
         logger.warning("Export of %s: could not read page sizes from its PDF", mushaf.pk, exc_info=True)
         sizes = {}
@@ -583,9 +593,7 @@ def build_line_maps(
     )
 
 
-def is_png_cut_otherwise(
-    line: Line, row: Doc, snapshot: CalibrationSnapshot, place: LinePngPlacement, data: bytes | None
-) -> bool:
+def is_png_cut_otherwise(data: bytes | None, row: Doc, snapshot: CalibrationSnapshot, place: LinePngPlacement) -> bool:
     """Whether a line's stored PNG was cut with other erases than its draft has now: a
     blob erased since still shows in it, or one restored since is still cut out of it.
     Never asked of a PNG cut for this very export.
@@ -599,10 +607,7 @@ def is_png_cut_otherwise(
     erased = [blob["id"] for blob in row["blobs"] if blob.get("erased")]
     restored = [blob["id"] for blob in row["blobs"] if blob.get("erased") is False]
     try:
-        if data is None:
-            with line.line_png.open("rb") as handle:
-                data = handle.read()
-        with Image.open(io.BytesIO(data)) as image:
+        with Image.open(io.BytesIO(data or b"")) as image:
             alpha = np.asarray(image.convert("RGBA").getchannel("A"))
     except Exception:  # an unreadable PNG says nothing about its erases
         return False
@@ -666,7 +671,7 @@ def build_page_and_files(
     )
     are_stored_pngs = line_pngs is None
     if line_pngs is None:
-        line_pngs = {line.pk: read_stored_line_png(line, include=images) for line in lines}
+        line_pngs = read_stored_line_pngs(lines)
     else:
         # A line added since they were cut has none.
         line_pngs = {line.pk: line_pngs.get(line.pk, LinePng()) for line in lines}
@@ -682,6 +687,8 @@ def build_page_and_files(
         str(snapshot.pk): snapshot
         for snapshot in CalibrationSnapshot.objects.filter(mushaf=mushaf, pk__in=[row["snapshot_id"] for row in rows])
     }
+    if maps:
+        fetch_local_copies([snapshot.labels.name for snapshot in stored.values()])
     state = _calibration_state(mushaf, review, rows)
 
     files: list[tuple[str, bytes]] = []
@@ -693,7 +700,7 @@ def build_page_and_files(
         png: Doc = {"file": None, **place.describe(), "exported": line_png.size is not None, "ink": line_png.ink}
         if line_png.size is not None:
             png["outdated"] = list(line_png.size) != list(place.png_size)
-        if line_png.data is not None:
+        if images and line_png.data is not None:
             png["file"] = f"lines/{stem}"
             files.append((png["file"], line_png.data))
 
@@ -710,7 +717,7 @@ def build_page_and_files(
             and not state.get("stale")
             and any("erased" in blob for blob in row["blobs"])
         ):
-            png["outdated"] = is_png_cut_otherwise(line, row, snapshot, place, line_png.data)
+            png["outdated"] = is_png_cut_otherwise(line_png.data, row, snapshot, place)
         ornaments, symbols = _structure(snapshot)
         blob_ids: dict[int, list[int]] = {}
         for blob in row["blobs"] if row is not None else []:

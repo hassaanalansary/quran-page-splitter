@@ -85,6 +85,8 @@ db.sqlite3.*
 .mypy_cache/
 .ruff_cache/
 media/
+# Copies of files that live in R2 (backend/config/settings.py)
+local_copies/
 
 # Pre-migration data snapshots (see backup/README.md)
 backup/

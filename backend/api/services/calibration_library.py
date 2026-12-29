@@ -42,6 +42,7 @@ from api.services import calibration_snapshots as snapshots
 from api.services.blob_contents import is_mark_named_by_person
 from api.services.calibration_errors import refuse_request
 from api.services.calibration_examples import find_confirmed_revisions
+from api.services.calibration_feature_files import fetch_saved_features
 from api.services.calibration_settings import serialize_calibration_settings
 from api.services.fingerprint_rebuild import build_preview_library
 from api.services.fingerprint_store import load_current_library, load_current_set, read_library_record
@@ -250,6 +251,7 @@ def compare_blob_with_library(mushaf: Mushaf, page: int, data: Doc) -> Doc:
     stored = {
         str(s.pk): s for s in CalibrationSnapshot.objects.filter(mushaf=mushaf, pk__in=[r["snapshot_id"] for r in rows])
     }
+    fetch_saved_features(stored.values())
     features_of_rows = {snapshot_id: snapshots.blob_features(found) for snapshot_id, found in stored.items()}
     typed = is_mark_named_by_person(blob)
     own_samples = [

@@ -105,7 +105,7 @@ class BaseModel(models.Model):
 # shared ``pdfs/<sha256>.pdf``. A FileField stores a *path*, so several rows can
 # address one file, and that is what makes duplicating a mushaf from the gallery
 # (and re-uploading a PDF someone already holds) cost zero storage on a ~150 MB
-# scan. ``services.mushaf._delete_if_unshared`` refcounts it before deleting.
+# scan. ``services.files.mushaf_files`` looks for other users before deleting.
 
 
 def mushaf_dir(mushaf_id: uuid.UUID | str) -> str:

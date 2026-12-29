@@ -1,13 +1,15 @@
 """Copying a mushaf's work into another account.
 
-The expensive part of a mushaf is not its rows — it is the ~143 MB PDF and the
-~700 MB of exported line PNGs. So a duplicate copies neither:
+The expensive part of a mushaf is not its rows — it is its files: the ~143 MB PDF, the
+exported line PNGs, the word snapshots. So a duplicate copies none of them:
 
 * the **PDF** is shared by assigning ``FileField.name``. That column stores a
   *path*, not the bytes, so two rows can address one file and the copy costs
-  zero storage. ``mushaf._delete_if_unshared`` is what keeps that safe when one
-  of them is later deleted. It is the one file that lives outside the mushaf's
+  zero storage. ``files.mushaf_files`` is what keeps that safe when one of them is
+  later deleted. It is the one file that lives outside the mushaf's
   own directory, in the content-addressed ``pdfs/`` store.
+* the **word snapshots** are shared the same way: some 18,000 small files for a whole
+  mushaf, and a snapshot never changes. The copy has its own rows for them.
 * the **thumbnail and template crops** are copied for real. They are a few KB
   each and belong inside ``mushafs/<id>/``, so the new owner's directory is
   self-contained and their edits never reach back into the source.
@@ -20,6 +22,7 @@ geometry, sura assignments and erase strokes.
 
 import logging
 import uuid
+from functools import partial
 
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -27,18 +30,20 @@ from django.db import transaction
 from accounts.models import User
 from api.models import (
     ActivityTypeChoices,
+    CalibrationSnapshot,
     Mushaf,
     Template,
     VisibilityChoices,
 )
 from api.services import activity, bundle
 from api.services import mushaf as mushaf_service
+from api.services.files.stored_files import read_stored_file
 from api.services.fingerprint_transfer import serialize_fingerprint_set
 
 logger = logging.getLogger(__name__)
 
 
-def _unique_name(owner: User, name: str) -> str:
+def find_free_name(owner: User, name: str) -> str:
     """A name free within this owner's collection.
 
     Names are unique per owner, so duplicating a mushaf you already have a name
@@ -55,7 +60,7 @@ def _unique_name(owner: User, name: str) -> str:
     return candidate[:256]
 
 
-def _copy_templates(source: Mushaf, target: Mushaf) -> None:
+def copy_templates(source: Mushaf, target: Mushaf) -> None:
     """Copy template crops as real files, unlike the PDF.
 
     They are small (a few hundred KB), and the new owner will redraw them — an
@@ -64,19 +69,17 @@ def _copy_templates(source: Mushaf, target: Mushaf) -> None:
     for template in source.templates.all():
         copy = Template(mushaf=target, type=template.type, ignore_rects=template.ignore_rects)
         if template.image:
-            try:
-                template.image.open("rb")
-                copy.image.save(f"{template.type}.png", ContentFile(template.image.read()), save=False)
-            except (OSError, ValueError):
+            png = read_stored_file(template.image.name)
+            if png is None:
                 # A missing template file must not sink the whole duplication;
                 # the new owner can just redraw it.
                 logger.warning("Template image %s missing; copied without it", template.image.name)
-            finally:
-                template.image.close()
+            else:
+                copy.image.save(f"{template.type}.png", ContentFile(png), save=False)
         copy.save()
 
 
-def _copy_tree(source: Mushaf, target: Mushaf) -> None:
+def copy_page_tree(source: Mushaf, target: Mushaf) -> None:
     """Copy the page -> line -> segment/stroke tree.
 
     Routed through the bundle format's own (de)serializers so that duplicating a
@@ -90,16 +93,18 @@ def _copy_tree(source: Mushaf, target: Mushaf) -> None:
 def copy_calibration(source: Mushaf, target: Mushaf) -> None:
     """The calibration history and the fingerprint set, its shapes' features handed over
     as they are, so a copy measures nothing."""
-    snapshots = {str(snapshot.pk): snapshot for snapshot in source.calibration_snapshots.all()}
-
-    def read_file(snapshot_id: str, field: str) -> bytes:
-        with getattr(snapshots[snapshot_id], field).open("rb") as stored:
-            data: bytes = stored.read()
-        return data
-
     data = bundle.serialize_calibration(source)
     data["fingerprint_set"] = serialize_fingerprint_set(source, with_features=True)
-    bundle.restore_calibration(target, data, read_file)
+    bundle.restore_calibration(target, data, partial(share_snapshot_files, source))
+
+
+def share_snapshot_files(source: Mushaf, copies: dict[str, CalibrationSnapshot]) -> None:
+    """Have each copied snapshot name the same files as the one it was copied from.
+    ``copies`` holds the new snapshots by the id of their original."""
+    for original in source.calibration_snapshots.only("image", "labels"):
+        if copy := copies.get(str(original.pk)):
+            copy.image.name = original.image.name
+            copy.labels.name = original.labels.name
 
 
 def duplicate(source: Mushaf, *, owner: User) -> Mushaf:
@@ -111,7 +116,7 @@ def duplicate(source: Mushaf, *, owner: User) -> Mushaf:
     with transaction.atomic():
         target = Mushaf(
             owner=owner,
-            name=_unique_name(owner, source.name),
+            name=find_free_name(owner, source.name),
             rawi=source.rawi,
             pdf_original_name=source.pdf_original_name,
             pdf_sha256=source.pdf_sha256,
@@ -133,9 +138,9 @@ def duplicate(source: Mushaf, *, owner: User) -> Mushaf:
 
         # The cover, unlike the PDF, *is* copied: it lives inside the mushaf's
         # own media directory, and it is only a few KB.
-        mushaf_service._copy_thumbnail_from(source, target)
-        _copy_templates(source, target)
-        _copy_tree(source, target)
+        mushaf_service.copy_thumbnail(source, target)
+        copy_templates(source, target)
+        copy_page_tree(source, target)
         copy_calibration(source, target)
 
         activity.emit(

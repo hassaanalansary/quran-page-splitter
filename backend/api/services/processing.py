@@ -15,15 +15,15 @@ which binds both to a background job). Two consequences shape the code below:
   or crashed run therefore keeps everything it got through.
 """
 
+import io
 import json
 import logging
-import shutil
+import tempfile
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import fitz  # PyMuPDF
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Count
 from ninja.errors import HttpError
@@ -32,6 +32,8 @@ from PIL import Image
 from api import i18n, validators
 from api.models import ActivityTypeChoices, Mushaf, Page, ProcessingRun, RunStatusChoices, Template
 from api.services import activity, coordinates, run_logs
+from api.services.files.local_copies import get_local_path
+from api.services.run_debug_images import delete_old_debug_images, store_debug_images_of_stop
 from core import pdf
 from core.imaging import IgnoreRect
 from core.page_detection import (
@@ -115,12 +117,7 @@ def process(
     )
 
     log_rel, log_path = run_logs.allocate()
-    token = log_path.stem
-    # Line-detection debug PNGs live under MEDIA_ROOT so they can be served and
-    # shown in the abort diagnostics (see ``build_url_of_media_file``).
-    results_dir = Path(settings.MEDIA_ROOT) / "run_debug" / token
-    results_dir.mkdir(parents=True, exist_ok=True)
-    prune_run_debug(results_dir.parent)
+    delete_old_debug_images()
 
     settings_used = {
         "padding": padding,
@@ -149,16 +146,6 @@ def process(
     if on_run_started is not None:
         on_run_started(run.id, log_url)
 
-    pipeline = build_pipeline(
-        crop_cfg=crop_cfg,
-        det_cfg=det_cfg,
-        proc_cfg=proc_cfg,
-        export_cfg=export_cfg,
-        aya_processor=aya_processor,
-        results_dir=results_dir,
-        sura_header_locator=sura_header_locator,
-    )
-
     saved = 0
 
     def report(phase: str, current_page: int | None) -> None:
@@ -180,7 +167,19 @@ def process(
 
     handler = run_logs.attach(log_path)
     try:
-        with pdf.open_document(mushaf.pdf_file.path) as doc:
+        with (
+            tempfile.TemporaryDirectory(prefix="satr-detection-") as folder,
+            pdf.open_document(str(get_local_path(mushaf.pdf_file.name))) as doc,
+        ):
+            pipeline = build_pipeline(
+                crop_cfg=crop_cfg,
+                det_cfg=det_cfg,
+                proc_cfg=proc_cfg,
+                export_cfg=export_cfg,
+                aya_processor=aya_processor,
+                results_dir=Path(folder),
+                sura_header_locator=sura_header_locator,
+            )
             images = render_pages_one_by_one(doc, mushaf.first_quran_pdf_page, page_numbers, overrides, report)
             output = pipeline.run(
                 images,
@@ -189,6 +188,8 @@ def process(
                 on_page_start=lambda index, _name: report("detecting", page_range_start + index - 1),
                 on_page_done=persist,
             )
+            if isinstance(output.get("abort_at"), dict):
+                store_debug_images_of_stop(output["abort_at"], written_under=Path(folder), run_name=log_path.stem)
     except Exception:
         ProcessingRun.objects.filter(id=run.id).update(status=RunStatusChoices.ERROR)
         raise
@@ -196,9 +197,6 @@ def process(
         run_logs.detach(handler)
 
     abort_at = output.get("abort_at")
-    if isinstance(abort_at, dict):
-        debug_paths = abort_at.pop("line_debug_outputs", None) or []
-        abort_at["debug_images"] = [build_url_of_media_file(p) for p in debug_paths]
     cancel_at = output.get("cancel_at")
 
     #: The logical page the run came to rest on — the one that failed detection,
@@ -285,29 +283,6 @@ def render_pages_one_by_one(
         yield pdf.render_page_from(doc, pdf_index), f"{n}.png"
 
 
-def prune_run_debug(debug_root: Path, keep: int | None = None) -> int:
-    """Keep the newest ``keep`` run-debug directories; delete the rest.
-
-    These hold the per-line PNGs written when a page fails line detection —
-    far heavier than the logs, and only ever of interest for a recent run.
-    """
-    keep = run_logs.retention(keep)
-    if keep < 0:
-        return 0
-
-    def directories() -> list[Path]:
-        return [path for path in debug_root.iterdir() if path.is_dir()]
-
-    removed = 0
-    for stale in run_logs.stale_entries(directories, keep):
-        shutil.rmtree(stale, ignore_errors=True)
-        if not stale.exists():
-            removed += 1
-    if removed:
-        logger.info("Pruned %d old run-debug directory(ies) from %s", removed, debug_root)
-    return removed
-
-
 def prune_run_logs(runs_dir: Path, keep: int | None = None) -> int:
     """Keep the newest ``keep`` run logs under *runs_dir*; delete the rest.
 
@@ -381,8 +356,9 @@ def find_required_templates(mushaf: Mushaf) -> tuple[Template, Template]:
 
 
 def load_template_image(template: Template) -> Image.Image:
-    image = Image.open(template.image.path)
-    image.load()
+    with template.image.open("rb") as stored:
+        image = Image.open(io.BytesIO(stored.read()))
+        image.load()
     return image
 
 
@@ -390,13 +366,6 @@ def build_ignore_rect(data: dict) -> IgnoreRect | None:
     if not data:
         return None
     return IgnoreRect(x=data["x"], y=data["y"], w=data["w"], h=data["h"])
-
-
-def build_url_of_media_file(path: str) -> str:
-    """Absolute path under MEDIA_ROOT → a leading-slash ``/media/...`` URL."""
-    rel = Path(path).resolve().relative_to(Path(settings.MEDIA_ROOT).resolve())
-    media_url = settings.MEDIA_URL.lstrip("/")
-    return "/" + media_url + str(rel).replace("\\", "/")
 
 
 #: Bytes served per tail request. A poll never returns an unbounded blob; a

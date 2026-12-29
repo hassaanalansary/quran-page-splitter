@@ -15,6 +15,7 @@ backend/.env
 # Made by running the app, not part of it.
 backend/.venv
 backend/media
+backend/local_copies
 backend/logs
 backend/staticfiles
 backend/db.sqlite3*

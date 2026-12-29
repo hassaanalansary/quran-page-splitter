@@ -42,6 +42,7 @@ from api.services.blob_contents import (
     write_reading,
 )
 from api.services.calibration_examples import find_parts_of_broken_pieces
+from api.services.calibration_feature_files import fetch_saved_features
 from api.services.calibration_marks import embraced, lane_of, sign_parts
 from api.services.fingerprint_store import load_library_for_keys
 from api.services.habit_counts import load_mushaf_habits
@@ -72,6 +73,7 @@ def read_words_of_document(mushaf: Mushaf, document: Doc, *, follows_text: bool)
     stored = {
         str(s.pk): s for s in CalibrationSnapshot.objects.filter(mushaf=mushaf, pk__in=[r["snapshot_id"] for r in rows])
     }
+    fetch_saved_features(stored.values())
     features = {
         row["snapshot_id"]: snapshots.blob_features(stored[row["snapshot_id"]])
         for row in rows

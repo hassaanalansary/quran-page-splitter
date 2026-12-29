@@ -31,6 +31,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import UTC, datetime
+from functools import partial
 from tempfile import SpooledTemporaryFile
 from typing import Any
 
@@ -59,6 +60,12 @@ from api.models import (
 from api.services import activity, coordinates
 from api.services.blob_contents import is_document_current
 from api.services.calibration_examples import LIBRARY_VERSION
+from api.services.files.stored_files import (
+    name_file_of_field,
+    read_stored_file,
+    read_stored_files,
+    save_stored_files,
+)
 from api.services.fingerprint_transfer import restore_fingerprint_set, serialize_fingerprint_set
 
 logger = logging.getLogger(__name__)
@@ -70,6 +77,8 @@ MANIFEST_NAME = "manifest.json"
 PAGES_NAME = "pages.json"
 CALIBRATION_NAME = "calibration.json"
 TEMPLATE_DIR = "templates"
+#: The two files of a word snapshot.
+SNAPSHOT_FIELDS = ("image", "labels")
 
 #: Same threshold as the line-image zip: buffer in RAM, spill to disk beyond it.
 SPOOL_MAX_BYTES = 16 * 1024 * 1024
@@ -320,7 +329,7 @@ def serialize_calibration(mushaf: Mushaf) -> dict:
     }
 
 
-def _revision_kind(revision: dict) -> str:
+def read_revision_kind(revision: dict) -> str:
     """A revision's kind, validated — a bundle is untrusted input."""
     kind = revision.get("kind")
     if kind not in CalibrationRevisionKind.values:
@@ -336,7 +345,7 @@ def remap_snapshot_ids(value: Any, ids: dict[str, str]) -> Any:
     return ids.get(value, value) if isinstance(value, str) else value
 
 
-def _rebind_lines(value: Any, lines: dict[tuple[int, int], str], page: int) -> Any:
+def point_rows_at_target_lines(value: Any, lines: dict[tuple[int, int], str], page: int) -> Any:
     """Point every row at the target's own line with the same page and line number.
 
     Rows name their ``Line`` by id, and a copy's lines are new rows: left pointing at
@@ -345,10 +354,10 @@ def _rebind_lines(value: Any, lines: dict[tuple[int, int], str], page: int) -> A
     old id, and reads as stale — which is then the truth.
     """
     if isinstance(value, list):
-        return [_rebind_lines(item, lines, page) for item in value]
+        return [point_rows_at_target_lines(item, lines, page) for item in value]
     if not isinstance(value, dict):
         return value
-    out = {key: _rebind_lines(item, lines, page) for key, item in value.items()}
+    out = {key: point_rows_at_target_lines(item, lines, page) for key, item in value.items()}
     if "line_id" in out and "line_number" in out:
         own = lines.get((int(out.get("page_number", page)), int(out["line_number"])))
         if own is not None and own != out["line_id"]:
@@ -357,15 +366,20 @@ def _rebind_lines(value: Any, lines: dict[tuple[int, int], str], page: int) -> A
     return out
 
 
-def _offset_revisions(payload: dict, offset: int) -> dict:
+def shift_revision_numbers(payload: dict, offset: int) -> dict:
     """Shift a payload's references to revision numbers by the history it joins."""
     if offset and isinstance(payload.get("processed_revision"), int):
         payload = {**payload, "processed_revision": payload["processed_revision"] + offset}
     return payload
 
 
-def restore_calibration(target: Mushaf, data: dict, read_file: Callable[[str, str], bytes | None]) -> dict[str, str]:
-    """Restore files into target-owned paths and rebind every reference to the target.
+def restore_calibration(
+    target: Mushaf, data: dict, set_snapshot_files: Callable[[dict[str, CalibrationSnapshot]], None]
+) -> dict[str, str]:
+    """Restore the snapshots and reviews, and rebind every reference to the target.
+
+    ``set_snapshot_files`` is given the new snapshots, by the id each has in ``data``, and
+    sets the names of their files: a bundle brings the files, a duplicate shares them.
 
     Snapshot ids, revision ids and line ids are all the target's own afterwards, so
     a copy's unchanged pages read as current, not stale; each original id is kept
@@ -381,6 +395,7 @@ def restore_calibration(target: Mushaf, data: dict, read_file: Callable[[str, st
         )
     }
     ids: dict[str, str] = {}
+    new_snapshots: dict[str, CalibrationSnapshot] = {}
     for entry in data.get("snapshots", []):
         source_id = str(uuid.UUID(entry["id"]))
         own_line = lines.get((entry.get("page_number"), entry.get("line_number")))
@@ -399,12 +414,11 @@ def restore_calibration(target: Mushaf, data: dict, read_file: Callable[[str, st
             snapshot.metadata.setdefault("source_mushaf_id", data.get("source_mushaf_id"))
             snapshot.metadata.setdefault("source_snapshot_id", source_id)
             snapshot.metadata.setdefault("source_line_id", entry.get("source_line_id"))
-            for field in ("image", "labels"):
-                content = read_file(source_id, field)
-                if content is None:
-                    raise ValueError(f"Missing calibration snapshot {source_id}/{field}.png")
-                getattr(snapshot, field).save(f"{field}.png", ContentFile(content), save=False)
-            snapshot.save()
+            new_snapshots[source_id] = snapshot
+    set_snapshot_files(new_snapshots)
+    CalibrationSnapshot.objects.bulk_update(
+        new_snapshots.values(), ["metadata", "image", "labels"], batch_size=BATCH_SIZE
+    )
 
     for entry in data.get("reviews", []):
         if entry.get("payload", {}).get("lines") and not is_document_current(entry["payload"]):
@@ -423,8 +437,8 @@ def restore_calibration(target: Mushaf, data: dict, read_file: Callable[[str, st
             created_revision = CalibrationRevision.objects.create(
                 review=review,
                 number=offset + revision["number"],
-                kind=_revision_kind(revision),
-                payload=_offset_revisions(_rebind_lines(payload, lines, page), offset),
+                kind=read_revision_kind(revision),
+                payload=shift_revision_numbers(point_rows_at_target_lines(payload, lines, page), offset),
                 request_id=request_id if request_id not in used_requests else None,
             )
             if revision.get("id"):
@@ -433,7 +447,7 @@ def restore_calibration(target: Mushaf, data: dict, read_file: Callable[[str, st
         confirmed = entry.get("confirmed_revision")
         review.confirmed_revision = offset + confirmed if confirmed is not None else review.confirmed_revision
         payload = remap_snapshot_ids(entry.get("payload", {}), ids)
-        review.payload = _offset_revisions(_rebind_lines(payload, lines, page), offset)
+        review.payload = shift_revision_numbers(point_rows_at_target_lines(payload, lines, page), offset)
         if "profile" in review.payload:
             review.payload["profile"] = {**review.payload["profile"], "mode": "shadow"}
         review.save()
@@ -453,12 +467,12 @@ def restore_calibration(target: Mushaf, data: dict, read_file: Callable[[str, st
 # --------------------------------------------------------------------------
 
 
-def _safe_filename(name: str) -> str:
+def make_safe_filename(name: str) -> str:
     cleaned = "".join(ch if ch.isalnum() or ch in "-_ " else "-" for ch in name).strip()
     return (cleaned or "mushaf").replace(" ", "-")
 
 
-def _last_run_settings(mushaf: Mushaf) -> dict | None:
+def find_last_run_settings(mushaf: Mushaf) -> dict | None:
     """The most recent run's settings, so the recipe travels with the work."""
     run = mushaf.processing_runs.order_by("-created_at").first()
     return run.settings if run else None
@@ -503,7 +517,7 @@ def build_mushaf_bundle(mushaf_id: uuid.UUID, *, user: User | None) -> tuple[str
             "erase_strokes": sum(len(line["erase_strokes"]) for p in pages for line in p["lines"]),
         },
         "templates": templates,
-        "last_run_settings": _last_run_settings(mushaf),
+        "last_run_settings": find_last_run_settings(mushaf),
     }
 
     # Not a context manager: the caller streams from it and closes it.
@@ -515,24 +529,35 @@ def build_mushaf_bundle(mushaf_id: uuid.UUID, *, user: User | None) -> tuple[str
         archive.writestr(PAGES_NAME, json.dumps({"pages": pages}, ensure_ascii=False))
         if any(calibration[key] for key in ("snapshots", "reviews")):
             archive.writestr(CALIBRATION_NAME, json.dumps(calibration, ensure_ascii=False))
-            for snapshot in mushaf.calibration_snapshots.all():
-                for field in ("image", "labels"):
-                    stored = getattr(snapshot, field)
-                    with stored.open("rb") as source:
-                        archive.writestr(f"calibration/{snapshot.pk}/{field}.png", source.read())
+            write_snapshot_files(archive, mushaf)
         for template in mushaf.templates.order_by("type"):
             if not template.image:
                 continue
-            try:
-                template.image.open("rb")
-                archive.writestr(f"{TEMPLATE_DIR}/{template.type}.png", template.image.read())
-            except (OSError, ValueError):
+            png = read_stored_file(template.image.name)
+            if png is None:
                 logger.warning("Template image %s missing; omitted from bundle", template.image.name)
-            finally:
-                template.image.close()
+            else:
+                archive.writestr(f"{TEMPLATE_DIR}/{template.type}.png", png)
 
     buffer.seek(0)
-    return f"{_safe_filename(mushaf.name)}-work.zip", buffer
+    return f"{make_safe_filename(mushaf.name)}-work.zip", buffer
+
+
+def write_snapshot_files(archive: zipfile.ZipFile, mushaf: Mushaf) -> None:
+    files = [
+        (name_snapshot_in_bundle(snapshot.pk, field), getattr(snapshot, field).name)
+        for snapshot in mushaf.calibration_snapshots.only("image", "labels")
+        for field in SNAPSHOT_FIELDS
+    ]
+    contents = read_stored_files(stored_name for _, stored_name in files)
+    for (name, stored_name), data in zip(files, contents, strict=True):
+        if data is None:
+            raise FileNotFoundError(f"A word snapshot is missing from the storage: {stored_name}")
+        archive.writestr(name, data)
+
+
+def name_snapshot_in_bundle(snapshot_id: uuid.UUID | str, field: str) -> str:
+    return f"calibration/{snapshot_id}/{field}.png"
 
 
 # --------------------------------------------------------------------------
@@ -540,7 +565,7 @@ def build_mushaf_bundle(mushaf_id: uuid.UUID, *, user: User | None) -> tuple[str
 # --------------------------------------------------------------------------
 
 
-def _read_member(archive: zipfile.ZipFile, name: str, *, max_bytes: int) -> bytes | None:
+def read_bundle_member(archive: zipfile.ZipFile, name: str, *, max_bytes: int) -> bytes | None:
     """Read one member **by exact name**, refusing oversized entries.
 
     Members are never extracted to disk and never addressed by a name taken from
@@ -557,7 +582,7 @@ def _read_member(archive: zipfile.ZipFile, name: str, *, max_bytes: int) -> byte
     return archive.read(info)
 
 
-def _section(manifest: dict, key: str) -> dict:
+def read_manifest_section(manifest: dict, key: str) -> dict:
     """One mapping out of a manifest, tolerating a hostile or truncated one.
 
     Everything in an uploaded manifest is attacker-controlled, so a value that
@@ -575,7 +600,7 @@ def read_manifest(archive: zipfile.ZipFile) -> dict:
     exactly one answer, whether the caller is about to apply it or only to look
     at it.
     """
-    raw = _read_member(archive, MANIFEST_NAME, max_bytes=MAX_JSON_BYTES)
+    raw = read_bundle_member(archive, MANIFEST_NAME, max_bytes=MAX_JSON_BYTES)
     if raw is None:
         raise HttpError(400, i18n.t("bundle_invalid"))
 
@@ -620,7 +645,7 @@ def open_bundle(upload: UploadedFile) -> Iterator[tuple[zipfile.ZipFile, dict]]:
             yield archive, read_manifest(archive)
 
 
-def _divergence(source: dict, *, first_page: int, last_page: int, page_count: int) -> dict:
+def compare_setup_with_target(source: dict, *, first_page: int, last_page: int, page_count: int) -> dict:
     """How a bundle's setup differs from a candidate target's.
 
     Reported, never enforced: the same PDF can legitimately be set up with a
@@ -636,7 +661,7 @@ def _divergence(source: dict, *, first_page: int, last_page: int, page_count: in
     }
 
 
-def _restore_templates(target: Mushaf, archive: zipfile.ZipFile, manifest: dict) -> None:
+def restore_templates(target: Mushaf, archive: zipfile.ZipFile, manifest: dict) -> None:
     """Recreate template crops from the bundle, replacing any already there."""
     entries = manifest.get("templates")
     for entry in entries if isinstance(entries, list) else []:
@@ -645,7 +670,7 @@ def _restore_templates(target: Mushaf, archive: zipfile.ZipFile, manifest: dict)
         template_type = entry.get("type")
         if template_type not in TemplateTypeChoices.values:
             continue  # unknown type from a future version — skip rather than fail
-        data = _read_member(archive, f"{TEMPLATE_DIR}/{template_type}.png", max_bytes=MAX_TEMPLATE_BYTES)
+        data = read_bundle_member(archive, f"{TEMPLATE_DIR}/{template_type}.png", max_bytes=MAX_TEMPLATE_BYTES)
         template, _ = Template.objects.update_or_create(
             mushaf=target,
             type=template_type,
@@ -659,6 +684,23 @@ def _restore_templates(target: Mushaf, archive: zipfile.ZipFile, manifest: dict)
                     template.image.storage.delete(superseded)
                 except OSError:
                     logger.warning("Could not delete superseded template image %s", superseded)
+
+
+def save_snapshot_files(archive: zipfile.ZipFile, new_snapshots: dict[str, CalibrationSnapshot]) -> None:
+    """Take the files of the imported snapshots out of the bundle and store them."""
+    save_stored_files(
+        (name_file_of_field(getattr(snapshot, field), f"{field}.png"), read_snapshot_file(archive, source_id, field))
+        for source_id, snapshot in new_snapshots.items()
+        for field in SNAPSHOT_FIELDS
+    )
+
+
+def read_snapshot_file(archive: zipfile.ZipFile, snapshot_id: str, field: str) -> bytes:
+    name = name_snapshot_in_bundle(snapshot_id, field)
+    data = read_bundle_member(archive, name, max_bytes=MAX_TEMPLATE_BYTES)
+    if data is None:
+        raise ValueError(f"Missing from the bundle: {name}")
+    return data
 
 
 def inspect_bundle(upload: UploadedFile, *, user: User) -> dict:
@@ -677,8 +719,8 @@ def inspect_bundle(upload: UploadedFile, *, user: User) -> dict:
     from api.services import mushaf as mushaf_service
 
     with open_bundle(upload) as (_, manifest):
-        source = _section(manifest, "mushaf")
-        counts = _section(manifest, "counts")
+        source = read_manifest_section(manifest, "mushaf")
+        counts = read_manifest_section(manifest, "counts")
         exported_at = manifest.get("exported_at")
 
     sha = source.get("pdf_sha256") or ""
@@ -700,7 +742,7 @@ def inspect_bundle(upload: UploadedFile, *, user: User) -> dict:
         },
         "matches": [
             candidate
-            | _divergence(
+            | compare_setup_with_target(
                 source,
                 first_page=candidate["first_quran_pdf_page"],
                 last_page=candidate["last_quran_pdf_page"],
@@ -729,7 +771,7 @@ def apply_bundle(
     target = mushaf_service.get_mushaf(mushaf_id, user=user)
 
     with open_bundle(upload) as (archive, manifest):
-        raw_pages = _read_member(archive, PAGES_NAME, max_bytes=MAX_JSON_BYTES)
+        raw_pages = read_bundle_member(archive, PAGES_NAME, max_bytes=MAX_JSON_BYTES)
         if raw_pages is None:
             raise HttpError(400, i18n.t("bundle_invalid"))
 
@@ -740,7 +782,7 @@ def apply_bundle(
         if not isinstance(pages, list):
             raise HttpError(400, i18n.t("bundle_invalid"))
 
-        source = _section(manifest, "mushaf")
+        source = read_manifest_section(manifest, "mushaf")
         bundle_sha = source.get("pdf_sha256") or ""
         if bundle_sha != target.pdf_sha256:
             raise HttpError(
@@ -759,21 +801,15 @@ def apply_bundle(
             # Cascade clears lines, segments and strokes with the pages.
             target.pages.all().delete()
             write_tree(target, pages)
-            _restore_templates(target, archive, manifest)
+            restore_templates(target, archive, manifest)
             if manifest["schema"] == SCHEMA:
-                raw_calibration = _read_member(archive, CALIBRATION_NAME, max_bytes=MAX_JSON_BYTES)
+                raw_calibration = read_bundle_member(archive, CALIBRATION_NAME, max_bytes=MAX_JSON_BYTES)
                 if raw_calibration is not None:
                     try:
                         calibration = json.loads(raw_calibration)
                         if not isinstance(calibration, dict):
                             raise ValueError("Calibration must be an object")
-                        restore_calibration(
-                            target,
-                            calibration,
-                            lambda snapshot_id, field: _read_member(
-                                archive, f"calibration/{snapshot_id}/{field}.png", max_bytes=MAX_TEMPLATE_BYTES
-                            ),
-                        )
+                        restore_calibration(target, calibration, partial(save_snapshot_files, archive))
                     except (ValueError, KeyError, TypeError, AttributeError) as exc:
                         raise HttpError(400, i18n.t("bundle_invalid")) from exc
 
@@ -794,7 +830,7 @@ def apply_bundle(
         "pages_imported": len(pages),
         "lines_imported": sum(len(p.get("lines", [])) for p in pages),
         "source_name": source.get("name", ""),
-        "warnings": _divergence(
+        "warnings": compare_setup_with_target(
             source,
             first_page=target.first_quran_pdf_page,
             last_page=target.last_quran_pdf_page,

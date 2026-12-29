@@ -101,6 +101,7 @@ from api.services.calibration_cuts import (
 )
 from api.services.calibration_errors import refuse_request
 from api.services.calibration_examples import find_confirmed_revision_of_review, find_confirmed_revisions
+from api.services.calibration_feature_files import fetch_saved_features
 from api.services.calibration_places import find_blobs_again, find_lines_of_rows, find_rows_again
 from api.services.calibration_settings import serialize_calibration_settings
 from api.services.calibration_structure import (
@@ -108,6 +109,7 @@ from api.services.calibration_structure import (
     find_structure_taken_as_text,
     put_structure_back_into_text,
 )
+from api.services.files.local_copies import fetch_local_copies
 from api.services.fingerprint_store import (
     describe_library_for_draft,
     find_current_set,
@@ -734,6 +736,7 @@ def read_span_once(
         price_short_words(result["stream"], load_mushaf_habits(find_current_set(mushaf))) if calibration_locks else {}
     )
 
+    snapshots.fetch_snapshot_files(stored.values())
     images, inks, cut_by_row = [], [], []
     for row in rows:
         image, ink = snapshots.load_measured_line(stored[row["snapshot_id"]])
@@ -757,6 +760,7 @@ def read_span_once(
     if calibration_locks:
         # Pins, and pieces printed as one: what the library knows, as prices.
         span_keys = list_span_keys(result["stream"])
+        fetch_saved_features(stored.values())
         price_blobs_by_library_keys(
             list(zip(rows, inks, strict=True)),
             stored,
@@ -1707,7 +1711,9 @@ def erased_ink(
         return {}
     placed = find_lines_of_rows(rows, lines)
     found = {}
-    for snapshot in CalibrationSnapshot.objects.filter(mushaf=mushaf, pk__in=list(erasing)):
+    erased_from = list(CalibrationSnapshot.objects.filter(mushaf=mushaf, pk__in=list(erasing)))
+    fetch_local_copies([snapshot.labels.name for snapshot in erased_from])
+    for snapshot in erased_from:
         line, ids = placed.get(str(snapshot.pk)), erasing[str(snapshot.pk)]
         if line is None:
             continue

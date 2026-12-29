@@ -5,6 +5,7 @@ import json
 import uuid
 import zipfile
 from copy import deepcopy
+from functools import partial
 
 import numpy as np
 from django.core.exceptions import ValidationError
@@ -26,6 +27,7 @@ from api.models import (
     RemovedShape,
 )
 from api.services import bundle, cloning
+from api.services import mushaf as mushaf_service
 from api.services.calibration_examples import LIBRARY_VERSION
 from api.tests.helpers import MediaTestCase, bare_mushaf, make_png_bytes
 from core.word_boundary.examples import FEATURE_COUNT, FEATURE_VERSION
@@ -137,8 +139,6 @@ class CalibrationPersistenceTests(MediaTestCase):
         for name in ("image", "labels"):
             stored = getattr(snapshot, name)
             source = getattr(source_snapshot, name)
-            self.assertNotEqual(stored.name, source.name)
-            self.assertTrue(stored.name.startswith(f"mushafs/{target.pk}/calibration/"))
             with stored.open("rb") as copied, source.open("rb") as original:
                 self.assertEqual(copied.read(), original.read())
         review = target.calibration_reviews.get()
@@ -168,10 +168,17 @@ class CalibrationPersistenceTests(MediaTestCase):
         source_snapshot, _ = self._calibration()
         target = cloning.duplicate(self.mushaf, owner=self.mushaf.owner)
         self._assert_copied(target, source_snapshot)
-        self.mushaf.delete()
-        self.assertTrue(
-            target.calibration_snapshots.get().image.storage.exists(target.calibration_snapshots.get().image.name)
+        copied = target.calibration_snapshots.get()
+        self.assertEqual(
+            (copied.image.name, copied.labels.name), (source_snapshot.image.name, source_snapshot.labels.name)
         )
+        # The files are the source's, and stay when the source goes.
+        mushaf_service.delete_mushaf(self.mushaf.pk, user=self.mushaf.owner)
+        for stored in (copied.image, copied.labels):
+            self.assertTrue(stored.storage.exists(stored.name))
+        mushaf_service.delete_mushaf(target.pk, user=target.owner)
+        for stored in (copied.image, copied.labels):
+            self.assertFalse(stored.storage.exists(stored.name))
 
     def test_bundle_v2_round_trip_and_v1_compatibility(self):
         source_snapshot, _ = self._calibration()
@@ -186,6 +193,9 @@ class CalibrationPersistenceTests(MediaTestCase):
         bundle.apply_bundle(target.pk, SimpleUploadedFile("work.zip", data), user=target.owner)
         # A bundle carries no features, and this line's stand-in image measures none.
         self._assert_copied(target, source_snapshot, with_shapes=False)
+        imported = target.calibration_snapshots.get()
+        for stored in (imported.image, imported.labels):
+            self.assertTrue(stored.name.startswith(f"mushafs/{target.pk}/calibration/"))
 
         manifest = json.loads(members["manifest.json"])
         manifest["schema"] = "mushaf-work/v1"
@@ -232,6 +242,6 @@ class CalibrationPersistenceTests(MediaTestCase):
         payload = bundle.serialize_calibration(self.mushaf)
         before = deepcopy(payload)
         target = bare_mushaf("Direct copy", owner=self.mushaf.owner)
-        bundle.restore_calibration(target, payload, lambda *_: make_png_bytes())
+        bundle.restore_calibration(target, payload, partial(cloning.share_snapshot_files, self.mushaf))
         self.assertEqual(payload, before)
         self.assertNotEqual(target.calibration_reviews.get().payload["lines"][0]["snapshot_id"], str(snapshot.pk))

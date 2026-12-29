@@ -30,6 +30,9 @@ from api.models import (
     VisibilityChoices,
 )
 from api.services import activity
+from api.services.files.local_copies import get_local_path
+from api.services.files.mushaf_files import is_file_used_by_other_mushafs, list_files_only_of_mushaf
+from api.services.files.stored_files import get_file_storage, read_stored_file
 from api.services.media_urls import build_media_url, build_versioned_media_url
 from core import pdf
 from quran.models import Rawi, SuraAyaCount
@@ -46,7 +49,7 @@ USUAL_PADDING_STREAK = 3
 def generate_thumbnail(mushaf: Mushaf) -> None:
     """Render the first physical PDF page (the cover) at low DPI as the thumbnail."""
     try:
-        png = pdf.render_page(mushaf.pdf_file.path, 1, dpi=THUMBNAIL_DPI)
+        png = pdf.render_page(str(get_local_path(mushaf.pdf_file.name)), 1, dpi=THUMBNAIL_DPI)
     except Exception:  # best-effort; a missing thumbnail just falls back to on-demand render
         return
     mushaf.thumbnail.save("thumbnail.png", ContentFile(png), save=True)
@@ -120,7 +123,8 @@ def serialize_mushaf_row(row: dict) -> dict:
         "logical_page_count": last - first + 1,
         "processed_page_count": row["processed_page_count"],
         "reviewed_page_count": row["reviewed_page_count"],
-        "thumbnail_url": build_media_url(row["thumbnail"]),
+        # A new cover is saved over the old one, so the URL carries a version.
+        "thumbnail_url": build_versioned_media_url(row["thumbnail"], row["updated_at"]),
         "visibility": row["visibility"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
@@ -246,9 +250,15 @@ def find_usual_sura_header_edits(mushaf: Mushaf) -> dict | None:
 def regenerate_thumbnail(mushaf_id: uuid.UUID, *, user: User) -> dict:
     """Re-render the cover thumbnail from physical page 1; returns the detail dict."""
     mushaf = get_mushaf(mushaf_id, user=user)
-    if mushaf.thumbnail:
-        _delete_if_unshared(mushaf, "thumbnail")
+    previous = mushaf.thumbnail.name
     generate_thumbnail(mushaf)
+    # Saved over the old one, unless that is from before mushafs had folders of their own.
+    if (
+        previous
+        and previous != mushaf.thumbnail.name
+        and not is_file_used_by_other_mushafs(mushaf, "thumbnail", previous)
+    ):
+        get_file_storage().delete(previous)
     return get_mushaf_detail(mushaf.id, user=user)
 
 
@@ -274,7 +284,7 @@ def mushaf_stats(mushaf_id: uuid.UUID, *, user: User | None) -> dict:
     return {**line_counts, **seg_counts}
 
 
-def _stored_twin(sha: str) -> Mushaf | None:
+def find_mushaf_with_same_pdf(sha: str) -> Mushaf | None:
     """An existing mushaf whose stored files this upload can point at instead of
     writing its own copy, or ``None`` if there is no usable one.
 
@@ -292,22 +302,16 @@ def _stored_twin(sha: str) -> Mushaf | None:
     return None
 
 
-def _copy_thumbnail_from(source: Mushaf | None, target: Mushaf) -> bool:
+def copy_thumbnail(source: Mushaf | None, target: Mushaf) -> bool:
     """Copy ``source``'s cover into ``target``'s own directory. False if there is none.
 
     A few KB, so unlike the PDF this is copied outright rather than shared —
     which is what lets ``mushafs/<id>/`` hold everything that mushaf owns.
     """
-    if source is None or not source.thumbnail:
-        return False
-    try:
-        source.thumbnail.open("rb")
-        target.thumbnail.save("thumbnail.png", ContentFile(source.thumbnail.read()), save=True)
-    except (OSError, ValueError):
-        # A missing cover just means we render a fresh one.
-        return False
-    finally:
-        source.thumbnail.close()
+    png = read_stored_file(source.thumbnail.name) if source is not None and source.thumbnail else None
+    if png is None:
+        return False  # a missing cover just means a fresh one is rendered
+    target.thumbnail.save("thumbnail.png", ContentFile(png), save=True)
     return True
 
 
@@ -326,7 +330,7 @@ def create_mushaf(
     their own "مصحف المدينة". An identical file uploaded under a different name
     is allowed, flagged via ``warnings.duplicate_file``, and **costs no storage**:
     the new row is pointed at the bytes already held rather than storing a second
-    copy of a ~150 MB scan. See ``_stored_twin``.
+    copy of a ~150 MB scan. See ``find_mushaf_with_same_pdf``.
     """
     if Mushaf.objects.filter(owner=owner, name=name).exists():
         raise HttpError(409, i18n.t("mushaf_name_exists", name=name))
@@ -339,7 +343,7 @@ def create_mushaf(
 
     rawi = Rawi.objects.filter(name=qiraa).first() if qiraa else None
     duplicate_file = Mushaf.objects.filter(pdf_sha256=sha).exists()
-    twin = _stored_twin(sha) if duplicate_file else None
+    twin = find_mushaf_with_same_pdf(sha) if duplicate_file else None
 
     mushaf = Mushaf(
         owner=owner,
@@ -354,7 +358,7 @@ def create_mushaf(
     if twin is not None:
         # Assigning the *path* instead of calling .save() is what makes this
         # free — the same move services/cloning.py uses to duplicate a mushaf,
-        # and what _delete_if_unshared already expects to find.
+        # and what services/files/mushaf_files.py looks for before a PDF is deleted.
         #
         # Two identical uploads racing here both miss and both write the same
         # name, the second replacing the first with the same bytes. At worst the
@@ -369,7 +373,7 @@ def create_mushaf(
     # identical thumbnail — copying the twin's bytes skips a whole PDF render.
     # Copied rather than shared by path: thumbnails live inside the mushaf's own
     # directory now, so each row needs its own (they are a few KB).
-    if not _copy_thumbnail_from(twin, mushaf):
+    if not copy_thumbnail(twin, mushaf):
         generate_thumbnail(mushaf)
     activity.emit(
         mushaf,
@@ -441,33 +445,19 @@ def update_mushaf(mushaf_id: uuid.UUID, fields: dict, *, user: User) -> dict:
     return get_mushaf_dict(mushaf.id, user=user)
 
 
-def _delete_if_unshared(mushaf: Mushaf, field_name: str) -> None:
-    """Delete a mushaf's stored file, unless another mushaf points at it too.
-
-    A ``FileField`` column holds a *path*, not the bytes, and uploads are named
-    by content hash (``mushafs/{sha}.pdf``, ``thumbnails/{sha}_thumb.png``). So
-    several rows legitimately reference one file on disk — that is what makes
-    duplicating a mushaf cost no storage. Deleting unconditionally would pull
-    the file out from under every other row sharing it.
-    """
-    field = getattr(mushaf, field_name)
-    if not field:
-        return
-    shared = Mushaf.objects.filter(**{field_name: field.name}).exclude(id=mushaf.id).exists()
-    if not shared:
-        field.delete(save=False)
-
-
 def delete_mushaf(mushaf_id: uuid.UUID, *, user: User) -> None:
-    """Delete a mushaf and (via cascade) all its pages/lines/segments/templates."""
+    """Delete a mushaf, all its pages/lines/segments/templates with it, and every file
+    that no other mushaf uses."""
     # Imported here: the export services read their mushaf through this module.
     from api.services.exports.copies import delete_files_of_copy, list_export_copies
 
     mushaf = get_mushaf(mushaf_id, user=user)
     export_copies = list_export_copies(mushaf)
-    _delete_if_unshared(mushaf, "pdf_file")
-    _delete_if_unshared(mushaf, "thumbnail")
+    files = list_files_only_of_mushaf(mushaf)
+    # The rows go first: a row must never point at a deleted file, while a file without a
+    # row only takes space.
     mushaf.delete()
+    get_file_storage().delete_files(files)
     for copy in export_copies:
         delete_files_of_copy(copy)
 
@@ -543,4 +533,4 @@ def render_page_image(mushaf_id: uuid.UUID, page_number: int, *, user: User | No
         Page.objects.filter(mushaf=mushaf, page_number=page_number).values_list("source_pdf_page", flat=True).first()
     )
     index = pdf.logical_to_pdf_index(mushaf.first_quran_pdf_page, page_number, override)
-    return pdf.render_page(mushaf.pdf_file.path, index)
+    return pdf.render_page(str(get_local_path(mushaf.pdf_file.name)), index)

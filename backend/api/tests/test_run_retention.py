@@ -8,12 +8,16 @@ before it.
 import os
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from django.test import TestCase
 
 from api.models import ProcessingRun
-from api.services.processing import prune_run_debug, prune_run_logs
-from api.tests.helpers import bare_mushaf
+from api.services.files.stored_files import get_file_storage, read_stored_file, save_stored_file
+from api.services.processing import prune_run_logs
+from api.services.run_debug_images import delete_old_debug_images, store_debug_images_of_stop
+from api.tests.helpers import MediaTestCase, bare_mushaf
+from config.storages.disk import DiskStorage
 
 
 def _aged(path: Path, order: int) -> Path:
@@ -22,37 +26,39 @@ def _aged(path: Path, order: int) -> Path:
     return path
 
 
-class PruneRunDebugTests(TestCase):
-    def test_keeps_the_newest_directories_and_deletes_the_rest(self):
-        with tempfile.TemporaryDirectory() as raw:
-            root = Path(raw)
-            for order in range(5):
-                directory = root / f"run{order}"
-                directory.mkdir()
-                (directory / "line_01.png").write_bytes(b"png")
-                _aged(directory, order)
+class DebugImageRetentionTests(MediaTestCase):
+    def setUp(self):
+        for hour in range(5):
+            save_stored_file(f"run_debug/20260101-{hour:02d}0000-abcdef/line_detection_debug/line_01.png", b"png")
 
-            removed = prune_run_debug(root, keep=2)
+    def list_runs_with_images(self) -> list[str]:
+        return sorted({stored.name.split("/")[1] for stored in get_file_storage().list_files("run_debug")})
 
-            self.assertEqual(removed, 3)
-            self.assertEqual(sorted(p.name for p in root.iterdir()), ["run3", "run4"])
+    def test_keeps_the_images_of_the_newest_runs(self):
+        self.assertEqual(delete_old_debug_images(keep=2), 3)
+        self.assertEqual(self.list_runs_with_images(), ["20260101-030000-abcdef", "20260101-040000-abcdef"])
 
-    def test_deletes_directories_that_still_have_contents(self):
-        """rmtree, not rmdir — the whole point is that these are not empty."""
-        with tempfile.TemporaryDirectory() as raw:
-            root = Path(raw)
-            directory = root / "run0"
-            (directory / "nested").mkdir(parents=True)
-            (directory / "nested" / "line_01.png").write_bytes(b"png")
-            _aged(directory, 0)
+    def test_nothing_stored_is_not_an_error(self):
+        self.assertEqual(delete_old_debug_images(keep=0), 5)
+        self.assertEqual(delete_old_debug_images(keep=0), 0)
 
-            self.assertEqual(prune_run_debug(root, keep=0), 1)
-            self.assertFalse(directory.exists())
+    def test_a_storage_that_does_not_answer_never_fails_the_run(self):
+        with (
+            mock.patch.object(DiskStorage, "list_files", side_effect=OSError("no answer")),
+            self.assertLogs("api.services.run_debug_images", "ERROR"),
+        ):
+            self.assertEqual(delete_old_debug_images(keep=1), 0)
 
-    def test_a_missing_directory_is_not_an_error(self):
-        """The sweep runs on every run; it must never be the thing that fails one."""
-        with tempfile.TemporaryDirectory() as raw:
-            self.assertEqual(prune_run_debug(Path(raw) / "absent", keep=1), 0)
+    def test_the_images_of_a_stop_are_stored_and_named_by_their_urls(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "line_detection_debug" / "page_0001_1" / "line_01.png"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"a line")
+            stop = {"page_index": 1, "line_debug_outputs": [str(path)]}
+            store_debug_images_of_stop(stop, written_under=Path(folder), run_name="20260102-000000-abcdef")
+        name = "run_debug/20260102-000000-abcdef/line_detection_debug/page_0001_1/line_01.png"
+        self.assertEqual(stop, {"page_index": 1, "debug_images": [f"/media/{name}"]})
+        self.assertEqual(read_stored_file(name), b"a line")
 
 
 class PruneRunLogsTests(TestCase):

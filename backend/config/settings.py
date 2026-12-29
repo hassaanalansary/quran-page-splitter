@@ -1,7 +1,9 @@
 import sys
 from pathlib import Path
+from typing import Any
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -375,29 +377,23 @@ STATIC_URL = "static/"
 # had no CSS: WhiteNoise now serves this folder from inside Django, compressed.
 # The production start script runs `collectstatic` (compose/production/django/start).
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STORAGES = {
-    # Saving a file under a name that is already taken replaces it. Without
-    # `allow_overwrite`, Django keeps the old file and stores the new one beside it
-    # as "line-03_AbC1234.png", so every re-export had to delete before saving.
-    # The URLs of files saved over this way carry a version, so a browser never
-    # shows the copy it kept from before (api/services/media_urls.py).
-    "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
-        "OPTIONS": {"allow_overwrite": True},
-    },
+# The two places a file can live in (config/storages). Everywhere, saving a file under a
+# name that is already taken replaces it: Django's own default would keep the old file and
+# store the new one beside it as "line-03_AbC1234.png". The URLs of files saved over this
+# way carry a version, so a browser never shows the copy it kept from before
+# (api/services/media_urls.py).
+STORAGES: dict[str, dict[str, Any]] = {
+    "disk": {"BACKEND": "config.storages.disk.DiskStorage", "OPTIONS": {"allow_overwrite": True}},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
-# Finished export copies (api.models.MushafExport) have a storage of their own: the
-# Cloudflare R2 bucket when its settings are given, else the media folder beside
-# everything else. Only the copies go to R2. The bucket is public, so a copy's link is
-# all it takes to download it, as with everything under /media/.
-# A test run never touches the real bucket, whatever the environment says.
-R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="")
-if R2_BUCKET_NAME and "test" not in sys.argv:
+# The bucket is public: a file's link is all it takes to download it, as with everything
+# under /media/. A test run never touches the real bucket, whatever the environment says.
+R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="") if "test" not in sys.argv else ""
+if R2_BUCKET_NAME:
     from botocore.config import Config
 
-    STORAGES["exports"] = {
-        "BACKEND": "storages.backends.s3.S3Storage",
+    STORAGES["r2"] = {
+        "BACKEND": "config.storages.r2.R2Storage",
         "OPTIONS": {
             "bucket_name": R2_BUCKET_NAME,
             "endpoint_url": env("R2_ENDPOINT_URL"),
@@ -407,16 +403,39 @@ if R2_BUCKET_NAME and "test" not in sys.argv:
             # Links go to the bucket's own domain, unsigned: they never expire.
             "custom_domain": env("R2_PUBLIC_DOMAIN"),
             "querystring_auth": False,
-            # New versions of boto3 add checksums that only Amazon's own S3 needs.
+            # Browsers and Cloudflare keep a file for 30 days without asking again. Right
+            # for every file: one that is saved over gets a new version in its URL.
+            "object_parameters": {"CacheControl": "public, max-age=2592000, immutable"},
             "client_config": Config(
                 signature_version="s3v4",
+                # New versions of boto3 add checksums that only Amazon's own S3 needs.
                 request_checksum_calculation="when_required",
                 response_checksum_validation="when_required",
+                # As many as the threads that read files side by side, and some for the rest.
+                max_pool_connections=32,
+                retries={"mode": "standard", "max_attempts": 5},
             ),
         },
     }
-else:
-    STORAGES["exports"] = STORAGES["default"]
+
+#: Where the app keeps its files: PDFs, page images, covers, templates, line images and
+#: word snapshots. On: in the R2 bucket. Off: in the media folder. Before it is turned on,
+#: `manage.py copy_files --to r2` takes the files there; `--to disk` is the way back.
+FILES_IN_R2 = env.bool("FILES_IN_R2", default=False) and "test" not in sys.argv
+if FILES_IN_R2 and not R2_BUCKET_NAME:
+    raise ImproperlyConfigured("FILES_IN_R2 needs R2_BUCKET_NAME and the other R2_... settings.")
+STORAGES["default"] = STORAGES["r2" if FILES_IN_R2 else "disk"]
+#: Finished export copies (api.models.MushafExport) are the biggest files, so they go to
+#: the bucket whenever there is one.
+STORAGES["exports"] = STORAGES["r2" if R2_BUCKET_NAME else "disk"]
+
+#: Files of the bucket that this machine is working with: the PDFs it draws from, the word
+#: snapshots it compares. Unused while the files are on the disk already
+#: (api/services/files/local_copies.py).
+LOCAL_COPIES_DIR = BASE_DIR / "local_copies"
+#: A copy that nothing has read for this many days is deleted.
+LOCAL_COPY_DAYS = env.int("LOCAL_COPY_DAYS", default=7)
+
 if not DEBUG:
     MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
     STORAGES["staticfiles"] = {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"}
