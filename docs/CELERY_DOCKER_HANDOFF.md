@@ -266,7 +266,7 @@ Out of this branch's scope, and each worth its own change:
 
 - **The full data export is broken on the base commit.** `data_export.py` calls `calibration._fit_words`, which no longer exists. 10 of the 15 failing tests are this.
 - `PricingTests.test_a_page_with_a_library_is_read_with_its_answers_priced_in` and `CalibrationPersistenceTests.test_page_deletion_keeps_numeric_review_identity` fail on the base commit.
-- The 3 `BlockedRolloverTests` fail on Linux. They test a Windows file lock: they need a skip on other systems.
+- The 3 `BlockedRolloverTests` fail on Linux. They test a Windows file lock. (Removed on 2026-12-29: the project runs on Linux only.)
 - ruff's one error (RUF002, an Arabic digit in a docstring of `core/word_boundary/separators.py`) and mypy's 21 errors are all on the base commit. `core/` is frozen (plan §8).
 - `docs/ENGINES_FLOW.md` quotes the old job names (see phase 7).
 
