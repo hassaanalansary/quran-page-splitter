@@ -39,8 +39,8 @@ COPY --from=python-build-stage --chown=django:django /app /app
 
 # Docker fills a new volume from the folder it is mounted on. These folders must
 # belong to the user the container runs as, or every upload fails.
-RUN mkdir -p /app/media /app/logs /app/staticfiles \
-  && chown django:django /app /app/media /app/logs /app/staticfiles
+RUN mkdir -p /app/media /app/logs /app/local_copies /app/staticfiles \
+  && chown django:django /app /app/media /app/logs /app/local_copies /app/staticfiles
 
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 

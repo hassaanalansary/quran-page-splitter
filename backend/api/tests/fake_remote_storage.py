@@ -6,6 +6,7 @@ here the way it would fail in production.
 
 from __future__ import annotations
 
+import hashlib
 import tempfile
 import threading
 from collections.abc import Iterable, Iterator
@@ -69,7 +70,8 @@ class FakeRemoteStorage(Storage):
         prefix = f"{folder}/" if folder else ""
         for name in sorted(self.contents):
             if name.startswith(prefix):
-                yield StoredFile(name, len(self.contents[name]), self.changed_at[name])
+                data = self.contents[name]
+                yield StoredFile(name, len(data), self.changed_at[name], hashlib.md5(data).hexdigest())
 
     def delete_files(self, names: Iterable[str]) -> None:
         for name in names:

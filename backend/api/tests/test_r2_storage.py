@@ -64,15 +64,19 @@ class R2StorageTests(SimpleTestCase):
     def test_a_folder_is_listed_with_its_subfolders(self):
         now = datetime(2026, 1, 1, tzinfo=UTC)
         page = {"IsTruncated": True, "NextContinuationToken": "next"}
-        first = {"Contents": [{"Key": "m/1.png", "Size": 3, "LastModified": now}], **page}
-        second = {"Contents": [{"Key": "m/lines/2.png", "Size": 5, "LastModified": now}], "IsTruncated": False}
+        first = {"Contents": [{"Key": "m/1.png", "Size": 3, "LastModified": now, "ETag": '"0f"'}], **page}
+        second = {
+            "Contents": [{"Key": "m/lines/2.png", "Size": 5, "LastModified": now, "ETag": '"0f-2"'}],
+            "IsTruncated": False,
+        }
         # The slash matters: without it "m" would also list "mushaf-2/...".
         self.requests.add_response("list_objects_v2", first, {"Bucket": BUCKET, "Prefix": "m/"})
         self.requests.add_response(
             "list_objects_v2", second, {"Bucket": BUCKET, "Prefix": "m/", "ContinuationToken": "next"}
         )
         self.assertEqual(
-            list(self.storage.list_files("m")), [StoredFile("m/1.png", 3, now), StoredFile("m/lines/2.png", 5, now)]
+            list(self.storage.list_files("m")),
+            [StoredFile("m/1.png", 3, now, "0f"), StoredFile("m/lines/2.png", 5, now, "")],
         )
 
     def test_files_are_deleted_a_thousand_to_a_request(self):

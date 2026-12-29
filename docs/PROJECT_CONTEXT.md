@@ -188,7 +188,8 @@ quran-page-splitter/
 │   ├── pyproject.toml        Deps, ruff, mypy, django-stubs config
 │   ├── .env.dist             Copy → .env (SECRET_KEY, DEBUG, ALLOWED_HOSTS)
 │   ├── manage.py, db.sqlite3
-│   ├── media/                Uploaded PDFs, template crops, thumbnails, line PNGs, run_debug/
+│   ├── media/                Every stored file, unless FILES_IN_R2 is on (§6, "Media layout")
+│   ├── local_copies/         Files of R2 that are in use here. Safe to empty
 │   ├── logs/                 quran.log (rotating) + runs/<token>.log (per run)
 │   │
 │   ├── config/
@@ -342,11 +343,19 @@ Mushaf.qiraa → Qiraa (SET_NULL);  Line.sura → Sura (SET_NULL)
   `type` (`mushaf_created` | `bounds_set` | `template_saved` | `run_finished` |
   `review_saved` | `lines_exported`), `payload` (JSON, keyed by type).
 
-### Media layout (`backend/media/`, served at `/media/`)
+### Media layout
 
-`mushafs/<sha>.pdf` · `templates/<type>.png` · `thumbnails/<sha>_thumb.png` ·
-`lines/<mushaf>_p####_l##.png` · `run_debug/<token>/…` (per-line abort debug PNGs).
-Page images are **not** stored — rendered on demand at 300 DPI.
+The same names in `backend/media/` (served at `/media/`) and in the R2 bucket. `FILES_IN_R2`
+says which of the two holds them; the code goes through `api/services/files` and never
+opens a path of its own.
+
+| Name | What | Shared by |
+|---|---|---|
+| `pdfs/<sha256>.pdf` | The uploaded PDF | every mushaf made from it |
+| `pages/<sha256>/0005.png` | PDF page 5, drawn once at 300 DPI (`KEEP_PAGE_IMAGES`; off: drawn at every use) | the same |
+| `mushafs/<id>/thumbnail.png`, `templates/<type>.png` | Cover, template crops | – |
+| `mushafs/<id>/lines/page-0007/line-03.png` | Exported line images | – |
+| `mushafs/<id>/exports/…` | Finished export copies. In the bucket whenever there is one | – |
 
 ### Reference-data seeding (`services/suras.py::seed_reference_data`, idempotent)
 
@@ -498,7 +507,7 @@ stay decoupled from models.
   range, runs the pipeline **outside** any transaction, then in **one atomic block**:
   creates the `ProcessingRun`, writes each coordinate page via
   `coordinates.write_coords_to_page`, and emits `run_finished`. Writes a per-run log
-  to `logs/runs/<token>.log` and abort-debug PNGs to `media/run_debug/<token>/`
+  to `logs/runs/<token>.log` and abort-debug PNGs to `run_debug/<token>/` in the storage
   (their `/media/...` URLs are attached to `abort_info.debug_images`). Also
   `list_runs` (chronological `run_number`, parses `abort_info` back from JSON) and
   `run_log_file` (path-validated log fetch).
@@ -589,7 +598,7 @@ cut semantics.
 ## 10. HTTP API reference
 
 Base `/api` (Django Ninja). Interactive docs at `/api/docs`. UUIDs are strings.
-Media URLs use a leading-slash absolute path helper (`build_url_of_media_file`) because
+Media URLs use a helper that adds the leading slash (`build_media_url`) because
 `MEDIA_URL="media/"` would otherwise make `FieldFile.url` relative and break in the SPA.
 
 | Method | Path | Notes |
@@ -855,7 +864,7 @@ These are load-bearing. Violating them silently breaks things.
    a separator belongs to the aya on its right and **completes** it.
 7. **Finalize overrides are Y/H-only.** X/W always come from the page column
    (`coordinates.page_column`), so all line PNGs share width and left edge.
-8. **Media URLs need a leading slash.** Use the `build_url_of_media_file` helper (backend) /
+8. **Media URLs need a leading slash.** Use the `build_media_url` helper (backend) /
    `mediaUrl` (frontend); raw `FieldFile.url` is relative and breaks in the SPA.
 9. **Every mutation emits an `ActivityEvent`** at its commit point.
 10. **`reference_data.json` (`backend/api/data/`) seeds every reference table** by natural

@@ -10,7 +10,7 @@ The files were built and run in the cloud, but never on a real server with a rea
  browser ─▶ traefik :80 / :443          HTTPS, the Let's Encrypt certificate
               │
               ▼
-            nginx ── serves the React build and /media
+            nginx ── serves the React build, and /media until the files are in R2
               │ proxies /api /admin /static /_allauth /accounts
               ▼
            django :5000 (gunicorn) ──▶ postgres
@@ -22,8 +22,8 @@ The files were built and run in the cloud, but never on a real server with a rea
 |---|---|---|
 | `traefik` | The only service with open ports: 80 and 443. Gets and renews the certificate, redirects http to https | `production_traefik` (the certificate) |
 | `nginx` | Serves the React app, which is built into its image, and `/media`. Passes the rest to Django | – |
-| `django` | The API and the admin, under gunicorn | `production_django_media`, `production_django_logs` |
-| `celeryworker` | Runs the processing jobs. Shares both volumes with `django` | the same two |
+| `django` | The API and the admin, under gunicorn | `production_django_media`, `production_django_logs`, `production_django_local_copies` |
+| `celeryworker` | Runs the processing jobs. Shares the volumes with `django` | the same three |
 | `postgres` | The database, Postgres 18 | `production_postgres_data`, `production_postgres_data_backups` |
 | `redis` | The job queue and the cache | `production_redis_data` |
 
@@ -49,7 +49,7 @@ To check that a record is live, look it up. It should print the server's address
 dig +short satr.quran-tools.org A
 ```
 
-**Keep every record on "DNS only" (the grey cloud).** With Cloudflare's proxy on (the orange cloud), every request passes through Cloudflare first, and three things break:
+**Keep these records on "DNS only" (the grey cloud).** The one exception is the record of the R2 bucket's own domain, which Cloudflare made itself: it stays proxied, and it does not lead to this server. With Cloudflare's proxy on (the orange cloud), every request passes through Cloudflare first, and three things break:
 
 - Cloudflare's free plan refuses any request over 100 MB, so a large mushaf PDF never reaches the server. nginx itself allows 2 GB.
 - Cloudflare gives up on a request after 100 seconds, with error 524. Exports and bundles can take longer.
@@ -187,6 +187,52 @@ If `LONG_JOB_RUNNER` is `container`, wait for the long jobs to finish before you
 
 `up -d` replaces only the containers whose image changed. When it replaces the worker, the worker asks its running jobs to stop at their next page and waits up to 10 minutes for them. Such a job ends as `cancelled` with a page to resume from. Jobs that were still waiting in the queue stay queued and start when the new worker is up.
 
+## Moving the files to R2
+
+Until this is done, every PDF and image is in the `production_django_media` volume and passes through this server. After it, they are in the R2 bucket: the browser sends a new PDF straight there, and loads images straight from there.
+
+**Before.** The `R2_…` settings are in `.envs/.production/.django`, the bucket has its own domain, and its CORS rule lets the site's address use `GET`, `HEAD` and `PUT` with the header `Content-Type`. The new version is deployed as in [Deploying a new version](#deploying-a-new-version), with `FILES_IN_R2` not set.
+
+1. See how much there is to copy. This copies nothing:
+
+   ```bash
+   docker compose run --rm django python manage.py copy_files --to r2 --dry-run
+   ```
+
+2. Copy. The site keeps working meanwhile. If it stops, or some files fail, run it again: it goes on with what is missing.
+
+   ```bash
+   docker compose run --rm django python manage.py copy_files --to r2
+   ```
+
+3. When no job is running, run step 2 once more, for the files made meanwhile. It takes seconds.
+
+4. Set `FILES_IN_R2=true` in `.envs/.production/.django`, and start the services with it:
+
+   ```bash
+   docker compose up -d django celeryworker
+   ```
+
+5. Run step 2 a last time, for a file that was written between steps 3 and 4.
+
+6. Optional: draw the pages of the PDFs that are there already, at about a second a page. Without it, a page is drawn when somebody first opens it.
+
+   ```bash
+   docker compose run --rm django python manage.py draw_page_images
+   ```
+
+Nothing is deleted from the media volume. Page images are not copied, in either direction: they are drawn again where they are missing.
+
+**Going back.** Set `FILES_IN_R2=false`, run `docker compose up -d django celeryworker`, then bring back what was made or changed since the move:
+
+```bash
+docker compose run --rm django python manage.py copy_files --to disk
+```
+
+Between the two commands, a mushaf made after the move has no files. To avoid that, run the copy once before the change too.
+
+`production_django_local_copies` holds the PDFs and snapshots of R2 that this server is working with. Nothing is lost when it is emptied.
+
 ## Moving your data to the server
 
 Git carries neither the database nor the uploaded files.
@@ -247,7 +293,7 @@ docker compose exec postgres backups
 docker compose cp postgres:/backups/backup_2026_11_10T03_00_00.dump .
 ```
 
-The volume is on the same disk as the database, so a backup that never leaves the server does not survive a lost disk. The uploaded files are not in the dump: back up the `production_django_media` volume too.
+The volume is on the same disk as the database, so a backup that never leaves the server does not survive a lost disk. The uploaded files are not in the dump: back up the `production_django_media` volume too. Files in R2 are not on this disk, but nothing keeps a second copy of them either. **Never put a database backup in that bucket: it is public.**
 
 Restore with the same `restore` command as above.
 
@@ -282,9 +328,14 @@ The app's own log files are in the `production_django_logs` volume: `quran.log` 
 | `LONG_JOB_RUNNER` | the same file | empty | `container` runs ayat, word batches and exports in Cloudflare Containers. Empty, every job runs on this server. See [Going back from containers](#going-back-from-containers) |
 | `JOBS_WORKER_URL`, `JOBS_WORKER_TOKEN` | the same file | unset | The Worker that starts the containers, and the token it asks for |
 | `MAX_CONTAINER_JOBS_PER_USER`, `CONTAINER_JOB_SLOTS` | the same file | 5, 20 | Container jobs one user may have, and all users together. Exports count in the second only |
-| `R2_BUCKET_NAME` and the other `R2_…` | the same file | unset | Where the finished export copies are kept. Unset, they go to the media volume, where one full mushaf's copy can take over a gigabyte |
+| `R2_BUCKET_NAME` and the other `R2_…` | the same file | unset | The bucket. Set, the finished export copies go there. Unset, they go to the media volume, where one full mushaf's copy can take over a gigabyte |
+| `FILES_IN_R2` | the same file | `false` | Keeps every other file in the bucket too. Copy the files first: [Moving the files to R2](#moving-the-files-to-r2) |
+| `KEEP_PAGE_IMAGES` | the same file | as `FILES_IN_R2` | Keeps the image of each PDF page once it is drawn, at a few MB a page. Off, every view draws the page again |
+| `UPLOAD_PDFS_STRAIGHT_TO_R2` | the same file | as `FILES_IN_R2` | The browser sends a new PDF to the bucket itself. Off, it comes through this server |
+| `MAX_PDF_MB` | the same file | 1024 | The largest PDF that may go straight to the bucket |
+| `LOCAL_COPY_DAYS` | the same file | 7 | How long a file of the bucket stays on this disk after its last use |
 | `GUNICORN_WORKERS`, `GUNICORN_THREADS` | the same file | 3, 4 | The web server's processes, and threads in each |
-| `client_max_body_size` | `compose/production/nginx/default.conf` | `2g` | The largest upload nginx lets through. The app has no limit of its own. Rebuild `nginx` after a change |
+| `client_max_body_size` | `compose/production/nginx/default.conf` | `2g` | The largest upload nginx lets through, for a PDF that comes through this server. Rebuild `nginx` after a change |
 | `proxy_read_timeout` | the same file | `300s` | How long nginx waits for Django. Exports and bundles are the slow requests |
 | `stop_grace_period` | `docker-compose.production.yml`, `celeryworker` | `10m` | How long a stopping worker may wait for a job to reach its next page |
 | `respondingTimeouts.readTimeout` | `docker-compose.production.yml`, `traefik` | `30m` | How long Traefik may take to read one request, upload included. Traefik's own default of 60 seconds cuts off large PDF uploads with a 502. Run `docker compose up -d traefik` after a change |
@@ -326,5 +377,6 @@ The images were built and the stack was started in the cloud, on Linux, without 
 - **A real mushaf.** Uploading a PDF of real size through Traefik and nginx, and a whole-mushaf run in the worker.
 - **A deploy over a running stack**, with a job in flight.
 - **Email and Google sign-in** from the production domain.
+- **The files in R2.** The storage, the upload in parts and `copy_files` ran against a stand-in for S3, never against the real bucket.
 
 [docs/CELERY_DOCKER_HANDOFF.md](docs/CELERY_DOCKER_HANDOFF.md) lists what was checked, and how.

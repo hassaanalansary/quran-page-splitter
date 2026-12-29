@@ -82,7 +82,8 @@ How both engines work, step by step, is in [docs/ENGINES_FLOW.md](docs/ENGINES_F
 - **`frontend/`**: React 19, Vite 7, TanStack Router and React Query, Tailwind 4.
 - **Database**: PostgreSQL through `DATABASE_URL` (SQLite when it is not set).
 - **Media**: the PDFs, template crops, snapshots and exported PNGs live under
-  `backend/media/`. Page images are rendered from the PDF on demand.
+  `backend/media/`, or in a Cloudflare R2 bucket in production. Each page is drawn from
+  its PDF once, and the image is kept.
 - **Jobs**: line processing and word processing run as background jobs that the
   browser polls. A **Celery worker** runs them, with Redis as the queue; without
   Redis they run on a thread of the web process. When every worker slot is busy, a

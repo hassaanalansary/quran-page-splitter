@@ -9,7 +9,7 @@
 #   browser ─▶ traefik :80 / :443          HTTPS, the Let's Encrypt certificate
 #                │
 #                ▼
-#              nginx ── serves the React build and /media
+#              nginx ── serves the React build, and /media until the files are in R2
 #                │ proxies /api /admin /static /_allauth /accounts
 #                ▼
 #             django :5000 (gunicorn) ──▶ postgres
@@ -24,6 +24,7 @@ volumes:
   production_redis_data: {}
   production_django_media: {}
   production_django_logs: {}
+  production_django_local_copies: {}
   production_traefik: {}
 
 services:
@@ -37,10 +38,12 @@ services:
       - postgres
       - redis
     volumes:
-      # Both shared with the worker: it writes the run logs that the web process
-      # serves, and both read and write the uploaded PDFs.
+      # All shared with the worker: it writes the run logs that the web process
+      # serves, and both read and write the uploaded PDFs. local_copies holds files of
+      # R2 that are in use, so nothing is lost when it is emptied.
       - production_django_media:/app/media
       - production_django_logs:/app/logs
+      - production_django_local_copies:/app/local_copies
     env_file:
       - ./.envs/.production/.django
       - ./.envs/.production/.postgres

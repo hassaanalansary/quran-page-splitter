@@ -16,6 +16,8 @@ class StoredFile:
     name: str
     size: int
     changed_at: datetime
+    #: Empty where the listing does not say it.
+    md5: str = ""
 
 
 class FileStorage(Protocol):

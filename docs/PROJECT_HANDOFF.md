@@ -62,8 +62,16 @@ In the interface the tool is called **SATR** (سَطْر).
   `LONG_JOB_RUNNER=container` gives detection, a calibration batch and an export a
   Cloudflare Container each, with limits of their own. It is off, and waits for the files
   to move to R2: [containers-migration-plan.md](containers-migration-plan.md).
-- **Pages are rendered on demand** from the stored PDF and never stored; only a
-  cover thumbnail is cached. Every meaningful change writes an `ActivityEvent`.
+- **Files live in one storage:** `backend/media/`, or an R2 bucket with `FILES_IN_R2`.
+  `api/services/files` reads and writes both. Code that needs a real file (PyMuPDF) asks
+  for a local copy of it.
+- **A page is drawn once** from the PDF, and its image is kept beside the files
+  (`KEEP_PAGE_IMAGES`, `api/services/page_images`). A new PDF is drawn in the background:
+  the first ten pages, the last ten, then the rest. A page that somebody needs sooner is
+  drawn at once.
+- **A new PDF goes from the browser straight to R2**, in parts, with links that Django
+  signs (`api/services/pdf_uploads`). Without R2 it goes through Django.
+- Every meaningful change writes an `ActivityEvent`.
 
 ---
 

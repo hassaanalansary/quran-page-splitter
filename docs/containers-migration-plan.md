@@ -8,7 +8,8 @@ what was not is in [section 15](#15-checked-and-not-checked).
 | 1. Test the database link | **Passed** on 2026-12-26, with link A (Tunnel + Access). The numbers are in [section 10](#10-the-database-link) |
 | 2. Export as a job, with copies | **Built.** Runs on Celery, on the droplet. Not live-tested yet |
 | 3. Containers, the Django side | **Built** on 2026-12-26, switched off (`LONG_JOB_RUNNER` is empty). Not live-tested yet |
-| 4–5. The Worker, and the rollout | Not started |
+| R2: every file in the bucket ([section 9](#9-files)) | **Built** on 2026-12-29, switched off (`FILES_IN_R2`). Not live-tested yet. How to turn it on: [DEPLOY.md](../DEPLOY.md#moving-the-files-to-r2) |
+| 4–5. The Worker, and the rollout | Not started. They need the files in R2 |
 
 ---
 
@@ -228,7 +229,7 @@ The droplet has 50 GB. At 300 DPI, `lines.zip` alone is about 550 MB for a full 
 now there are several copies of it. R2 costs about $0.02 per GB a month after the first
 10 GB, and its downloads are free.
 
-Only these copies go there. PDFs, snapshots and loose line images stay on the droplet.
+Since 2026-12-29 every other file can go there too ([section 9](#9-files)).
 
 In Django it is a second entry in `STORAGES`, named `exports`: S3 storage when
 `R2_BUCKET_NAME` is set, else the media folder. The model's file fields use it, so
@@ -334,29 +335,38 @@ Phase 3 lent a container the droplet's files over HTTP and took back what it wro
 code is gone since 2026-12-29 (`git log --grep "HTTP file code"`): every file moves to R2
 instead, and a container asks R2, never the droplet.
 
-- R2 is the default storage: PDFs, covers, templates, line images, snapshots and logs.
-- A PDF goes from the browser straight to R2.
-- The pages of a PDF are drawn once, into R2, by a small image of their own that has no
-  Django and no database password. They are kept as long as the PDF, one copy for every
-  mushaf made from it.
-- The browser loads a page image straight from R2.
+**Built, behind `FILES_IN_R2`:**
+
+- R2 is the storage of PDFs, covers, templates, line images and snapshots.
+  `manage.py copy_files --to r2` takes the files there, and `--to disk` back.
+- A PDF goes from the browser straight to R2, in parts. Django signs the links, and checks
+  the hash of the result.
+- The pages of a PDF are drawn once, into R2. They are kept as long as the PDF, one copy
+  for every mushaf made from it. The browser loads them straight from there.
+- A program that needs a file on a disk (PyMuPDF for the PDF) takes a local copy, which is
+  deleted 7 days after its last use.
+
+**Run logs stay on the droplet for now.** A file in R2 can't be appended to, and the app
+shows a log while it grows. A container's log arrives when its run ends (**C8**).
 
 ### The page-drawing image (built)
 
 `backend/page_drawer`, and `compose/production/page-drawer/Dockerfile`. What it is told and
-what it says is in the package's `__init__.py`. Nothing starts it yet. To try it on a real
+what it says is in the package's `__init__.py`. Nothing starts it yet: until Phase 4 the
+Celery worker draws, in turns of 30 seconds that give way to waiting jobs. To try it on a real
 PDF, with a stand-in for R2 and Django: `just draw-pages some.pdf /tmp/drawn-pages`.
 
 Drawing a whole mushaf takes minutes, and nobody waits for that:
 
 - The setup page opens as soon as the page count is known.
 - The first ten pages are drawn first, then the last ten, then the rest in order.
-- When the user jumps to a page that is not drawn yet, the browser draws it from the PDF in
-  R2 with pdf.js, for the screen only. A template is still cut from the drawn image: pdf.js
-  is a second renderer, and its pixels are not the ones the engines read.
-- pdf.js reads only the part of the PDF that it needs, if it may see that R2 can send parts.
-  So the bucket's CORS rule must expose `Accept-Ranges` and `Content-Range`, and allow the
-  request header `Range`. Without that it downloads the whole PDF.
+- When the user jumps to a page that is not drawn yet, Django cuts that page out of the PDF
+  as a PDF of its own, and the browser draws it with pdf.js, for the screen only. A template
+  is still cut from the drawn image: pdf.js is a second renderer, and its pixels are not the
+  ones the engines read.
+- pdf.js does not read the big PDF in R2 itself. To open it, it looks up every page, and on
+  a scan that downloads nearly the whole file (27 of 29 MB in the test). Cutting one page out
+  takes the server 4 ms.
 
 **Until the files are in R2, a job in a container has none.** `LONG_JOB_RUNNER` stays empty.
 

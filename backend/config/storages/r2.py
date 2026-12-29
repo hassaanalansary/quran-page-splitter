@@ -73,7 +73,10 @@ class R2Storage(MultipartUploads, S3Storage):
         pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket_name, Prefix=prefix)
         for page in pages:
             for entry in page.get("Contents", ()):
-                yield StoredFile(entry["Key"], entry["Size"], entry["LastModified"])
+                # The ETag of a file sent in parts is no MD5, and has a dash.
+                etag = entry.get("ETag", "").strip('"')
+                md5 = "" if "-" in etag else etag
+                yield StoredFile(entry["Key"], entry["Size"], entry["LastModified"], md5)
 
     def delete_files(self, names: Iterable[str]) -> None:
         for batch in batched(names, FILES_PER_DELETE, strict=False):

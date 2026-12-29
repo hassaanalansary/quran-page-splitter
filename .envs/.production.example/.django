@@ -79,9 +79,9 @@ OPENCV_ACCEL=cpu
 # GOOGLE_CLIENT_SECRET=
 
 # --- Cloudflare R2 (S3-compatible file storage) ---------------------------
-# Where the finished export copies (the zips people download) are kept: one public
-# bucket, served at R2_PUBLIC_DOMAIN. Every other file stays in the media volume. With
-# R2_BUCKET_NAME unset, the copies go there too.
+# One public bucket, served at R2_PUBLIC_DOMAIN. With R2_BUCKET_NAME set, the finished
+# export copies (the zips people download) go there. With FILES_IN_R2 every other file
+# does too. Without them, files stay in the media volume.
 # The keys come from an Account API token with Object Read & Write on that
 # bucket (R2 > API Tokens). The token's "Token value" is not needed here.
 # The endpoint holds the Cloudflare account ID, not the bucket name.
@@ -90,3 +90,16 @@ OPENCV_ACCEL=cpu
 # R2_SECRET_ACCESS_KEY=
 # R2_BUCKET_NAME=satr-media
 # R2_PUBLIC_DOMAIN=files.quran-tools.org
+
+# Copy the files there first: "Moving the files to R2" in DEPLOY.md.
+# FILES_IN_R2=true
+# These two follow FILES_IN_R2, unless they are set here:
+# keep the image of each PDF page once it is drawn, and
+# KEEP_PAGE_IMAGES=true
+# let the browser send a new PDF straight to the bucket.
+# UPLOAD_PDFS_STRAIGHT_TO_R2=true
+# The largest PDF that may go that way.
+# MAX_PDF_MB=1024
+# Files of the bucket that this server works with are kept here this long after their
+# last use.
+# LOCAL_COPY_DAYS=7
