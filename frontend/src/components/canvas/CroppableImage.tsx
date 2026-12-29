@@ -175,6 +175,7 @@ export function CroppableImage({
       <img
         ref={imgRef}
         src={imageUrl}
+        crossOrigin="anonymous"
         alt={t("canvas.page")}
         draggable={false}
         onLoad={(e) => {

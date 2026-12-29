@@ -14,6 +14,7 @@ import { BusyLabel } from "@/components/app/SatrLoader";
 import { TourOverlay } from "@/components/app/tour/TourOverlay";
 import { useStepTour, type TourStep } from "@/components/app/tour/useStepTour";
 import { FinalizeCanvas, type CanvasLine } from "@/components/canvas/FinalizeCanvas";
+import { usePageImageUrl } from "@/hooks/use-page-image-url";
 import {
   API_BASE,
   ApiError,
@@ -21,7 +22,6 @@ import {
   finalizePage,
   linesZipUrl,
   markLinesFinalized,
-  pageImageUrl,
   queryKeys,
   useMushaf,
   usePage,
@@ -172,6 +172,7 @@ function FinalizePage() {
   const { t } = useTranslation();
 
   const { data: mushaf } = useMushaf(mushafId);
+  const getPageImageUrl = usePageImageUrl(mushafId);
   const { data: pages } = useProcessedPages(mushafId);
   const { data: pageData } = usePage(mushafId, page);
 
@@ -559,7 +560,7 @@ function FinalizePage() {
     <StepBody>
       <div data-tour="finalize-canvas" className="relative flex flex-1 overflow-hidden">
         <FinalizeCanvas
-          imageUrl={pageImageUrl(mushafId, page, mushaf.updated_at)}
+          imageUrl={getPageImageUrl(page)}
           lines={canvasLines}
           selected={selected}
           brushSize={brushSize}

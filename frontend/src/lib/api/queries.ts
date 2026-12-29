@@ -15,6 +15,7 @@ import { GALLERY_PAGE_SIZE, getGalleryItem, listGallery, type GalleryQuery } fro
 import { getGalleryPage, getSamplePage, listGalleryPages } from "./galleryPages";
 import { ApiError } from "./http";
 import { getMushaf, getStats, listActivity, listMushafs, listTemplates } from "./mushafs";
+import { getPageImages, type PageImages } from "./pageImages";
 import { getPage, listPages } from "./pages";
 import { getProcessJob, listRuns } from "./processing";
 import { listQiraat } from "./qiraat";
@@ -32,6 +33,7 @@ export const queryKeys = {
   galleryExports: (id: string) => ["gallery", id, "exports"] as const,
   samplePage: ["gallery", "sample-page"] as const,
   mushaf: (id: string) => ["mushaf", id] as const,
+  pageImages: (id: string) => ["mushaf", id, "page-images"] as const,
   templates: (id: string) => ["mushaf", id, "templates"] as const,
   processedPages: (id: string) => ["mushaf", id, "processed-pages"] as const,
   runs: (id: string) => ["mushaf", id, "runs"] as const,
@@ -52,6 +54,18 @@ export function useMushaf(id: string) {
   return useQuery({
     queryKey: queryKeys.mushaf(id),
     queryFn: ({ signal }) => getMushaf(id, signal),
+  });
+}
+
+/** How often the app asks which pages are drawn, while they are being drawn. */
+const PAGE_IMAGES_POLL_MS = 3000;
+
+/** Which pages of the mushaf have their image, polled while the others are being drawn. */
+export function usePageImages(id: string) {
+  return useQuery<PageImages>({
+    queryKey: queryKeys.pageImages(id),
+    queryFn: ({ signal }) => getPageImages(id, signal),
+    refetchInterval: (query) => (query.state.data?.is_drawing ? PAGE_IMAGES_POLL_MS : false),
   });
 }
 

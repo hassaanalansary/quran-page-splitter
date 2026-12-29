@@ -116,6 +116,7 @@ export function ViewerCanvas({
           >
             <img
               src={imageUrl}
+              crossOrigin="anonymous"
               alt={t("canvas.pageAlt", { page: pageNumber })}
               draggable={false}
               onLoad={(event) =>

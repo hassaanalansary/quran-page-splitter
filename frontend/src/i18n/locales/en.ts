@@ -1037,6 +1037,11 @@ export const en = {
     fileMb: "{{size}} MB",
     create: "Create mushaf",
     creating: "Uploading…",
+    stage_checking: "Reading the file…",
+    stage_uploading: "Uploading the PDF…",
+    stage_preparing: "Preparing your PDF…",
+    uploadInterrupted:
+      "The upload stopped. Press “Create mushaf” again: it goes on from where it stopped.",
     duplicateWarning: "This PDF is already uploaded under another mushaf name.",
     created: "Created “{{name}}”.",
     createFailed: "Failed to create mushaf.",
@@ -1264,6 +1269,7 @@ export const en = {
     scrubEnd: "PDF {{page}}",
     scrubSummary: "Quran: PDF {{first}} → {{last}} · {{count}} pages",
     viewing: "Viewing",
+    pagesReady: "Pages ready: {{ready}} of {{total}}",
     logicalPagesShort: "logical pages",
   },
   templates: {

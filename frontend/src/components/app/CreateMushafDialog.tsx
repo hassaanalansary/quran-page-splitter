@@ -14,7 +14,10 @@ import {
   FileCard,
   SatrDialog,
 } from "@/components/app/SatrDialog";
-import { ApiError, createMushaf, DEFAULT_QIRAA, queryKeys, useQiraat } from "@/lib/api";
+import { UploadProgress } from "@/components/app/UploadProgress";
+import { ApiError, DEFAULT_QIRAA, queryKeys, useQiraat } from "@/lib/api";
+import { createMushafFromPdf, type UploadStage } from "@/lib/pdfUpload/createMushafFromPdf";
+import { UploadInterruptedError } from "@/lib/pdfUpload/uploadPdf";
 
 export function CreateMushafDialog({
   open,
@@ -31,6 +34,7 @@ export function CreateMushafDialog({
   const [qiraa, setQiraa] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stage, setStage] = useState<UploadStage>({ name: "checking" });
   const picker = useRef<HTMLInputElement>(null);
 
   // Default to Hafs (or the first available) until the user picks another. Keyed
@@ -52,7 +56,8 @@ export function CreateMushafDialog({
   }, [open]);
 
   const mutation = useMutation({
-    mutationFn: () => createMushaf({ pdf: file!, name: name.trim(), qiraa: selectedQiraa }),
+    mutationFn: () =>
+      createMushafFromPdf({ pdf: file!, name: name.trim(), qiraa: selectedQiraa }, setStage),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mushafs });
       if (result.warnings.duplicate_file) {
@@ -62,7 +67,14 @@ export function CreateMushafDialog({
       onOpenChange(false);
       navigate({ to: "/mushafs/$mushafId/setup", params: { mushafId: result.mushaf.id } });
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : t("createDialog.createFailed")),
+    onError: (e) =>
+      setError(
+        e instanceof ApiError
+          ? e.message
+          : e instanceof UploadInterruptedError
+            ? t("createDialog.uploadInterrupted")
+            : t("createDialog.createFailed"),
+      ),
   });
 
   function onSubmit(e: React.FormEvent) {
@@ -167,7 +179,8 @@ export function CreateMushafDialog({
                 <button
                   type="button"
                   onClick={() => picker.current?.click()}
-                  className="h-9 flex-none cursor-pointer rounded-control border border-rule-2 bg-card px-3 text-[13px] font-semibold text-ink transition-colors hover:bg-sheet"
+                  disabled={mutation.isPending}
+                  className="h-9 flex-none cursor-pointer rounded-control border border-rule-2 bg-card px-3 text-[13px] font-semibold text-ink transition-colors hover:bg-sheet disabled:cursor-default disabled:opacity-50"
                 >
                   {t("createDialog.replace")}
                 </button>
@@ -184,6 +197,8 @@ export function CreateMushafDialog({
             </button>
           )}
         </DialogField>
+
+        {mutation.isPending && <UploadProgress stage={stage} />}
 
         {error && (
           <div className="rounded-lg border border-stop/20 bg-stop-wash px-3.5 py-2.5 text-[13.5px] text-stop-text">

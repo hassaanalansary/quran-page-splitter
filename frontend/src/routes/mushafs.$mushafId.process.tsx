@@ -27,6 +27,7 @@ import { ProcessConfirmDialog } from "@/components/app/ProcessConfirmDialog";
 import { RunLogDialog, RunLogDock } from "@/components/app/RunLogDialog";
 import { PageStage } from "@/components/canvas/PageStage";
 import { RectInputs } from "@/components/canvas/RectInputs";
+import { usePageImageUrl } from "@/hooks/use-page-image-url";
 import {
   ApiError,
   DEFAULT_PROCESS_SETTINGS,
@@ -34,7 +35,6 @@ import {
   didJobNeverStart,
   isJobQueued,
   isJobSettled,
-  pageImageUrl,
   queryKeys,
   startProcess,
   useMushaf,
@@ -106,6 +106,7 @@ function ProcessPage() {
   const { mushafId } = useParams({ from: "/mushafs/$mushafId/process" });
   const { run: runId, from: resumeFrom } = Route.useSearch();
   const { data: mushaf } = useMushaf(mushafId);
+  const getPageImageUrl = usePageImageUrl(mushafId);
   const { data: suras } = useSuras(mushaf?.qiraa);
   const { data: pages } = useProcessedPages(mushafId);
   const { data: runs } = useRuns(mushafId);
@@ -314,7 +315,7 @@ function ProcessPage() {
 
   if (!mushaf) return null;
 
-  const imageUrl = pageImageUrl(mushafId, preview, mushaf.updated_at);
+  const imageUrl = getPageImageUrl(preview);
   const startSuraRow = suras?.find((s) => s.number === startSura);
   const ayaMax = startSuraRow?.aya_count ?? 286;
   const boundsOk = !!bounds && bounds.w >= 10 && bounds.h >= 10;

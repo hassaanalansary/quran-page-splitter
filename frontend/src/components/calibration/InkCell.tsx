@@ -80,6 +80,7 @@ export function InkCell({
       {imageUrl && (
         <img
           src={mediaUrl(imageUrl)}
+          crossOrigin="anonymous"
           alt=""
           draggable={false}
           loading={imageSize ? "lazy" : "eager"}

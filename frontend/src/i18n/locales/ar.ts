@@ -1028,6 +1028,10 @@ export const ar: typeof en = {
     fileMb: "{{size}} ميغابايت",
     create: "إنشاء المشروع",
     creating: "جارٍ الرفع…",
+    stage_checking: "جارٍ قراءة الملف…",
+    stage_uploading: "جارٍ رفع ملف PDF…",
+    stage_preparing: "جارٍ تجهيز ملف PDF…",
+    uploadInterrupted: "توقّف الرفع. اضغط «إنشاء المشروع» مرة أخرى ليُستكمل من حيث توقّف.",
     duplicateWarning: "سبق رفع هذا الملف ضمن مشروع آخر وباسم مختلف.",
     created: "تم إنشاء المشروع «{{name}}».",
     createFailed: "تعذّر إنشاء المشروع.",
@@ -1250,6 +1254,7 @@ export const ar: typeof en = {
     scrubEnd: "PDF {{page}}",
     scrubSummary: "نطاق القرآن: PDF {{first}}–{{last}} · {{count}} صفحة",
     viewing: "المعروضة الآن",
+    pagesReady: "الصفحات الجاهزة: {{ready}} من {{total}}",
     logicalPagesShort: "صفحة منطقية",
   },
   templates: {

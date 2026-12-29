@@ -47,6 +47,14 @@ def render_page_from(doc: fitz.Document, pdf_index: int, dpi: int = DEFAULT_DPI)
     return bytes(pixmap.tobytes("png"))
 
 
+def cut_out_page(pdf_path: str, pdf_index: int) -> bytes:
+    """One page (1-based physical index) as a PDF of its own. The page's content is copied
+    as it is, so this takes a few milliseconds where drawing the page takes hundreds."""
+    with open_document(pdf_path) as doc, fitz.open() as single:
+        single.insert_pdf(doc, from_page=pdf_index - 1, to_page=pdf_index - 1)
+        return bytes(single.tobytes(garbage=1))
+
+
 def page_sizes(pdf_path: str, dpi: int = DEFAULT_DPI) -> dict[int, tuple[int, int]]:
     """Every page's size in pixels as ``render_page`` would render it, by 1-based
     physical index — the page rectangle scaled and rounded outward, exactly what a

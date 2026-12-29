@@ -51,7 +51,6 @@ def describe_page_images(mushaf: Mushaf, *, user: User) -> dict:
         "pdf_page_count": mushaf.pdf_page_count,
         "drawn_pdf_pages": [],
         "is_drawing": False,
-        "pdf_url": build_media_url(mushaf.pdf_file.name),
         "moved_pages": find_moved_pages(mushaf),
     }
     if not settings.KEEP_PAGE_IMAGES or not mushaf.pdf_file:

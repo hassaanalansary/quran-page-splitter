@@ -225,6 +225,7 @@ export function AyaPreviewDialog({
       >
         <img
           src={imageUrl}
+          crossOrigin="anonymous"
           alt={title}
           className="block h-full w-full select-none"
           draggable={false}

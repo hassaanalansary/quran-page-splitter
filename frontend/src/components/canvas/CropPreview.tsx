@@ -31,6 +31,7 @@ export function CropPreview({ imageUrl, rect, caption, height = 220, mirrored = 
   useEffect(() => {
     setImg(null);
     const im = new Image();
+    im.crossOrigin = "anonymous";
     im.onload = () => setImg(im);
     im.src = imageUrl;
   }, [imageUrl]);

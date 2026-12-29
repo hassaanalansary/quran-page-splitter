@@ -77,6 +77,7 @@ export function EvaluationComparison({
                         >
                           <img
                             src={mediaUrl(line.image_url)}
+                            crossOrigin="anonymous"
                             alt={t("calibration.lineLabel", { n: line.line_number })}
                             className="block h-full w-full"
                           />

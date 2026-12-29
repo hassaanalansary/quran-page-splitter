@@ -51,6 +51,7 @@ export function ZoomPane({ imageUrl, height, children }: Props) {
     setNatural(null);
     setZoom(MIN_ZOOM);
     const im = new Image();
+    im.crossOrigin = "anonymous";
     im.onload = () => setNatural({ w: im.naturalWidth, h: im.naturalHeight });
     im.src = imageUrl;
   }, [imageUrl]);

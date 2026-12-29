@@ -5,6 +5,8 @@ export * from "./gallery";
 export * from "./galleryPages";
 export * from "./bundle";
 export * from "./mushafs";
+export * from "./pageImages";
+export * from "./pdfUploads";
 export * from "./suras";
 export * from "./qiraat";
 export * from "./pages";

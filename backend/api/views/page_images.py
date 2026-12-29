@@ -8,15 +8,15 @@ from ninja import Router, Schema
 from api.auth import current_user
 from api.models import Mushaf
 from api.services.mushaf import find_pdf_page, get_mushaf
-from api.services.page_images.open_images import load_page_image
+from api.services.page_images.open_images import load_page_as_pdf, load_page_image
 from api.services.page_images.page_urls import describe_page_images, get_page_image_url
 
 router = Router(tags=["page images"])
 
 
 class PageImagesOut(Schema):
-    #: False when the server draws a page each time it is asked for. Everything below but
-    #: ``pdf_url`` is then empty, and a page comes from ``/pages/{page_number}/image``.
+    #: False when the server draws a page each time it is asked for. Every page then comes
+    #: from ``/pages/{page_number}/image``.
     is_kept: bool
     #: Where the drawn pages are: ``{folder_url}/0005.png`` is the PDF's fifth page.
     folder_url: str | None
@@ -24,7 +24,6 @@ class PageImagesOut(Schema):
     drawn_pdf_pages: list[int]
     #: Whether the missing ones are being drawn now, and so whether to ask again.
     is_drawing: bool
-    pdf_url: str | None
     #: Page number to PDF page, for the pages that are not where counting puts them.
     moved_pages: dict[int, int]
 
@@ -39,6 +38,16 @@ def page_images(request: HttpRequest, mushaf_id: uuid.UUID) -> dict:
 def page_image(request: HttpRequest, mushaf_id: uuid.UUID, page_number: int) -> HttpResponse:
     mushaf = get_mushaf(mushaf_id, user=current_user(request), write=False)
     return send_page_image(mushaf, find_pdf_page(mushaf, page_number))
+
+
+@router.get("/{mushaf_id}/pages/{page_number}/pdf")
+def page_as_pdf(request: HttpRequest, mushaf_id: uuid.UUID, page_number: int) -> HttpResponse:
+    """The page as a PDF of its own, which the browser draws while the image is not ready.
+
+    Not the whole PDF from the storage: to show one page of it, the browser would have to
+    read every page's entry, and in a scan those are spread over the whole file."""
+    mushaf = get_mushaf(mushaf_id, user=current_user(request), write=False)
+    return HttpResponse(load_page_as_pdf(mushaf, find_pdf_page(mushaf, page_number)), content_type="application/pdf")
 
 
 def send_page_image(mushaf: Mushaf, pdf_page: int) -> HttpResponse:

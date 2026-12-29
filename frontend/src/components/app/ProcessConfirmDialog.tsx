@@ -78,7 +78,13 @@ export function ProcessConfirmDialog({
         {imageUrl && natural && (
           // The page on white, as scanned, with the bounds dashed over it.
           <div className="relative w-24 flex-none self-center bg-white shadow-[0_4px_12px_rgba(0,0,0,0.18)]">
-            <img src={imageUrl} alt="" className="block h-auto w-full" draggable={false} />
+            <img
+              src={imageUrl}
+              crossOrigin="anonymous"
+              alt=""
+              className="block h-auto w-full"
+              draggable={false}
+            />
             <span
               aria-hidden="true"
               className="absolute border-[1.5px] border-dashed border-ov-bounds"

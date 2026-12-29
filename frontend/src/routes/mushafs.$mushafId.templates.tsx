@@ -15,9 +15,9 @@ import { PageStage } from "@/components/canvas/PageStage";
 import { RectInputs } from "@/components/canvas/RectInputs";
 import { ImageWithRedBox, TemplatePreview } from "@/components/canvas/TemplatePreview";
 import { ZoomPane } from "@/components/canvas/ZoomPane";
+import { usePageImageUrl } from "@/hooks/use-page-image-url";
 import {
   ApiError,
-  pageImageUrl,
   queryKeys,
   upsertTemplate,
   useMushaf,
@@ -57,6 +57,7 @@ function TemplatesPage() {
   const { mushafId } = useParams({ from: "/mushafs/$mushafId/templates" });
   const { data: mushaf } = useMushaf(mushafId);
   const { data: serverTemplates } = useTemplates(mushafId);
+  const getPageImageUrl = usePageImageUrl(mushafId);
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const label = (type: TemplateType) => t(`templates.label_${type}`);
@@ -115,7 +116,7 @@ function TemplatesPage() {
   async function capture() {
     if (!working || !mushaf) return;
     try {
-      const blob = await cropUrlToBlob(pageImageUrl(mushafId, preview, mushaf.updated_at), working);
+      const blob = await cropUrlToBlob(getPageImageUrl(preview), working);
       const url = URL.createObjectURL(blob);
       setCaptures((p) => {
         if (p[activeType]?.url) URL.revokeObjectURL(p[activeType]!.url);
@@ -189,7 +190,7 @@ function TemplatesPage() {
 
   if (!mushaf) return null;
   const logicalCount = mushaf.logical_page_count;
-  const pageUrl = pageImageUrl(mushafId, preview, mushaf.updated_at);
+  const pageUrl = getPageImageUrl(preview);
 
   // Only the two required ones decide the step's status. The symbols are optional
   // — they affect just the lines that print them — so a mushaf without them is

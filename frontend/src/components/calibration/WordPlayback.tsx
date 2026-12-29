@@ -681,10 +681,7 @@ function useRasters(lines: CalibrationLine[], attempt: number): Rasters {
     let next = 0;
     const load = async (line: CalibrationLine) => {
       if (!line.labels_url) throw new Error("missing labels");
-      const response = await fetch(mediaUrl(line.labels_url), {
-        credentials: "include",
-        signal: abort.signal,
-      });
+      const response = await fetch(mediaUrl(line.labels_url), { signal: abort.signal });
       if (!response.ok) throw new Error(String(response.status));
       // No colour management: the labels are ids, and a converted pixel is another blob.
       const labels = await createImageBitmap(await response.blob(), {

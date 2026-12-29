@@ -7,7 +7,7 @@ import type { StepSlug } from "@/components/app/details/helpers";
 import { ShellStepContext } from "@/components/app/shell/context";
 import { Spine } from "@/components/app/shell/Spine";
 import { WorkspaceTopBar } from "@/components/app/shell/WorkspaceTopBar";
-import { useMushaf } from "@/lib/api";
+import { useMushaf, usePageImages } from "@/lib/api";
 import { requireSession } from "@/lib/auth/guard";
 
 export const Route = createFileRoute("/mushafs/$mushafId")({
@@ -27,6 +27,8 @@ function WorkspaceLayout() {
   const { t } = useTranslation();
   const { mushafId } = useParams({ from: "/mushafs/$mushafId" });
   const { data: mushaf, isPending, isError, error } = useMushaf(mushafId);
+  // Read here, so that every step knows from its first paint where the page images are.
+  const { isPending: isPageImagesPending } = usePageImages(mushafId);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const step = STEPS.find((slug) => pathname.endsWith(`/${slug}`));
 
@@ -39,12 +41,12 @@ function WorkspaceLayout() {
         <WorkspaceTopBar mushaf={mushaf ?? null} />
 
         <div className="flex min-h-0 flex-1 overflow-hidden max-lg:flex-col">
-          {mushaf ? (
+          {mushaf && !isPageImagesPending ? (
             <>
               <Spine mushaf={mushaf} active={step} />
               <Outlet />
             </>
-          ) : isPending ? (
+          ) : isPending || (mushaf && isPageImagesPending) ? (
             <Centered>
               <LoadingState>{t("workspace.loadingMushaf")}</LoadingState>
             </Centered>

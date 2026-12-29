@@ -16,11 +16,11 @@ import { useStepTour, type TourStep } from "@/components/app/tour/useStepTour";
 import { ReviewEditCanvas } from "@/components/canvas/ReviewEditCanvas";
 import { RectInputs } from "@/components/canvas/RectInputs";
 import { ToolButton } from "@/components/canvas/ToolToggle";
+import { usePageImageUrl } from "@/hooks/use-page-image-url";
 import {
   ApiError,
   bulkSavePages,
   getReviewData,
-  pageImageUrl,
   queryKeys,
   useMushaf,
   useSuras,
@@ -80,6 +80,7 @@ function ReviewPage() {
   const { t } = useTranslation();
 
   const { data: mushaf } = useMushaf(mushafId);
+  const getPageImageUrl = usePageImageUrl(mushafId);
   const { data: suras } = useSuras(mushaf?.qiraa);
   // Own key (NOT under the mushaf prefix) so mushaf invalidations don't refetch
   // it, and no window-focus refetch — the store is authoritative for the session.
@@ -550,7 +551,7 @@ function ReviewPage() {
     <StepBody>
       <div data-tour="review-canvas" className="relative flex flex-1 overflow-hidden">
         <ReviewEditCanvas
-          imageUrl={pageImageUrl(mushafId, page)}
+          imageUrl={getPageImageUrl(page)}
           lines={currentDerived?.lines ?? []}
           selectedUid={selectedUid}
           onSelectLine={selectLine}
@@ -728,7 +729,7 @@ function ReviewPage() {
       <AyaPreviewDialog
         open={previewOpen}
         onOpenChange={setPreviewOpen}
-        imageUrl={pageImageUrl(mushafId, page)}
+        imageUrl={getPageImageUrl(page)}
         natural={natural}
         ayat={previewAyat}
         title={t("review.previewTitle", { page })}

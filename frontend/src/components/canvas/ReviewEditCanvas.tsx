@@ -359,6 +359,7 @@ export function ReviewEditCanvas({
               <img
                 ref={imgRef}
                 src={imageUrl}
+                crossOrigin="anonymous"
                 alt={t("canvas.pageAlt", { page })}
                 draggable={false}
                 onLoad={(e) =>

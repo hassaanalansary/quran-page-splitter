@@ -180,7 +180,7 @@ export function BlobStrip({
     setRaster(null);
     setError("");
     const bitmap = async (url: string) => {
-      const response = await fetch(mediaUrl(url), { credentials: "include", signal: abort.signal });
+      const response = await fetch(mediaUrl(url), { signal: abort.signal });
       if (!response.ok) throw new Error(`${response.status}`);
       // No colour management: the labels are ids, and a converted pixel is a
       // different blob.

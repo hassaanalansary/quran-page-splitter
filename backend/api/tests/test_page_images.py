@@ -7,6 +7,7 @@ import uuid
 from datetime import timedelta
 from unittest import mock
 
+import fitz  # PyMuPDF
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import IntegrityError
@@ -26,6 +27,7 @@ from api.services.page_images.source_pdfs import find_source_pdf_of_mushaf
 from api.tasks import draw_pages_task
 from api.tests.fake_remote_storage import FAKE_BUCKET_URL, RemoteFilesMixin
 from api.tests.helpers import ApiTestCase, MediaTestCase, default_user, make_pdf_bytes, make_png_bytes, make_user
+from core.pdf import render_page_from
 
 
 def create_mushaf_of(pdf: bytes, name: str = "M", owner=None) -> Mushaf:
@@ -186,12 +188,20 @@ class PageImageApiTests(RemoteFilesMixin, ApiTestCase):
     def get(self, path: str):
         return self.client.get(f"/api/mushafs/{self.mushaf.pk}/{path}")
 
+    def test_one_page_as_a_pdf_of_its_own(self):
+        response = self.get("pages/3/pdf")
+        self.assertEqual((response.status_code, response["Content-Type"]), (200, "application/pdf"))
+        with fitz.open(stream=response.content, filetype="pdf") as cut:
+            self.assertEqual(cut.page_count, 1)
+            self.assertEqual(render_page_from(cut, 1), load_page_image(self.mushaf, 3))
+        self.assertEqual(self.get("pages/9/pdf").status_code, 404)
+
+    @override_settings(KEEP_PAGE_IMAGES=False)
     def test_the_image_itself_when_images_are_not_kept(self):
         response = self.get("pages/1/image")
         self.assertEqual((response.status_code, response["Content-Type"]), (200, "image/png"))
         described = self.get("page-images").json()
         self.assertEqual((described["is_kept"], described["drawn_pdf_pages"]), (False, []))
-        self.assertEqual(described["pdf_url"], f"{FAKE_BUCKET_URL}/pdfs/{self.sha}.pdf")
 
     @override_settings(KEEP_PAGE_IMAGES=True)
     def test_the_way_to_the_kept_image_drawn_first_if_needed(self):
@@ -214,7 +224,6 @@ class PageImageApiTests(RemoteFilesMixin, ApiTestCase):
                 "pdf_page_count": 4,
                 "drawn_pdf_pages": [1, 2, 3, 4],
                 "is_drawing": False,
-                "pdf_url": f"{FAKE_BUCKET_URL}/pdfs/{self.sha}.pdf",
                 "moved_pages": {"2": 4},
             },
         )

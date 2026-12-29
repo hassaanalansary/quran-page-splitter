@@ -21,7 +21,7 @@ from api.models import Mushaf, SourcePdf
 from api.services.files.local_copies import get_local_path
 from api.services.page_images.kept_images import keep_image, read_kept_image
 from api.services.page_images.source_pdfs import find_source_pdf_of_mushaf
-from core.pdf import render_page_from
+from core.pdf import cut_out_page, render_page_from
 
 
 class OpenPageImages:
@@ -66,3 +66,9 @@ def load_page_image(mushaf: Mushaf, pdf_page: int) -> bytes:
     """One page, for code that needs only one."""
     with open_page_images(mushaf) as pages:
         return pages.load(pdf_page)
+
+
+def load_page_as_pdf(mushaf: Mushaf, pdf_page: int) -> bytes:
+    """One page as a PDF of its own, for a browser that draws the page itself while its
+    image is not ready."""
+    return cut_out_page(str(get_local_path(mushaf.pdf_file.name)), pdf_page)

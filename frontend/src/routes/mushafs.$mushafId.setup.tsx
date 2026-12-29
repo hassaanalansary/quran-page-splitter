@@ -12,9 +12,27 @@ import { BusyLabel } from "@/components/app/SatrLoader";
 import { TourOverlay } from "@/components/app/tour/TourOverlay";
 import { useStepTour, type TourStep } from "@/components/app/tour/useStepTour";
 import { FilmstripViewer } from "@/components/canvas/FilmstripViewer";
-import { ApiError, queryKeys, updateMushaf, useMushaf } from "@/lib/api";
+import { PagesReadyBar } from "@/components/canvas/PagesReadyBar";
+import { PdfPagePreview } from "@/components/canvas/PdfPagePreview";
+import { usePageImageUrl } from "@/hooks/use-page-image-url";
+import {
+  ApiError,
+  pageImageUrl,
+  queryKeys,
+  updateMushaf,
+  useMushaf,
+  usePageImages,
+} from "@/lib/api";
+import { findPdfPage } from "@/lib/pageImages";
 
 export const Route = createFileRoute("/mushafs/$mushafId/setup")({ component: SetupPage });
+
+/** The server draws this many pages at each end of the PDF first (backend
+ * page_images/drawing.py), so their images are worth a short wait. */
+const PAGES_DRAWN_FIRST = 10;
+const WAIT_FOR_IMAGE_MS = 5000;
+/** Long enough to flip past a page without drawing it. */
+const WAIT_BEFORE_PREVIEW_MS = 300;
 
 function clamp(n: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, n));
@@ -24,6 +42,8 @@ function SetupPage() {
   const { t } = useTranslation();
   const { mushafId } = useParams({ from: "/mushafs/$mushafId/setup" });
   const { data: mushaf } = useMushaf(mushafId);
+  const { data: images } = usePageImages(mushafId);
+  const getPageImageUrl = usePageImageUrl(mushafId);
   const queryClient = useQueryClient();
 
   const [preview, setPreview] = useState(1); // logical page index (1-based)
@@ -126,6 +146,28 @@ function SetupPage() {
     toast.success(t("setup.lastSetToast", { page: p }));
   }
 
+  // While the pages are being drawn, a page without its image is shown from the PDF.
+  const drawnPages = new Set(images?.drawn_pdf_pages);
+  const pdfPageOf = (logical: number) => findPdfPage(logical, mushaf.first_quran_pdf_page, images);
+  const imageUrlOf = (logical: number) =>
+    images?.is_drawing && !drawnPages.has(pdfPageOf(logical)) ? null : getPageImageUrl(logical);
+
+  function renderWaitingPage(logical: number, onAspect: (aspect: number) => void) {
+    const pdfPage = pdfPageOf(logical);
+    const isDrawnFirst =
+      pdfPage <= PAGES_DRAWN_FIRST || pdfPage > mushaf!.pdf_page_count - PAGES_DRAWN_FIRST;
+    return (
+      <PdfPagePreview
+        key={pdfPage}
+        mushafId={mushafId}
+        page={logical}
+        waitMs={isDrawnFirst ? WAIT_FOR_IMAGE_MS : WAIT_BEFORE_PREVIEW_MS}
+        fallbackUrl={pageImageUrl(mushafId, logical, mushaf!.updated_at)}
+        onAspect={onAspect}
+      />
+    );
+  }
+
   // The range so far, in the filmstrip's own (logical) page numbers.
   const toLogical = (pdf: number) => clamp(pdf - mushaf.first_quran_pdf_page + 1, 1, logicalCount);
   const marks = [
@@ -137,11 +179,11 @@ function SetupPage() {
     <StepBody>
       <div data-tour="setup-filmstrip" className="relative flex flex-1 overflow-hidden">
         <FilmstripViewer
-          mushafId={mushafId}
+          imageUrlOf={imageUrlOf}
+          renderWaitingPage={renderWaitingPage}
           pageCount={logicalCount}
           page={preview}
           onPageChange={(n) => setPreview(clamp(n, 1, logicalCount))}
-          version={mushaf.updated_at}
           renderLabel={(logical) =>
             t("process.pdfPageLabel", {
               pdf: mushaf.first_quran_pdf_page + logical - 1,
@@ -149,6 +191,9 @@ function SetupPage() {
             })
           }
           hint={t("setup.flipHint")}
+          progress={
+            images?.is_drawing && <PagesReadyBar ready={drawnPages.size} total={pdfPages} />
+          }
           badge={(logical) => {
             const pdf = mushaf.first_quran_pdf_page + logical - 1;
             if (pdf === first && (markedFirst || processed)) return t("setup.badgeFirst");

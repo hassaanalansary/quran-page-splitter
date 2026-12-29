@@ -98,6 +98,16 @@ export function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   }).then(handle<T>);
 }
 
+/** A file from the API, as its bytes. */
+export async function apiGetFile(path: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    signal,
+    credentials: "include",
+    headers: headersFor("GET"),
+  });
+  return response.ok ? response.arrayBuffer() : handle<never>(response);
+}
+
 export function apiJson<T>(
   method: "POST" | "PATCH" | "PUT",
   path: string,

@@ -1,24 +1,27 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { CroppableImage } from "@/components/canvas/CroppableImage";
 import { PagePill } from "@/components/canvas/PagePill";
-import { pageImageUrl } from "@/lib/api";
 import type { Rect } from "@/lib/api/types";
 
 type Props = {
-  mushafId: string;
+  /** A page's image, or null for one that has none yet. */
+  imageUrlOf: (logical: number) => string | null;
+  /** Shown in place of the current page while it has no image. `onAspect` takes the
+   * page's width over its height, once it is known. */
+  renderWaitingPage: (logical: number, onAspect: (aspect: number) => void) => ReactNode;
   /** Logical page count. */
   pageCount: number;
   /** Current logical page (1-based, controlled). */
   page: number;
   onPageChange: (n: number) => void;
-  /** Cache-bust token for rendered pages (e.g. mushaf.updated_at). */
-  version?: string | number;
   /** Secondary label for the page pill, e.g. the physical PDF page. */
   renderLabel?: (logical: number) => string;
   /** A short note at the start of the toolbar. */
   hint?: string;
+  /** A line under the toolbar, such as the progress of the pages' images. */
+  progress?: ReactNode;
   /** A badge over the current page ("First Quran page"), or null for none. */
   badge?: (logical: number) => string | null;
   /** The strip under the stage: the pages marked as the range so far (logical,
@@ -58,13 +61,14 @@ const SCRUB_CELLS = 120;
  * below is the whole book in at most 120 cells, the range marked so far shaded.
  */
 export function FilmstripViewer({
-  mushafId,
+  imageUrlOf,
+  renderWaitingPage,
   pageCount,
   page,
   onPageChange,
-  version,
   renderLabel,
   hint,
+  progress,
   badge,
   scrub,
   crop,
@@ -105,6 +109,10 @@ export function FilmstripViewer({
 
   const currentBadge = badge?.(page) ?? null;
 
+  function onAspect(next: number) {
+    setAspect((prev) => (Math.abs(prev - next) > 0.01 ? next : prev));
+  }
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-well">
       <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-2.5 px-4 py-3">
@@ -122,6 +130,7 @@ export function FilmstripViewer({
           label={renderLabel?.(page)}
         />
       </div>
+      {progress}
 
       {/* Stage */}
       <div
@@ -139,7 +148,7 @@ export function FilmstripViewer({
           {slots.map((p) => {
             const dp = p - page;
             const isCurrent = dp === 0;
-            const withImage = Math.abs(dp) <= IMG;
+            const imageUrl = Math.abs(dp) <= IMG ? imageUrlOf(p) : null;
             const slotStyle: React.CSSProperties = {
               top: 28,
               bottom: 28,
@@ -154,7 +163,7 @@ export function FilmstripViewer({
             };
 
             // The current page is the crop surface (a div, not a nav button).
-            if (crop && isCurrent) {
+            if (crop && isCurrent && imageUrl) {
               return (
                 <div
                   key={p}
@@ -162,14 +171,11 @@ export function FilmstripViewer({
                   style={slotStyle}
                 >
                   <CroppableImage
-                    imageUrl={pageImageUrl(mushafId, p, version)}
+                    imageUrl={imageUrl}
                     rect={crop.rect}
                     onRectChange={crop.onRectChange}
                     label={crop.label}
-                    onNatural={(n) => {
-                      const a = n.w / n.h;
-                      setAspect((prev) => (Math.abs(prev - a) > 0.01 ? a : prev));
-                    }}
+                    onNatural={(n) => onAspect(n.w / n.h)}
                   />
                 </div>
               );
@@ -185,20 +191,20 @@ export function FilmstripViewer({
                 className="absolute left-1/2 overflow-hidden rounded-[4px] border bg-white"
                 style={{ ...slotStyle, cursor: isCurrent ? "default" : "pointer" }}
               >
-                {withImage ? (
+                {imageUrl ? (
                   <img
-                    src={pageImageUrl(mushafId, p, version)}
+                    src={imageUrl}
+                    crossOrigin="anonymous"
                     alt={t("canvas.pageAlt", { page: p })}
                     draggable={false}
                     onLoad={(e) => {
                       const el = e.currentTarget;
-                      if (el.naturalWidth > 0) {
-                        const a = el.naturalWidth / el.naturalHeight;
-                        setAspect((prev) => (Math.abs(prev - a) > 0.01 ? a : prev));
-                      }
+                      if (el.naturalWidth > 0) onAspect(el.naturalWidth / el.naturalHeight);
                     }}
                     className="h-full w-full object-contain"
                   />
+                ) : isCurrent ? (
+                  renderWaitingPage(p, onAspect)
                 ) : (
                   <div className="flex h-full w-full items-center justify-center bg-sheet">
                     <span className="font-display text-3xl font-bold text-ink-3/60">{p}</span>

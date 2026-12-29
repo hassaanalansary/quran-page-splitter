@@ -43,6 +43,7 @@ export function BlobCrop({
     >
       <img
         src={mediaUrl(url)}
+        crossOrigin="anonymous"
         alt=""
         draggable={false}
         className="pointer-events-none absolute left-0 top-0 max-w-none select-none"
