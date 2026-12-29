@@ -32,8 +32,6 @@ from PIL import Image
 from api import i18n, validators
 from api.models import ActivityTypeChoices, Mushaf, Page, ProcessingRun, RunStatusChoices, Template
 from api.services import activity, coordinates, pdf, run_logs
-from api.services.job_files.run_files import send_run_debug_images, send_run_log
-from api.services.jobs.container_jobs import is_run_still_in_container
 from core.imaging import IgnoreRect
 from core.page_detection import (
     AyaSeparatorConfig,
@@ -195,12 +193,10 @@ def process(
         raise
     finally:
         run_logs.detach(handler)
-        send_run_log(log_rel, log_path)
 
     abort_at = output.get("abort_at")
     if isinstance(abort_at, dict):
         debug_paths = abort_at.pop("line_debug_outputs", None) or []
-        send_run_debug_images(debug_paths)
         abort_at["debug_images"] = [build_url_of_media_file(p) for p in debug_paths]
     cancel_at = output.get("cancel_at")
 
@@ -413,31 +409,16 @@ def read_run_log_tail(
     offset: int = 0,
     limit: int = RUN_LOG_CHUNK_BYTES,
 ) -> dict:
-    """Read a run log forward from ``offset``, for a client that polls as it grows.
-
-    A run in a container sends its log when it ends, so until then there is nothing to
-    read: an empty log, not a missing one.
-    """
-    path = find_run_log(mushaf, run_id)
-    if path is None and is_run_still_in_container(run_id):
-        return {"offset": 0, "size": 0, "text": "", "reset": False}
-    if path is None:
-        raise HttpError(404, i18n.t("log_not_found"))
-    return run_logs.tail(path, offset, limit)
+    """Read a run log forward from ``offset``, for a client that polls as it grows."""
+    return run_logs.tail(run_log_file(mushaf, run_id), offset, limit)
 
 
 def run_log_file(mushaf: Mushaf, run_id: uuid.UUID) -> Path:
     """Validated filesystem path to a run's detailed log (404 if missing/foreign)."""
-    path = find_run_log(mushaf, run_id)
-    if path is None:
-        raise HttpError(404, i18n.t("log_not_found"))
-    return path
-
-
-def find_run_log(mushaf: Mushaf, run_id: uuid.UUID) -> Path | None:
-    """Where the run's log is, or None when the file is not there. 404 when the mushaf has
-    no such run, or the run no log."""
     log_rel = mushaf.processing_runs.filter(id=run_id).values_list("log_path", flat=True).first()
     if not log_rel:
         raise HttpError(404, i18n.t("run_no_log"))
-    return run_logs.resolve(log_rel)
+    path = run_logs.resolve(log_rel)
+    if path is None:
+        raise HttpError(404, i18n.t("log_not_found"))
+    return path
