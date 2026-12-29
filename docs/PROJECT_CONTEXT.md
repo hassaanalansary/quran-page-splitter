@@ -230,6 +230,8 @@ quran-page-splitter/
 │         quran_metadata.py   Static 114-sura table (number, Arabic name, translit, aya_count)
 │         review.py, cut_review.py   ⚠ LEGACY CLI file-based helpers (see §15)
 │
+├── jobs-worker/              The Cloudflare Worker that starts a container for each long job (its own README)
+│
 └── frontend/
     ├── package.json, vite.config.ts, tsconfig.json, eslint.config.js, components.json
     ├── index.html            Root div + Google Fonts

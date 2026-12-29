@@ -60,15 +60,18 @@ In the interface the tool is called **SATR** (سَطْر).
   so they stop at their next page; one that starts sends long-waiting jobs again. The
   flow is drawn in `services/jobs/__init__.py`.
   `LONG_JOB_RUNNER=container` gives detection, a calibration batch and an export a
-  Cloudflare Container each, with limits of their own. It is off, and waits for the files
-  to move to R2: [containers-migration-plan.md](containers-migration-plan.md).
+  Cloudflare Container each, with limits of their own. The Worker that starts them is
+  `jobs-worker/`. A job that no container takes goes to Celery after 30 seconds, and one
+  whose container dies goes on in another. It is off until the Worker is deployed:
+  [containers-migration-plan.md](containers-migration-plan.md).
 - **Files live in one storage:** `backend/media/`, or an R2 bucket with `FILES_IN_R2`.
   `api/services/files` reads and writes both. Code that needs a real file (PyMuPDF) asks
   for a local copy of it.
 - **A page is drawn once** from the PDF, and its image is kept beside the files
   (`KEEP_PAGE_IMAGES`, `api/services/page_images`). A new PDF is drawn in the background:
-  the first ten pages, the last ten, then the rest. A page that somebody needs sooner is
-  drawn at once.
+  the first ten pages, the last ten, then the rest, by the Celery worker or, with
+  `PAGE_DRAWING_RUNNER=container`, by a container of its own. A page that somebody needs
+  sooner is drawn at once.
 - **A new PDF goes from the browser straight to R2**, in parts, with links that Django
   signs (`api/services/pdf_uploads`). Without R2 it goes through Django.
 - Every meaningful change writes an `ActivityEvent`.
@@ -99,12 +102,13 @@ backend/
     imaging/          template matching and image helpers
     pdf.py            opens a PDF and draws its pages
   page_drawer/ a program of its own: draws every page of one PDF, over HTTP. No Django; it has
-               its own small image. Nothing starts it yet
+               its own small image, for Cloudflare. The Celery worker draws without it
 frontend/
   src/routes/        file-based routes (see §7)
   src/components/    app/ (shell, details hub, dialogs, auth), canvas/, calibration/, ui/
   src/lib/           api/ (fetchers + React Query hooks), calibration/, review/, auth/, theme, prefs
   src/i18n/locales/  en.ts and ar.ts (every string in both)
+jobs-worker/   the Cloudflare Worker that starts the containers (TypeScript, its own README)
 docs/          ENGINES_FLOW.md, EXPORT_FORMAT.md, this page, plans/, CELERY_DOCKER_HANDOFF.md
 compose/       the Docker images and their start scripts, local/ and production/
 .envs/         the env files of the Docker stacks: .local/ (tracked), .production.example/ (templates)

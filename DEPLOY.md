@@ -16,6 +16,8 @@ The files were built and run in the cloud, but never on a real server with a rea
            django :5000 (gunicorn) ──▶ postgres
               │
               └──▶ redis ──▶ celeryworker
+
+ a job's container on Cloudflare ─▶ cloudflared ─▶ postgres      (optional)
 ```
 
 | Service | What it does | Keeps its data in the volume |
@@ -26,6 +28,7 @@ The files were built and run in the cloud, but never on a real server with a rea
 | `celeryworker` | Runs the processing jobs. Shares the volumes with `django` | the same three |
 | `postgres` | The database, Postgres 18 | `production_postgres_data`, `production_postgres_data_backups` |
 | `redis` | The job queue and the cache | `production_redis_data` |
+| `cloudflared` | Optional. The tunnel from [the jobs in containers](#jobs-in-containers) to the database. It opens no port | – |
 
 ## What the server needs
 
@@ -49,7 +52,7 @@ To check that a record is live, look it up. It should print the server's address
 dig +short satr.quran-tools.org A
 ```
 
-**Keep these records on "DNS only" (the grey cloud).** The one exception is the record of the R2 bucket's own domain, which Cloudflare made itself: it stays proxied, and it does not lead to this server. With Cloudflare's proxy on (the orange cloud), every request passes through Cloudflare first, and three things break:
+**Keep these records on "DNS only" (the grey cloud).** Two records are exceptions, because Cloudflare made them itself: the R2 bucket's own domain, and the database tunnel of the [jobs in containers](#jobs-in-containers). They stay proxied, and no browser of a visitor goes through them to this server. With Cloudflare's proxy on (the orange cloud), every request passes through Cloudflare first, and three things break:
 
 - Cloudflare's free plan refuses any request over 100 MB, so a large mushaf PDF never reaches the server. nginx itself allows 2 GB.
 - Cloudflare gives up on a request after 100 seconds, with error 524. Exports and bundles can take longer.
@@ -183,7 +186,11 @@ docker compose run --rm django python manage.py migrate
 docker compose up -d
 ```
 
-If `LONG_JOB_RUNNER` is `container`, wait for the long jobs to finish before you start, or cancel them: a Cloudflare Container keeps the old code until its job ends.
+**With [jobs in containers](#jobs-in-containers) there is one more step.** They run the same code, from an image of their own. Before you start, wait for the long jobs to finish, or cancel them. After `up -d`, on your own machine and from the same commit:
+
+```bash
+just deploy-jobs-worker
+```
 
 `up -d` replaces only the containers whose image changed. When it replaces the worker, the worker asks its running jobs to stop at their next page and waits up to 10 minutes for them. Such a job ends as `cancelled` with a page to resume from. Jobs that were still waiting in the queue stay queued and start when the new worker is up.
 
@@ -232,6 +239,157 @@ docker compose run --rm django python manage.py copy_files --to disk
 Between the two commands, a mushaf made after the move has no files. To avoid that, run the copy once before the change too.
 
 `production_django_local_copies` holds the PDFs and snapshots of R2 that this server is working with. Nothing is lost when it is emptied.
+
+## Jobs in containers
+
+The long jobs (ayat, the word batch, exports) and the drawing of a new PDF's pages can run on Cloudflare, each in a container of its own. Why, and how it works: [docs/containers-migration-plan.md](docs/containers-migration-plan.md). The code of the Cloudflare side: [jobs-worker/](jobs-worker/README.md).
+
+**Before.** The files are in R2 ([above](#moving-the-files-to-r2)), and the new version runs here with the two switches empty. Your own machine has Docker, Node 22 or newer and `just`. The Cloudflare account is the one that holds the domain and the bucket, and it has the **Workers Paid** plan ([Workers plans](https://dash.cloudflare.com/?to=/:account/workers/plans), $5 a month).
+
+Do the steps in this order. The hostname of the database then never exists without its lock.
+
+### 1. The database user (server)
+
+The command is in the `postgres` image, so build and start the new version first ([Deploying a new version](#deploying-a-new-version)).
+
+```bash
+docker compose exec postgres create-jobs-user
+```
+
+It prints the password of `satr_jobs` once. Keep it for step 6. This user reads and writes rows, and cannot change a table. It sees no session and no login.
+
+### 2. The key: a service token (dashboard)
+
+1. **Zero Trust → Access controls → Service credentials → Service Tokens → Create Service Token**.
+2. Name: `satr-jobs`. **Service Token Duration**: `Non-expiring`.
+3. **Generate token**. Copy the **Client ID** and the **Client Secret** for step 6. The secret is shown only now.
+
+### 3. The lock: an Access application (dashboard)
+
+1. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**.
+2. **Add public hostname**. Subdomain `satr-db`, domain `quran-tools.org`, no path.
+3. **Create new policy**. Name `satr-jobs containers`. **Action: Service Auth**, not Allow. Under **Include**: selector **Service Token**, value `satr-jobs`. Save the policy.
+4. The policy is in the list of the application, and it is the only one. Leave the rest as it is, and select **Create**.
+
+### 4. The way in: a tunnel (dashboard, then server)
+
+1. **Networking → Tunnels → Create Tunnel**. Name: `satr-database`. **Create Tunnel**.
+2. Under **Setup Environment** choose **Docker**. Don't run the command it shows. Copy only its token, the long text after `--token` that starts with `eyJ`.
+3. On the server, write it into the file that Compose reads, and start the tunnel:
+
+   ```bash
+   nano .envs/.production/.cloudflared        # one line: TUNNEL_TOKEN=eyJ…
+   echo "COMPOSE_PROFILES=tunnel" >> .envs/.production/server.env
+   docker compose up -d cloudflared
+   docker compose logs cloudflared            # "Registered tunnel connection", four times
+   ```
+
+4. Back in the dashboard the tunnel is connected: **Continue**.
+5. In the tunnel: **Routes → Add route → Published application**. Subdomain `satr-db`, domain `quran-tools.org`, **Service URL** `tcp://postgres:5432`. **Add route**.
+
+Cloudflare makes the DNS record itself, proxied (orange cloud). That is right for a tunnel. To see that the lock holds, open `https://satr-db.quran-tools.org` in a browser. You must get a page of Cloudflare that does not let you in.
+
+### 5. The shared token (server)
+
+In `.envs/.production/.django`. Make the token with `openssl rand -hex 32`:
+
+```
+JOBS_WORKER_TOKEN=<the token>
+```
+
+`JOBS_WORKER_URL` comes from step 6. Leave `LONG_JOB_RUNNER` and `PAGE_DRAWING_RUNNER` empty for now.
+
+### 6. The Worker (your machine)
+
+From the same commit as the server, in a new terminal:
+
+```bash
+cd jobs-worker
+npm install
+cp .secrets.example .secrets
+```
+
+Fill in `.secrets`. The file says where each value comes from. Then:
+
+```bash
+npx cf auth login
+export CLOUDFLARE_ACCOUNT_ID=<what stands between https:// and the first dot in R2_ENDPOINT_URL>
+npm run deploy
+```
+
+The first time takes a while: it builds two images and uploads them. At the end it prints the Worker's address, `https://satr-jobs.….workers.dev`. Put it into `.envs/.production/.django` on the server as `JOBS_WORKER_URL`, and start the services with it:
+
+```bash
+docker compose up -d django celeryworker
+```
+
+Check it from anywhere. Without the token it answers 401, and with it `{"running":false,"failures":0}`:
+
+```bash
+curl -i https://satr-jobs.….workers.dev/
+curl -H "Authorization: Bearer <JOBS_WORKER_TOKEN>" https://satr-jobs.….workers.dev/jobs/00000000-0000-0000-0000-000000000000
+```
+
+### 7. One page, by hand
+
+Wait about ten minutes after the first deploy: Cloudflare is still spreading the images. Copy a mushaf to your account in the gallery, so that nothing real changes. Then, on the server:
+
+```bash
+docker compose run --rm django python manage.py shell
+```
+
+```python
+from api.models import Mushaf
+from api.services.jobs.kinds.calibration_batch import start_calibration_batch_job
+
+mushaf = Mushaf.objects.get(pk="<the id in the address of the copy>")
+job = start_calibration_batch_job(mushaf, 5, 5, refresh=True, user=mushaf.owner, job_runner="container")
+```
+
+Page 5 must have been reviewed, and not confirmed in Ink. Look at the job until it ends:
+
+```python
+job.refresh_from_db(); print(job.state, job.runs_in_container, job.claimed_by_worker, job.error)
+```
+
+| It says | It means |
+|---|---|
+| `completed True container@…` | It works |
+| `runs_in_container` is `False` | No container took it, so Celery did. `docker compose logs django celeryworker` says why |
+| `interrupted` | Three containers were lost. Their logs: **Workers & Pages → Containers → satr-jobs → Logs** |
+
+Then try an export of the copy the same way: `start_line_export_job(mushaf, reviewed_only=True, user=mushaf.owner, job_runner="container")`, from `api.services.jobs.kinds.line_export`.
+
+### 8. Turn it on
+
+First the drawing of new PDFs, then the jobs. In `.envs/.production/.django`:
+
+```
+PAGE_DRAWING_RUNNER=container
+LONG_JOB_RUNNER=container
+```
+
+```bash
+docker compose up -d django celeryworker
+```
+
+### What it does by itself
+
+| What happens | What SATR does |
+|---|---|
+| The Worker does not answer within 10 seconds, or says no | The job runs on this server |
+| No container took the job within 30 seconds | The same |
+| A container is lost in the middle | Another one goes on from the next page. After three the job is `interrupted`, with a page to resume from |
+| Cloudflare takes a machine back | It gives 15 minutes' notice. The job stops after its page, and another container goes on. This is not counted as a loss |
+| A drawing is silent for a while | This server draws the rest |
+
+### Going back
+
+Empty the switch in `.envs/.production/.django`, then `docker compose up -d django celeryworker`. New jobs run on this server again. A container that is still running finishes its job, unless you cancel it in the app.
+
+To go back to the code from before containers, check out the older commit, build, and `up -d`. The database can stay as it is: the older code ignores the two new columns (`process_job.runs_in_container` and `dispatched_at`).
+
+To remove it all: `npx cf workers delete satr-jobs --delete-containers` in `jobs-worker/`, take `COMPOSE_PROFILES=tunnel` out of `server.env`, `docker compose rm -sf cloudflared`, and delete the tunnel, the application and the service token in the dashboard.
 
 ## Moving your data to the server
 
@@ -295,7 +453,7 @@ docker compose cp postgres:/backups/backup_2026_11_10T03_00_00.dump .
 
 The volume is on the same disk as the database, so a backup that never leaves the server does not survive a lost disk. The uploaded files are not in the dump: back up the `production_django_media` volume too. Files in R2 are not on this disk, but nothing keeps a second copy of them either. **Never put a database backup in that bucket: it is public.**
 
-Restore with the same `restore` command as above.
+Restore with the same `restore` command as above. It also gives `satr_jobs`, the user of the [jobs in containers](#jobs-in-containers), its rights back.
 
 ## Everyday commands
 
@@ -325,7 +483,9 @@ The app's own log files are in the `production_django_logs` volume: `quran.log` 
 | `MAX_QUEUED_JOBS` | the same file | 20 | Jobs that may wait for a slot |
 | `MAX_ACTIVE_EXPORTS_PER_USER` | the same file | 2 | Exports one user may have queued or running, counted apart from the jobs above |
 | `MAX_VISITOR_EXPORTS` | the same file | 0 | Exports the gallery's visitors may have running, all together. 0 means that visitors only download the copies there are. An export keeps one core busy for minutes |
-| `LONG_JOB_RUNNER` | the same file | empty | `container` runs ayat, word batches and exports in Cloudflare Containers. Empty, every job runs on this server. See [Going back from containers](#going-back-from-containers) |
+| `LONG_JOB_RUNNER` | the same file | empty | `container` runs ayat, word batches and exports in Cloudflare Containers. Empty, every job runs on this server. See [Jobs in containers](#jobs-in-containers) |
+| `PAGE_DRAWING_RUNNER` | the same file | empty | `container` draws the pages of a new PDF in a container of its own. Empty, the worker here draws them between the jobs |
+| `CONTAINER_START_TIMEOUT_SECONDS` | the same file | 30 | How long a job waits for its container. After that it runs on this server |
 | `JOBS_WORKER_URL`, `JOBS_WORKER_TOKEN` | the same file | unset | The Worker that starts the containers, and the token it asks for |
 | `MAX_CONTAINER_JOBS_PER_USER`, `CONTAINER_JOB_SLOTS` | the same file | 5, 20 | Container jobs one user may have, and all users together. Exports count in the second only |
 | `R2_BUCKET_NAME` and the other `R2_…` | the same file | unset | The bucket. Set, the finished export copies go there. Unset, they go to the media volume, where one full mushaf's copy can take over a gigabyte |
@@ -335,6 +495,7 @@ The app's own log files are in the `production_django_logs` volume: `quran.log` 
 | `MAX_PDF_MB` | the same file | 1024 | The largest PDF that may go straight to the bucket |
 | `LOCAL_COPY_DAYS` | the same file | 7 | How long a file of the bucket stays on this disk after its last use |
 | `GUNICORN_WORKERS`, `GUNICORN_THREADS` | the same file | 3, 4 | The web server's processes, and threads in each |
+| `COMPOSE_PROFILES` | `.envs/.production/server.env` | empty | `tunnel` starts `cloudflared`, which the jobs in containers need |
 | `client_max_body_size` | `compose/production/nginx/default.conf` | `2g` | The largest upload nginx lets through, for a PDF that comes through this server. Rebuild `nginx` after a change |
 | `proxy_read_timeout` | the same file | `300s` | How long nginx waits for Django. Exports and bundles are the slow requests |
 | `stop_grace_period` | `docker-compose.production.yml`, `celeryworker` | `10m` | How long a stopping worker may wait for a job to reach its next page |
@@ -345,18 +506,6 @@ After editing an env file, recreate the services that read it:
 ```bash
 docker compose up -d --force-recreate django celeryworker
 ```
-
-## Going back from containers
-
-Empty `LONG_JOB_RUNNER` in `.envs/.production/.django`, then:
-
-```bash
-docker compose up -d django
-```
-
-New jobs run on this server again. A container that is still running finishes its job, unless you cancel it in the app. When the Worker does not answer, a job comes to this server by itself.
-
-To go back to the code from before containers, check out the older commit, build, and `up -d`. The database can stay as it is: the older code ignores the one new column (`process_job.runs_in_container`).
 
 ## Upgrading Postgres to a new major version
 
@@ -377,6 +526,6 @@ The images were built and the stack was started in the cloud, on Linux, without 
 - **A real mushaf.** Uploading a PDF of real size through Traefik and nginx, and a whole-mushaf run in the worker.
 - **A deploy over a running stack**, with a job in flight.
 - **Email and Google sign-in** from the production domain.
-- **The files in R2.** The storage, the upload in parts and `copy_files` ran against a stand-in for S3, never against the real bucket.
+- **Jobs in containers.** The Worker ran on a developer's machine with real containers and a stand-in for Django. A whole job, from the Worker through the tunnel to the database and R2, has not run yet: [step 7](#7-one-page-by-hand) is its first test.
 
 [docs/CELERY_DOCKER_HANDOFF.md](docs/CELERY_DOCKER_HANDOFF.md) lists what was checked, and how.

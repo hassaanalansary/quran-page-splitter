@@ -126,6 +126,7 @@ npm run dev                  # http://localhost:5173
 | `just shell` | bash in the Django container |
 | `just test` | the backend tests, in the container |
 | `just check` | ruff and mypy, in the container |
+| `just check-jobs-worker` | the types and tests of `jobs-worker/`, the Cloudflare side of the jobs. Run `npm install` there first |
 | `just dump-db quran.dump` | dump the database to a file |
 | `just restore-db quran.dump` | **replace** the database with a dump (`pg_dump -Fc`), then migrate |
 | `just run-queued-job-in-container` | one waiting job in a container of its own, as in Cloudflare. Run `docker compose stop celeryworker` first, or the worker takes the job |

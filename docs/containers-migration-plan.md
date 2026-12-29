@@ -6,10 +6,11 @@ what was not is in [section 15](#15-checked-and-not-checked).
 | Phase | State |
 |---|---|
 | 1. Test the database link | **Passed** on 2026-12-26, with link A (Tunnel + Access). The numbers are in [section 10](#10-the-database-link) |
-| 2. Export as a job, with copies | **Built.** Runs on Celery, on the droplet. Not live-tested yet |
-| 3. Containers, the Django side | **Built** on 2026-12-26, switched off (`LONG_JOB_RUNNER` is empty). Not live-tested yet |
-| R2: every file in the bucket ([section 9](#9-files)) | **Built** on 2026-12-29, switched off (`FILES_IN_R2`). Not live-tested yet. How to turn it on: [DEPLOY.md](../DEPLOY.md#moving-the-files-to-r2) |
-| 4–5. The Worker, and the rollout | Not started. They need the files in R2 |
+| 2. Export as a job, with copies | **Deployed.** Runs on Celery, on the droplet |
+| 3. Containers, the Django side | **Deployed**, switched off (`LONG_JOB_RUNNER` is empty) |
+| R2: every file in the bucket ([section 9](#9-files)) | **Live** since 2026-12-29 |
+| 4. The Worker, the tunnel, the page drawer | **Built** on 2026-12-29, not deployed yet. The steps: [DEPLOY.md](../DEPLOY.md#jobs-in-containers) |
+| 5. The rollout | Not started |
 
 ---
 
@@ -128,13 +129,23 @@ start (1–3 s) ▶ load Django, copy the PDF ▶ the pages ▶ save, exit ▶ b
 ```
 
 **Status needs nothing new.** Progress, heartbeat, cancel and result already go through
-the `ProcessJob` row, and the browser already polls it. A container that dies is marked
-`interrupted` after 300 s of silence, by the rule that exists today.
+the `ProcessJob` row, and the browser already polls it.
+
+**When something goes wrong,** the user should wait for a result, not for a message:
+
+| | |
+|---|---|
+| The Worker does not take the job within 10 s | Celery takes it |
+| No container has claimed it after 30 s (`CONTAINER_START_TIMEOUT_SECONDS`) | Celery takes it |
+| A container dies in the middle | The Worker hears of it, asks Django, and starts another one, which goes on from the next page. An export starts over |
+| The third one dies too | `interrupted`, at once |
+| Cloudflare wants the machine back (SIGTERM) | The job stops after its page, with exit code 75. Another container goes on, and it does not count as a death |
 
 | Job | Runs on |
 |---|---|
 | `detection` (ayat), `calibration_batch` (words), `line_export` (new) | a container |
 | `calibration_page`, `library_rebuild` | the droplet, on Celery |
+| The drawing of a new PDF's pages (no `ProcessJob`) | a small container of its own ([section 9](#the-page-drawing-image)) |
 
 ---
 
@@ -284,46 +295,41 @@ there only (**E4**).
 | Where | What it does |
 |---|---|
 | `jobs/dispatch.py` | The `container` runner, and `choose_long_job_runner()` for the three long kinds |
-| `jobs/container_dispatch.py` | POSTs the job's id to the Worker, 10 s limit. If that fails, the job goes to Celery |
-| `jobs/container_run.py`, `manage.py run_job` | The other end: runs the job. On SIGTERM it stops at the next page |
+| `jobs/container_dispatch.py`, `services/jobs_worker.py` | POSTs the job's id to the Worker, 10 s limit. If that fails, the job goes to Celery |
+| `jobs/late_containers.py` | A job that no container claimed in 30 s goes to Celery |
+| `jobs/container_endings.py`, `views/containers.py` | The Worker says that a container ended. The answer is whether to start another one |
+| `jobs/container_stop.py` | SIGTERM: stop after this page, and exit with 75 |
+| `services/run_position.py` | Where the next container goes on |
+| `services/stored_run_logs.py` | The log goes to R2 when the run ends, and Django fetches it from there |
+| `jobs/container_run.py`, `manage.py run_job` | The other end: runs the job |
 | `jobs/fresh_connection.py` | A new database connection before each page and before the outcome (section 10) |
 | `compose/production/django/start-container-job` | Opens the tunnel, then `exec /entrypoint python manage.py run_job "$JOB_ID"` |
 
-**One new column,** which the first plan did not have: `ProcessJob.runs_in_container`
-(migration 0046). The limits need it. A queued job has no worker yet, so nothing else says
-whether it waits for a container or for Celery. A job that falls back to Celery is counted
+**Two new columns,** which the first plan did not have. `ProcessJob.dispatched_at` (migration
+0049) starts the 30 seconds. `ProcessJob.runs_in_container` (0046) is for the limits.
+A queued job has no worker yet, so nothing else says whether it waits for a container or for
+Celery. A job that falls back to Celery is counted
 as the droplet's from then on.
 
-**What Phase 4 must match:**
+**What the two sides agree on:**
 
 - The Worker answers **202** when it starts a container. Django takes anything else as a no,
   and gives the job to Celery.
-- The Worker gives the container: `JOB_ID`, `DATABASE_TUNNEL_HOSTNAME`,
-  `TUNNEL_SERVICE_TOKEN_ID`, `TUNNEL_SERVICE_TOKEN_SECRET`,
-  `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, the `R2_*` settings,
-  `SECRET_KEY`, `DEBUG=False`, `CACHE_URL=locmemcache://` and `OPENCV_ACCEL=cpu`. Not
-  `POSTGRES_HOST`: it is the container's end of the tunnel, and the start script sets it.
-- A job whose container has not claimed it after 10 minutes is marked `interrupted`
-  (`JOB_QUEUE_TIMEOUT_SECONDS`).
+- A container's environment is in `jobs-worker/src/job-env.ts`. `POSTGRES_HOST` is not there:
+  it is the container's end of the tunnel, and the start script sets it.
 
-### Cloudflare (Phase 4)
+### Cloudflare (built)
 
-A new folder, `jobs-worker/`:
+`jobs-worker/`, with a [README](../jobs-worker/README.md) of its own. One Worker and two kinds
+of containers. A Durable Object watches each container, and lives as long as its job.
 
-| File | What it does |
-|---|---|
-| `cloudflare.config.ts` | The Worker, the Durable Object, and our production Dockerfile as the image, with `schedulingPolicy: "durable-object"` |
-| `src/index.ts` | Checks the token. `POST /jobs/<id>` starts a job, `GET /jobs/<id>` says if it runs |
-| `src/job-container.ts` | The Durable Object: starts one container |
-| `src/container-env.ts` | Builds the container's environment |
-
-**Four settings that are easy to miss in `job-container.ts`:**
+**Four settings that are easy to miss** (`src/container-keeper.ts`, `src/job-container.ts`):
 
 - `setInactivityTimeout(6 hours)`, right after `start()`, and again in the constructor when
   the container is already running. Without it Cloudflare stops the container within
-  minutes, because nothing keeps calling it. Six hours is the maximum. It is also the cost
-  guard: a container that hangs costs at most about $0.80.
-- `enableInternet: true`. The default is false.
+  minutes, because nothing keeps calling it. Six hours is the maximum. The keeper also stops
+  any container of that age, so one that hangs costs at most about $0.80.
+- `enableInternet: true` for a job. The default is false. The page drawer keeps the default.
 - `instance: "standard-2"`. The default has 256 MB.
 - `.jurisdiction("eu")` on the namespace, to stay near the droplet in Amsterdam.
 
@@ -346,15 +352,20 @@ instead, and a container asks R2, never the droplet.
 - A program that needs a file on a disk (PyMuPDF for the PDF) takes a local copy, which is
   deleted 7 days after its last use.
 
-**Run logs stay on the droplet for now.** A file in R2 can't be appended to, and the app
-shows a log while it grows. A container's log arrives when its run ends (**C8**).
+**Run logs stay on the droplet.** A file in R2 can't be appended to, and the app shows a log
+while it grows. A container's log arrives when its run ends (**C8**), by way of R2.
 
-### The page-drawing image (built)
+### The page-drawing image
 
 `backend/page_drawer`, and `compose/production/page-drawer/Dockerfile`. What it is told and
-what it says is in the package's `__init__.py`. Nothing starts it yet: until Phase 4 the
-Celery worker draws, in turns of 30 seconds that give way to waiting jobs. To try it on a real
-PDF, with a stand-in for R2 and Django: `just draw-pages some.pdf /tmp/drawn-pages`.
+what it says is in the package's `__init__.py`. `PAGE_DRAWING_RUNNER=container` starts it for
+each new PDF. When that is empty, or no container comes, the Celery worker draws, in turns of
+30 seconds that give way to waiting jobs. To try the image on a real PDF, with a stand-in for
+R2 and Django: `just draw-pages some.pdf /tmp/drawn-pages`.
+
+It has no key and no internet. Whatever it asks for goes to the Worker, which gives it this
+one PDF and takes the images of its pages, and nothing else (`src/drawing-gateway.ts`). A PDF
+is a file from a stranger, and this is the program that opens it.
 
 Drawing a whole mushaf takes minutes, and nobody waits for that:
 
@@ -367,8 +378,6 @@ Drawing a whole mushaf takes minutes, and nobody waits for that:
 - pdf.js does not read the big PDF in R2 itself. To open it, it looks up every page, and on
   a scan that downloads nearly the whole file (27 of 29 MB in the test). Cutting one page out
   takes the server 4 ms.
-
-**Until the files are in R2, a job in a container has none.** `LONG_JOB_RUNNER` stays empty.
 
 ---
 
@@ -397,8 +406,9 @@ in the *middle* of a page can still end the run. The finished pages are kept.
 container that keeps answering, so a query on a frozen link can wait for ever. The test saw
 none. If it ever happens, the job needs a time limit on its queries.
 
-**Use a separate Postgres user, `satr_jobs`:** it reads and writes rows but can't change
-tables.
+**A separate Postgres user, `satr_jobs`** (`create-jobs-user` in the `postgres` image): it reads
+and writes rows but can't change tables. It has no way to sessions, logins and permissions,
+and it can only read the users.
 
 **What Phase 1 measured,** on 2026-12-26: link A, a `basic` container in the EU, two
 connections held for 4 hours.
@@ -432,7 +442,8 @@ The Worker passes them to the container as environment variables at start. The i
 none. Give the container its **own random `SECRET_KEY`**: settings demand a value, and jobs
 sign nothing with it.
 
-**Setup,** in the account that holds `quran-tools.org` and the `satr-media` bucket:
+**Setup,** step by step: [DEPLOY.md](../DEPLOY.md#jobs-in-containers). In short, in the account that
+holds `quran-tools.org` and the `satr-media` bucket:
 
 1. Add you as a member who can deploy Workers, or let the owner run the deploys.
 2. Turn on **Workers Paid** ($5). A card may be refused here, so try it before writing any
@@ -471,13 +482,15 @@ because its keys are already on the droplet.
 *Pass:* production behaves exactly as before.
 *Deploy:* build the image, migrate (0046), `up -d`. Set nothing.
 
-**Phase 4: the Worker,** deployed. Nothing calls it yet except you: from `manage.py shell`,
-start a one-page job with `job_runner="container"`.
+**Phase 4: the Worker (built),** to be deployed with both switches empty. Nothing calls it yet
+except you: from `manage.py shell`, start a one-page job with `job_runner="container"`.
 *Pass:* it completes, and its files are on the site.
+*Deploy:* [DEPLOY.md](../DEPLOY.md#jobs-in-containers), steps 1 to 7. Migration 0049.
 
 **Phase 5: rollout.**
 
-1. Set `LONG_JOB_RUNNER=container` and run `docker compose up -d django`.
+1. Set `PAGE_DRAWING_RUNNER=container`, `docker compose up -d django celeryworker`, and upload
+   a PDF. Then the same with `LONG_JOB_RUNNER=container`.
 2. Run ayat on a **copy** of a mushaf, and compare it with the same pages run on Celery.
 3. Run a 20-page word batch. Cancel one half way and start it again.
 4. Run one export, then several jobs at once from two accounts.
@@ -495,8 +508,9 @@ and export copies go to a local folder.
 | Level | How | Catches |
 |---|---|---|
 | Unit tests | `just test`, with the Worker call mocked | the rules of section 5, the Celery fallback, refused uploads, one copy per settings |
-| Container without Cloudflare (once the files are in R2) | `docker compose stop celeryworker`, start a job in the app, `just run-queued-job-in-container`. No tunnel | the start script, files, SIGTERM (`docker stop <container>`) |
-| Worker and container together | `cf dev` in `jobs-worker/` | the token, the environment |
+| Container without Cloudflare (needs `FILES_IN_R2`) | `docker compose stop celeryworker`, start a job in the app, `just run-queued-job-in-container`. No tunnel | the start script, files, SIGTERM (`docker stop <container>`) |
+| The Worker's rules | `just check-jobs-worker` | who gets a container, when another one starts, what the page drawer may ask for |
+| Worker and container together | `cf dev` in `jobs-worker/`, after the change that its README names | the token, the environment, the images |
 
 ---
 
@@ -505,15 +519,15 @@ and export copies go to a local folder.
 | Going back | How |
 |---|---|
 | By itself | The Worker doesn't answer: the job goes to Celery on the droplet |
-| By hand | Empty `LONG_JOB_RUNNER`, `docker compose up -d django`. Running containers finish, or are cancelled from the app |
-| To older code | Check it out, build, `up -d`. The database stays as it is: older code ignores the new column |
+| By hand | Empty `LONG_JOB_RUNNER` and `PAGE_DRAWING_RUNNER`, `docker compose up -d django celeryworker`. Running containers finish, or are cancelled from the app |
+| To older code | Check it out, build, `up -d`. The database stays as it is: older code ignores the two new columns |
 | For good | Delete the Worker, the tunnel and the `satr_jobs` user. The export copies stay in R2 |
 
 `celeryworker` stays for good: it has the short jobs, and it is the fallback.
 
 **Deploys get one more rule.** A running container keeps the old code. So wait for
-container jobs to finish (or cancel them), then build, migrate, `up -d`, `cf deploy`, all
-from the same commit.
+container jobs to finish (or cancel them), then build, migrate, `up -d`, and
+`just deploy-jobs-worker` from the same commit.
 
 | Question | Where to look |
 |---|---|
@@ -528,10 +542,11 @@ from the same commit.
 ## 14. Risks, and what comes later
 
 - **Restarts.** Cloudflare may restart a host at any time and promises no minimum run.
-  Finished pages are kept, and a word batch started again skips them. An interrupted export
-  starts over.
-- **A batch longer than 6 hours is cut off.** At 12 s a page it takes 2. If it ever comes
-  near 6, run it in two ranges.
+  Finished pages are kept, and another container goes on. An export starts over.
+- **A container is stopped after 6 hours.** A word batch takes about 2, at 12 s a page. A
+  longer one would go on in another container, and that counts as one of its three.
+- **The first start.** Cloudflare has to bring the image to the machine, and Django's is big.
+  If that takes more than 30 s, the job runs on the droplet. It is not measured yet.
 - **Beta.** The scheduling policy may change under us. `jobs-worker/` is small, and the
   fallback does not depend on it.
 - **Memory is 40% of the price.** If Phase 5 shows that jobs fit in 3 GiB, a custom size
@@ -557,6 +572,12 @@ routing; R2 prices from January 2027; DigitalOcean prices. Containers left beta 
 [April 2026](https://developers.cloudflare.com/changelog/post/2026-04-13-containers-sandbox-ga/),
 but the scheduling policy used here has not.
 
+**Checked** on 2026-12-29, for Phase 4, on a developer's machine: four jobs at once, a job asked
+for twice, a container that dies once, twice and three times, a planned stop, a Django that
+is down for some seconds, a killed page drawer that goes on with the pages that are missing,
+and that the page drawer reaches nothing but its gateway. As the user `satr_jobs`, a word job
+ran to its end, and the queries of the tests of all long jobs need no right that it lacks.
+
 **Not checked:**
 
 - **The job times.** Ayat (up to 40 minutes on a CPU) and words (12 s a page) are your
@@ -564,10 +585,10 @@ but the scheduling policy used here has not.
   not include `export.zip`. Costs scale with them.
 - Link B (SSH) was not tried from a container. Link A was ([section 10](#10-the-database-link)).
 - The size of a stored `export.zip` with images and maps.
-- Phase 2 has unit tests, but no export was run on a real mushaf, and nothing was sent to R2.
-- Phase 3 ran in tests only: each long job in a process of its own, with an empty disk and
-  its files over HTTP, a way that is gone since (section 9). The start script ran in the real image, but not with a job behind a
-  tunnel. No real mushaf, and no Cloudflare.
+- **Phase 4 has not run on Cloudflare.** The Worker's code ran on a developer's machine, under
+  `cf dev`, with real containers and stand-ins for Django and the images. A job behind the
+  tunnel, the real images in the Worker, and the time a container takes to start are for the
+  first deploy.
 - I found no uptime guarantee (SLA) for Containers. That is not proof that there is none.
 
 **Sources:**

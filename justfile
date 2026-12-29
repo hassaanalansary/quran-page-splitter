@@ -1,5 +1,5 @@
 # Commands for the local Docker stack (docker-compose.local.yml).
-# `just` alone lists them. Production is deployed by hand: see DEPLOY.md.
+# `just` alone lists them. The production server is deployed by hand: see DEPLOY.md.
 
 export COMPOSE_FILE := "docker-compose.local.yml"
 # The containers run as you, so the files they write under backend/ belong to you.
@@ -61,6 +61,14 @@ check:
 # The frontend's static checks, on the host.
 check-frontend:
     cd frontend && npx tsc --noEmit && npm run lint
+
+# The jobs Worker's types and tests, on the host.
+check-jobs-worker:
+    cd jobs-worker && npm run check && npm test
+
+# Deploy the jobs Worker and both of its images to Cloudflare, from the commit you are on (DEPLOY.md).
+deploy-jobs-worker:
+    cd jobs-worker && npm run deploy
 
 # The tests get threads and an in-memory cache, not the stack's worker and Redis: a
 # test must never send a job to the real worker, and never count against the real
