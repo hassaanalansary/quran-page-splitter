@@ -415,14 +415,19 @@ class MushafStatsTests(MediaTestCase):
         self.assertEqual(set(stats.values()), {0})
 
 
-class RenderPageImageTests(MediaTestCase):
+class FindPdfPageTests(MediaTestCase):
     def setUp(self):
-        self.mushaf_id = _create("R", pages=10)["id"]
+        self.mushaf = Mushaf.objects.get(pk=_create("R", pages=10)["id"])
+        Mushaf.objects.filter(pk=self.mushaf.pk).update(first_quran_pdf_page=3)
+        self.mushaf.refresh_from_db()
 
-    def test_renders_png(self):
-        png = mushaf_service.render_page_image(self.mushaf_id, 1, user=default_user())
-        self.assertTrue(png.startswith(b"\x89PNG"))
+    def test_counts_from_the_first_quran_page(self):
+        self.assertEqual(mushaf_service.find_pdf_page(self.mushaf, 2), 4)
+
+    def test_a_page_pointed_elsewhere_is_there(self):
+        Page.objects.create(mushaf=self.mushaf, page_number=2, source_pdf_page=9)
+        self.assertEqual(mushaf_service.find_pdf_page(self.mushaf, 2), 9)
 
     def test_page_out_of_range(self):
         with self.assertRaises(HttpError):
-            mushaf_service.render_page_image(self.mushaf_id, 999, user=default_user())
+            mushaf_service.find_pdf_page(self.mushaf, 999)

@@ -32,7 +32,7 @@ from PIL import Image
 
 from api.models import Line, LineTypeChoices, Mushaf, Page, Segment
 from api.services.export import render_line_image
-from api.services.files.local_copies import get_local_path
+from api.services.page_images.open_images import load_page_image
 from core import pdf
 from core.word_boundary import LineImage
 
@@ -252,7 +252,7 @@ def find_span_crop(
 
 def render_mushaf_page(mushaf: Mushaf, page: Page) -> Image.Image:
     index = pdf.logical_to_pdf_index(mushaf.first_quran_pdf_page, page.page_number, page.source_pdf_page)
-    image = Image.open(io.BytesIO(pdf.render_page(str(get_local_path(mushaf.pdf_file.name)), index)))
+    image = Image.open(io.BytesIO(load_page_image(mushaf, index)))
     image.load()
     return image
 

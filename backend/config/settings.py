@@ -429,6 +429,12 @@ STORAGES["default"] = STORAGES["r2" if FILES_IN_R2 else "disk"]
 #: the bucket whenever there is one.
 STORAGES["exports"] = STORAGES["r2" if R2_BUCKET_NAME else "disk"]
 
+#: Keep the image of each PDF page once it is drawn, for everyone who uses the same PDF
+#: (api/services/page_images). At a few MB a page that is a lot for a server's disk, so by
+#: default they are kept only when the files are in the bucket. Off: every use draws the
+#: page again, which takes the server about half a second.
+KEEP_PAGE_IMAGES = env.bool("KEEP_PAGE_IMAGES", default=FILES_IN_R2) and "test" not in sys.argv
+
 #: Files of the bucket that this machine is working with: the PDFs it draws from, the word
 #: snapshots it compares. Unused while the files are on the disk already
 #: (api/services/files/local_copies.py).

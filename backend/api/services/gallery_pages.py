@@ -51,12 +51,13 @@ def list_published_pages(mushaf_id: uuid.UUID, *, user: User | None) -> tuple[li
     return pages, describe_cache_policy(mushaf, max_age=DATA_MAX_AGE)
 
 
-def render_published_page_image(mushaf_id: uuid.UUID, page_number: int, *, user: User | None) -> tuple[bytes, str]:
-    """A page's scan as PNG, and the response's cache policy. Any page in the
-    mushaf's range renders, processed or not: the scan is there either way."""
+def find_published_pdf_page(mushaf_id: uuid.UUID, page_number: int, *, user: User | None) -> tuple[Mushaf, int, str]:
+    """The mushaf, the PDF page that its page is on, and the cache policy of that page's
+    image. Any page in the mushaf's range has one, processed or not: the scan is there
+    either way."""
     mushaf = mushaf_service.get_mushaf(mushaf_id, user=user, write=False)
-    png = mushaf_service.render_page_image(mushaf.id, page_number, user=user)
-    return png, describe_cache_policy(mushaf, max_age=IMAGE_MAX_AGE)
+    pdf_page = mushaf_service.find_pdf_page(mushaf, page_number)
+    return mushaf, pdf_page, describe_cache_policy(mushaf, max_age=IMAGE_MAX_AGE)
 
 
 def build_published_page(mushaf_id: uuid.UUID, page_number: int, *, user: User | None) -> tuple[dict, str]:

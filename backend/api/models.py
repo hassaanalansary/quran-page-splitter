@@ -105,7 +105,8 @@ class BaseModel(models.Model):
 # shared ``pdfs/<sha256>.pdf``. A FileField stores a *path*, so several rows can
 # address one file, and that is what makes duplicating a mushaf from the gallery
 # (and re-uploading a PDF someone already holds) cost zero storage on a ~150 MB
-# scan. ``services.files.mushaf_files`` looks for other users before deleting.
+# scan. ``services.files.mushaf_files`` looks for other users before deleting. The images
+# of its pages go with it: ``pages/<sha256>/0005.png``, drawn once for all of them.
 
 
 def mushaf_dir(mushaf_id: uuid.UUID | str) -> str:
@@ -258,6 +259,57 @@ class Mushaf(BaseModel):
 
     def __str__(self) -> str:
         return self.name
+
+
+class SourcePdf(BaseModel):
+    """A PDF in the storage. Every mushaf made from the same file has the same one: it is
+    found by the ``pdf_sha256`` they share (``services.page_images.source_pdfs``).
+
+    ``drawing_...`` say how the drawing of its pages goes (``services.page_images.drawing``).
+    """
+
+    sha256 = models.CharField(max_length=64, unique=True)
+    file = models.FileField(upload_to="pdfs/", max_length=255)
+    size_bytes = models.PositiveBigIntegerField()
+    page_count = models.PositiveSmallIntegerField(
+        null=True, help_text="Null until the whole file is here and has been counted."
+    )
+    drawing_id = models.UUIDField(
+        null=True, blank=True, help_text="The drawing that is at it. An older one that finds another id here stops."
+    )
+    drawing_seen_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the drawing last said that it is alive."
+    )
+    drawing_ended_at = models.DateTimeField(
+        null=True, blank=True, help_text="When every page had been tried. No other drawing starts after that."
+    )
+
+    class Meta:
+        db_table = "source_pdf"
+        verbose_name = "Source PDF"
+        verbose_name_plural = "Source PDFs"
+
+    def __str__(self) -> str:
+        return f"PDF {self.sha256[:12]}"
+
+
+class PdfPageImage(BaseModel):
+    """A PDF page that is drawn, at 300 DPI. The image is ``pages/<sha256>/0005.png``, a
+    name that follows from the row (``services.page_images.kept_images``)."""
+
+    source_pdf = models.ForeignKey(SourcePdf, on_delete=models.CASCADE, related_name="page_images")
+    pdf_page = models.PositiveSmallIntegerField(help_text="Physical page index (1-based).")
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+
+    class Meta:
+        db_table = "pdf_page_image"
+        verbose_name = "PDF Page Image"
+        verbose_name_plural = "PDF Page Images"
+        constraints = (models.UniqueConstraint(fields=["source_pdf", "pdf_page"], name="unique_source_pdf_page"),)
+
+    def __str__(self) -> str:
+        return f"page {self.pdf_page} of {self.source_pdf_id}"
 
 
 class Template(BaseModel):

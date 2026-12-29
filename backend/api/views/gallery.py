@@ -26,6 +26,7 @@ from api.services.exports.describe import describe_exports_for_visitor, serializ
 from api.services.exports.settings import ExportSettings
 from api.services.jobs.kinds.line_export import start_visitor_export_job
 from api.views.exports import ExportJobOut, MushafExportsOut, redirect_to_copy, send_data_zip_of_page
+from api.views.page_images import send_page_image
 from api.views.pages import PageSummaryOut
 
 router = Router(tags=["gallery"])
@@ -217,10 +218,10 @@ def gallery_pages(request: HttpRequest, response: HttpResponse, mushaf_id: uuid.
 @router.get("/{mushaf_id}/pages/{page_number}/image", auth=None)
 def gallery_page_image(request: HttpRequest, mushaf_id: uuid.UUID, page_number: int) -> HttpResponse:
     """A page's scan, rendered at the 300 dpi every coordinate is measured in."""
-    png, cache_control = gallery_pages_service.render_published_page_image(
+    mushaf, pdf_page, cache_control = gallery_pages_service.find_published_pdf_page(
         mushaf_id, page_number, user=optional_user(request)
     )
-    response = HttpResponse(png, content_type="image/png")
+    response = send_page_image(mushaf, pdf_page)
     response["Cache-Control"] = cache_control
     return response
 

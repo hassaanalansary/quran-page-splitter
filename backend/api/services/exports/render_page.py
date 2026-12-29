@@ -28,7 +28,7 @@ from api.services.export import (
     pad_image_to_size,
     render_line_image,
 )
-from api.services.files.local_copies import get_local_path
+from api.services.page_images.open_images import load_page_image
 from core import pdf
 from core.imaging.ink_alpha import measure_ink_black
 
@@ -64,7 +64,7 @@ class RenderedLine:
 def cut_page_lines(mushaf: Mushaf, page: Page, line_png_size: str) -> CutPage:
     """Every line image of ``page``, as tall as ``line_png_size`` asks for."""
     pdf_index = pdf.logical_to_pdf_index(mushaf.first_quran_pdf_page, page.page_number, page.source_pdf_page)
-    image = Image.open(io.BytesIO(pdf.render_page(str(get_local_path(mushaf.pdf_file.name)), pdf_index)))
+    image = Image.open(io.BytesIO(load_page_image(mushaf, pdf_index)))
     image.load()
 
     column = coordinates.page_column(page)

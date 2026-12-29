@@ -30,10 +30,11 @@ from api.models import (
     VisibilityChoices,
 )
 from api.services import activity
-from api.services.files.local_copies import get_local_path
+from api.services.files.local_copies import get_local_path, keep_local_copy
 from api.services.files.mushaf_files import is_file_used_by_other_mushafs, list_files_only_of_mushaf
 from api.services.files.stored_files import get_file_storage, read_stored_file
 from api.services.media_urls import build_media_url, build_versioned_media_url
+from api.services.page_images.source_pdfs import delete_row_of_unused_pdf, find_source_pdf_of_mushaf
 from core import pdf
 from quran.models import Rawi, SuraAyaCount
 
@@ -190,7 +191,7 @@ def get_mushaf_detail(mushaf_id: uuid.UUID, *, user: User) -> dict:
 
     data["counting_system"] = counting_system
     data["pdf_url"] = build_media_url(mushaf.pdf_file.name)
-    data["pdf_file_size"] = mushaf.pdf_file.size if mushaf.pdf_file else 0
+    data["pdf_file_size"] = find_pdf_size(mushaf)
     data["pdf_original_name"] = mushaf.pdf_original_name
     # So the details page can show the publish control without a second request.
     data["visibility"] = mushaf.visibility
@@ -203,6 +204,15 @@ def get_mushaf_detail(mushaf_id: uuid.UUID, *, user: User) -> dict:
     data["usual_sura_header"] = find_usual_sura_header_edits(mushaf)
     data["ijam_mode"] = mushaf.ijam_mode
     return data
+
+
+def find_pdf_size(mushaf: Mushaf) -> int:
+    """In bytes, from the PDF's row: asking the storage would be a request to R2 each time.
+    0 for a mushaf whose PDF is gone."""
+    try:
+        return find_source_pdf_of_mushaf(mushaf).size_bytes
+    except FileNotFoundError:
+        return 0
 
 
 def find_usual_line_padding(mushaf: Mushaf) -> int | None:
@@ -367,6 +377,8 @@ def create_mushaf(
         mushaf.pdf_file.name = twin.pdf_file.name
     else:
         mushaf.pdf_file.save(f"{sha}.pdf", ContentFile(data), save=False)
+        # It is drawn from next, for the cover.
+        keep_local_copy(mushaf.pdf_file.name, data)
     mushaf.save()
 
     # The cover renders from physical page 1, so identical bytes give an
@@ -457,6 +469,7 @@ def delete_mushaf(mushaf_id: uuid.UUID, *, user: User) -> None:
     # The rows go first: a row must never point at a deleted file, while a file without a
     # row only takes space.
     mushaf.delete()
+    delete_row_of_unused_pdf(mushaf.pdf_sha256)
     get_file_storage().delete_files(files)
     for copy in export_copies:
         delete_files_of_copy(copy)
@@ -525,12 +538,11 @@ def upsert_template(
     return serialize_template(template)
 
 
-def render_page_image(mushaf_id: uuid.UUID, page_number: int, *, user: User | None) -> bytes:
-    """Render a logical page to PNG bytes (honoring a per-page source override)."""
-    mushaf = get_mushaf(mushaf_id, user=user, write=False)
+def find_pdf_page(mushaf: Mushaf, page_number: int) -> int:
+    """The PDF page that a page of the mushaf is on (honoring a per-page source override).
+    404 outside the mushaf's range."""
     validators.validate_page_number(mushaf, page_number)
     override = (
         Page.objects.filter(mushaf=mushaf, page_number=page_number).values_list("source_pdf_page", flat=True).first()
     )
-    index = pdf.logical_to_pdf_index(mushaf.first_quran_pdf_page, page_number, override)
-    return pdf.render_page(str(get_local_path(mushaf.pdf_file.name)), index)
+    return pdf.logical_to_pdf_index(mushaf.first_quran_pdf_page, page_number, override)

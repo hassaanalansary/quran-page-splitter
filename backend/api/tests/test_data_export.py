@@ -63,17 +63,17 @@ class ExportTestCase(CalibrationApiTestCase):
 
         The export renders the PDF itself, and the PDF is blank here.
         """
-        render_page = pdf.render_page
+        render_page_from = pdf.render_page_from
 
         def inked(*args, **kwargs) -> bytes:
-            image = Image.open(io.BytesIO(render_page(*args, **kwargs))).convert("RGB")
+            image = Image.open(io.BytesIO(render_page_from(*args, **kwargs))).convert("RGB")
             for top, (first, last) in zip(LINE_TOPS, rows, strict=False):
                 ImageDraw.Draw(image).rectangle((150, top + first, 300, top + last), fill=(0, 0, 0))
             out = io.BytesIO()
             image.save(out, format="PNG")
             return out.getvalue()
 
-        with mock.patch("core.pdf.render_page", side_effect=inked):
+        with mock.patch("api.services.page_images.open_images.render_page_from", side_effect=inked):
             yield
 
     def export_lines_inked_at(self, rows: list[tuple[int, int]]) -> None:

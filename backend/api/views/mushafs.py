@@ -1,5 +1,5 @@
 # ruff: noqa: B008  -- Ninja's File()/Form() are meant to be used in parameter defaults
-"""Mushaf CRUD, template upload, and on-demand page rendering.
+"""Mushaf CRUD and template upload.
 
 Endpoints are thin: each parses/returns schemas and calls one service function.
 """
@@ -263,9 +263,3 @@ def put_template(
         ignore_w=data.ignore_w,
         ignore_h=data.ignore_h,
     )
-
-
-@router.get("/{mushaf_id}/pages/{page_number}/image")
-def page_image(request: HttpRequest, mushaf_id: uuid.UUID, page_number: int) -> HttpResponse:
-    png = mushaf_service.render_page_image(mushaf_id, page_number, user=current_user(request))
-    return HttpResponse(png, content_type="image/png")

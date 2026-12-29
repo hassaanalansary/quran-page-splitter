@@ -25,7 +25,6 @@ from api.tests.test_calibration_api import (
     _drawn_page,
     drawn_pages,
 )
-from core import pdf
 
 
 class ChangesTestCase(CalibrationApiTestCase):
@@ -212,7 +211,7 @@ class EraseOnChangedLineTests(ChangesTestCase):
         page_image = Image.new("RGB", drawn.size, "white")
         page_image.paste(drawn, (0, shift))
         page_image.save(picture, format="PNG")
-        with mock.patch.object(pdf, "render_page", return_value=picture.getvalue()):
+        with mock.patch("api.services.page_images.open_images.render_page_from", return_value=picture.getvalue()):
             export_page.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
         line = Line.objects.get(page__mushaf=self.mushaf, page__page_number=1, line_number=1)
         with line.line_png.open("rb") as handle:

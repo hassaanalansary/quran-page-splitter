@@ -21,6 +21,11 @@ MAX_VISITOR_EXPORTS=3
 # allauth counts its rate limits here. Redis is shared by every process.
 CACHE_URL=redis://redis:6379/1
 
+# --- Page images ----------------------------------------------------------
+# Each page of a PDF is drawn once and kept in backend/media/pages, as production keeps
+# them in R2. A few MB a page. False: every view draws the page again, and nothing is kept.
+KEEP_PAGE_IMAGES=True
+
 # --- OpenCV --------------------------------------------------------------
 # The containers have no GPU. This says so, and OpenCV does not go looking.
 OPENCV_ACCEL=cpu

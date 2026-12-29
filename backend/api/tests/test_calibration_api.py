@@ -46,7 +46,6 @@ from api.services.calibration_examples import collect_library_examples, find_con
 from api.services.exports import export_page
 from api.services.exports.settings import read_settings_of_stored_line_pngs
 from api.tests.helpers import ApiTestCase, default_user, make_pdf_bytes
-from core import pdf
 from core.text.contents import find_role_of_key, parse_contents_key
 from quran.models import Aya, CountingSystem, Rawi, Word
 from quran.services import suras
@@ -1167,7 +1166,7 @@ class EraseTests(CalibrationApiTestCase):
     def exported_alpha(self) -> tuple[np.ndarray, tuple[int, int]]:
         picture = io.BytesIO()
         _drawn_page(stray=True).save(picture, format="PNG")
-        with mock.patch.object(pdf, "render_page", return_value=picture.getvalue()):
+        with mock.patch("api.services.page_images.open_images.render_page_from", return_value=picture.getvalue()):
             export_page.export_lines(user=default_user(), mushaf_id=self.mushaf.id, page_number=1)
         line = Line.objects.get(page__mushaf=self.mushaf, page__page_number=1, line_number=1)
         with line.line_png.open("rb") as handle:

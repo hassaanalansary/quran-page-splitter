@@ -23,7 +23,6 @@ import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-import fitz  # PyMuPDF
 from django.db import transaction
 from django.db.models import Count
 from ninja.errors import HttpError
@@ -32,7 +31,7 @@ from PIL import Image
 from api import i18n, validators
 from api.models import ActivityTypeChoices, Mushaf, Page, ProcessingRun, RunStatusChoices, Template
 from api.services import activity, coordinates, run_logs
-from api.services.files.local_copies import get_local_path
+from api.services.page_images.open_images import OpenPageImages, open_page_images
 from api.services.run_debug_images import delete_old_debug_images, store_debug_images_of_stop
 from core import pdf
 from core.imaging import IgnoreRect
@@ -169,7 +168,7 @@ def process(
     try:
         with (
             tempfile.TemporaryDirectory(prefix="satr-detection-") as folder,
-            pdf.open_document(str(get_local_path(mushaf.pdf_file.name))) as doc,
+            open_page_images(mushaf) as page_images,
         ):
             pipeline = build_pipeline(
                 crop_cfg=crop_cfg,
@@ -180,7 +179,7 @@ def process(
                 results_dir=Path(folder),
                 sura_header_locator=sura_header_locator,
             )
-            images = render_pages_one_by_one(doc, mushaf.first_quran_pdf_page, page_numbers, overrides, report)
+            images = load_pages_one_by_one(page_images, mushaf.first_quran_pdf_page, page_numbers, overrides, report)
             output = pipeline.run(
                 images,
                 filenames=filenames,
@@ -264,23 +263,23 @@ def preflight(mushaf: Mushaf, page_range_start: int, page_range_end: int) -> tup
     return find_required_templates(mushaf)
 
 
-def render_pages_one_by_one(
-    doc: fitz.Document,
+def load_pages_one_by_one(
+    page_images: OpenPageImages,
     first_quran_pdf_page: int,
     page_numbers: list[int],
     overrides: dict[int, int | None],
     report: Callable[[str, int | None], None],
 ) -> Iterator[tuple[bytes, str]]:
-    """Yield ``(png_bytes, filename)`` one page at a time, rendering on demand.
+    """Yield ``(png_bytes, filename)`` one page at a time, when the pipeline asks for it.
 
     Laziness is what makes a cancel cheap: the pipeline pulls the next page only
-    after deciding to process it, so a stop never pays for a render (~0.3 s and
-    several MB at 300 dpi) it would discard.
+    after deciding to process it, so a stop never pays for a page (several MB, and
+    ~0.3 s when it has to be drawn) it would discard.
     """
     for n in page_numbers:
         report("rendering", n)
         pdf_index = pdf.logical_to_pdf_index(first_quran_pdf_page, n, overrides.get(n))
-        yield pdf.render_page_from(doc, pdf_index), f"{n}.png"
+        yield page_images.load(pdf_index), f"{n}.png"
 
 
 def prune_run_logs(runs_dir: Path, keep: int | None = None) -> int:

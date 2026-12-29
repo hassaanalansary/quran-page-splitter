@@ -3,7 +3,8 @@
 Everything a mushaf made is in its own folder, ``mushafs/<id>/``. Two kinds of file are
 shared, so they stay as long as another mushaf uses them:
 
-* the PDF, in ``pdfs/``: every mushaf made from the same PDF;
+* the PDF, in ``pdfs/``, and the images of its pages, in ``pages/``: every mushaf made from
+  the same PDF;
 * the word snapshots: a duplicate uses those of the mushaf it was copied from. They never
   change, so there is no reason for a second copy of 18,000 files (``services.cloning``).
 
@@ -20,6 +21,8 @@ from django.db.models import Q
 from api.models import CalibrationSnapshot, Mushaf, mushaf_dir
 from api.services.calibration_feature_files import name_features_file
 from api.services.files.stored_files import get_file_storage
+from api.services.page_images.kept_images import name_folder_of_images
+from api.services.page_images.source_pdfs import is_pdf_used_by_other_mushafs
 
 
 def list_files_only_of_mushaf(mushaf: Mushaf) -> list[str]:
@@ -34,6 +37,9 @@ def list_files_only_of_mushaf(mushaf: Mushaf) -> list[str]:
         name = getattr(mushaf, field_name).name
         if name and not is_file_used_by_other_mushafs(mushaf, field_name, name):
             names.add(name)
+    if not is_pdf_used_by_other_mushafs(mushaf):
+        page_images = get_file_storage().list_files(name_folder_of_images(mushaf.pdf_sha256))
+        names.update(stored.name for stored in page_images)
     return sorted(names)
 
 

@@ -93,8 +93,9 @@ from api.services.blob_contents import (
 from api.services.calibration_changes import find_changed_lines
 from api.services.calibration_cuts import cut_fits_blob, piece_of_word, word_of_each_cut_pixel
 from api.services.exports.settings import ExportSettings, read_settings_of_stored_line_pngs
-from api.services.files.local_copies import fetch_local_copies, get_local_path
+from api.services.files.local_copies import fetch_local_copies
 from api.services.files.stored_files import read_stored_files
+from api.services.page_images.page_sizes import PageSizes
 from core import pdf
 from core.imaging.ink_alpha import (
     WORKING_DPI,
@@ -331,8 +332,7 @@ class ExportContext:
     settings: ExportSettings
     #: ``(start word id, sura, aya)`` of every aya in the mushaf's counting system.
     ayat: list[tuple[int, int, int]]
-    #: Each PDF page's pixel size, by physical index.
-    sizes: dict[int, tuple[int, int]]
+    sizes: PageSizes
     #: Mark types found, with how many of each.
     types: Counter[str]
 
@@ -348,7 +348,7 @@ class ExportContext:
 
     def size_of(self, page: Page) -> tuple[int, int] | None:
         index = pdf.logical_to_pdf_index(self.mushaf.first_quran_pdf_page, page.page_number, page.source_pdf_page)
-        return self.sizes.get(index)
+        return self.sizes.find(index)
 
 
 def load_export_context(mushaf: Mushaf, settings: ExportSettings) -> ExportContext:
@@ -366,12 +366,7 @@ def load_export_context(mushaf: Mushaf, settings: ExportSettings) -> ExportConte
         if system is not None
         else []
     )
-    try:
-        sizes = pdf.page_sizes(str(get_local_path(mushaf.pdf_file.name)))
-    except Exception:  # an unreadable PDF costs the page sizes, never the export
-        logger.warning("Export of %s: could not read page sizes from its PDF", mushaf.pk, exc_info=True)
-        sizes = {}
-    return ExportContext(mushaf, settings, ayat, sizes, Counter())
+    return ExportContext(mushaf, settings, ayat, PageSizes(mushaf), Counter())
 
 
 # ---------------------------------------------------------------------------

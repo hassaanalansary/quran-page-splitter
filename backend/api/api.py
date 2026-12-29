@@ -3,7 +3,7 @@
 from ninja import NinjaAPI
 from ninja.security import django_auth
 
-from api.views import bundles, calibration, exports, finalize, gallery, mushafs, pages, processing
+from api.views import bundles, calibration, exports, finalize, gallery, mushafs, page_images, pages, processing
 from quran.views import counting_systems, qiraat, suras
 
 # Session-cookie auth for everything by default; routers opt out with auth=None
@@ -27,6 +27,7 @@ api.add_router("/gallery", gallery.router, auth=None)
 api.add_router("/mushafs", mushafs.router)
 api.add_router("/mushafs", processing.router)
 api.add_router("/mushafs", pages.router)
+api.add_router("/mushafs", page_images.router)
 api.add_router("/mushafs", finalize.router)
 api.add_router("/mushafs", exports.router)
 api.add_router("/mushafs", calibration.router)

@@ -75,9 +75,9 @@ def fetch_local_copy(name: str | None) -> None:
         logger.debug("Nothing to copy: %s is not in the storage", name)
 
 
-def keep_local_copy(name: str, data: bytes) -> None:
+def keep_local_copy(name: str | None, data: bytes) -> None:
     """Keep a file that was just saved to the storage, because it is read next."""
-    if get_file_storage().is_remote:
+    if name and get_file_storage().is_remote:
         write_whole_file(locate_local_copy(name), lambda unfinished: unfinished.write_bytes(data))
 
 
