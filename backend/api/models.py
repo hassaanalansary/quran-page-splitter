@@ -265,7 +265,9 @@ class SourcePdf(BaseModel):
     """A PDF in the storage. Every mushaf made from the same file has the same one: it is
     found by the ``pdf_sha256`` they share (``services.page_images.source_pdfs``).
 
-    ``drawing_...`` say how the drawing of its pages goes (``services.page_images.drawing``).
+    It is made when the upload starts, and can be used once ``page_count`` is known
+    (``services.pdf_uploads``). ``drawing_...`` say how the drawing of its pages goes
+    (``services.page_images.drawing``).
     """
 
     sha256 = models.CharField(max_length=64, unique=True)
@@ -273,6 +275,9 @@ class SourcePdf(BaseModel):
     size_bytes = models.PositiveBigIntegerField()
     page_count = models.PositiveSmallIntegerField(
         null=True, help_text="Null until the whole file is here and has been counted."
+    )
+    upload_id = models.TextField(
+        blank=True, default="", help_text="R2's name for the upload, while a browser is sending the file there."
     )
     drawing_id = models.UUIDField(
         null=True, blank=True, help_text="The drawing that is at it. An older one that finds another id here stops."

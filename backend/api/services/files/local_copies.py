@@ -81,6 +81,12 @@ def keep_local_copy(name: str | None, data: bytes) -> None:
         write_whole_file(locate_local_copy(name), lambda unfinished: unfinished.write_bytes(data))
 
 
+def forget_local_copy(name: str) -> None:
+    """For a file that turned out not to be what its name says."""
+    if get_file_storage().is_remote:
+        locate_local_copy(name).unlink(missing_ok=True)
+
+
 def locate_local_copy(name: str) -> Path:
     return Path(safe_join(settings.LOCAL_COPIES_DIR, name))
 

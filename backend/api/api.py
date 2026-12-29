@@ -3,7 +3,18 @@
 from ninja import NinjaAPI
 from ninja.security import django_auth
 
-from api.views import bundles, calibration, exports, finalize, gallery, mushafs, page_images, pages, processing
+from api.views import (
+    bundles,
+    calibration,
+    exports,
+    finalize,
+    gallery,
+    mushafs,
+    page_images,
+    pages,
+    pdf_uploads,
+    processing,
+)
 from quran.views import counting_systems, qiraat, suras
 
 # Session-cookie auth for everything by default; routers opt out with auth=None
@@ -31,6 +42,9 @@ api.add_router("/mushafs", page_images.router)
 api.add_router("/mushafs", finalize.router)
 api.add_router("/mushafs", exports.router)
 api.add_router("/mushafs", calibration.router)
+
+# Sending a PDF straight to the storage, and making a mushaf of it.
+api.add_router("/pdf-uploads", pdf_uploads.router)
 
 # Reading a bundle to find out which mushaf it belongs to — the step before an
 # import, and the one place bundle handling is not addressed by mushaf id.

@@ -11,6 +11,7 @@ import threading
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from django.core.files.base import ContentFile, File
 from django.core.files.storage import Storage
@@ -27,6 +28,8 @@ class FakeRemoteStorage(Storage):
     def __init__(self) -> None:
         self.contents: dict[str, bytes] = {}
         self.changed_at: dict[str, datetime] = {}
+        #: The uploads that browsers are sending: upload id to part number to bytes.
+        self.uploads: dict[str, dict[int, bytes]] = {}
         #: The threads that saved or read a file.
         self.threads: set[str] = set()
 
@@ -74,6 +77,31 @@ class FakeRemoteStorage(Storage):
 
     def download_file(self, name: str, path: Path) -> None:
         path.write_bytes(self.read_or_raise(name))
+
+    # --- config.storages.r2_multipart --------------------------------------
+    def start_upload(self, name: str) -> str:
+        upload_id = f"upload-{len(self.uploads) + 1}"
+        self.uploads[upload_id] = {}
+        return upload_id
+
+    def list_uploaded_parts(self, name: str, upload_id: str) -> dict[int, int] | None:
+        parts = self.uploads.get(upload_id)
+        return None if parts is None else {number: len(data) for number, data in sorted(parts.items())}
+
+    def sign_part(self, name: str, upload_id: str, part_number: int, *, seconds: int) -> str:
+        return f"{FAKE_BUCKET_URL}/{name}?uploadId={upload_id}&partNumber={part_number}"
+
+    def finish_upload(self, name: str, upload_id: str) -> None:
+        parts = self.uploads.pop(upload_id)
+        self.save(name, ContentFile(b"".join(parts[number] for number in sorted(parts))))
+
+    def give_up_upload(self, name: str, upload_id: str) -> None:
+        self.uploads.pop(upload_id, None)
+
+    def receive_part(self, url: str, data: bytes) -> None:
+        """What the bucket does when a browser sends a part to its link."""
+        query = parse_qs(urlsplit(url).query)
+        self.uploads[query["uploadId"][0]][int(query["partNumber"][0])] = data
 
 
 class RemoteFilesMixin:

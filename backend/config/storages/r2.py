@@ -25,6 +25,7 @@ from django.utils.deconstruct import deconstructible
 from storages.backends.s3 import S3Storage  # type: ignore[import-untyped]
 
 from config.storages.file_storage import StoredFile
+from config.storages.r2_multipart import MultipartUploads
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ READ_ATTEMPTS = 3
 
 
 @deconstructible(path="config.storages.r2.R2Storage")
-class R2Storage(S3Storage):
+class R2Storage(MultipartUploads, S3Storage):
     is_remote = True
 
     @cached_property

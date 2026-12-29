@@ -435,6 +435,12 @@ STORAGES["exports"] = STORAGES["r2" if R2_BUCKET_NAME else "disk"]
 #: page again, which takes the server about half a second.
 KEEP_PAGE_IMAGES = env.bool("KEEP_PAGE_IMAGES", default=FILES_IN_R2) and "test" not in sys.argv
 
+#: Browsers send a new PDF straight to the bucket, and this server only signs the links and
+#: checks the result (api/services/pdf_uploads). Off: the PDF comes through this server.
+UPLOAD_PDFS_STRAIGHT_TO_R2 = env.bool("UPLOAD_PDFS_STRAIGHT_TO_R2", default=FILES_IN_R2) and FILES_IN_R2
+#: The browser holds the whole file in memory for a moment, to compute its hash.
+MAX_PDF_MB = env.int("MAX_PDF_MB", default=1024)
+
 #: Files of the bucket that this machine is working with: the PDFs it draws from, the word
 #: snapshots it compares. Unused while the files are on the disk already
 #: (api/services/files/local_copies.py).

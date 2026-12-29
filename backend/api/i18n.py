@@ -234,6 +234,30 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Log file not found.",
         "ar": "ملف السجل غير موجود.",
     },
+    "pdf_too_big": {
+        "en": "This PDF is larger than {max} MB.",
+        "ar": "حجم ملف PDF هذا أكبر من {max} م.ب.",
+    },
+    "pdf_upload_incomplete": {
+        "en": "Parts of the PDF have not arrived. Try again: the upload goes on from where it stopped.",
+        "ar": "لم تصل بعض أجزاء ملف PDF. حاول مجدّدًا، وسيُستكمل الرفع من حيث توقّف.",
+    },
+    "pdf_upload_damaged": {
+        "en": "The PDF was damaged on the way. Upload it again.",
+        "ar": "تلف ملف PDF أثناء الرفع. ارفعه مرة أخرى.",
+    },
+    "pdf_not_a_pdf": {
+        "en": "This file is not a readable PDF.",
+        "ar": "هذا الملف ليس ملف PDF صالحًا للقراءة.",
+    },
+    "pdf_needs_password": {
+        "en": "This PDF is locked with a password. Upload one without a password.",
+        "ar": "ملف PDF هذا محميّ بكلمة مرور. ارفع نسخة بلا كلمة مرور.",
+    },
+    "pdf_no_pages": {
+        "en": "This PDF has no pages.",
+        "ar": "ملف PDF هذا بلا صفحات.",
+    },
     "pdf_bounds": {
         "en": ("Require 1 <= first_quran_pdf_page <= last_quran_pdf_page <= {max} (got {first}, {last})."),
         "ar": "المطلوب: 1 <= الصفحة الأولى <= الصفحة الأخيرة <= {max} (المُدخَل {first}، {last}).",

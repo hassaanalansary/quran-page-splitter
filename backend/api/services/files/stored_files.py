@@ -17,7 +17,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db.models.fields.files import FieldFile
 
-from config.storages.file_storage import FileStorage
+from config.storages.file_storage import FileStorage, MultipartStorage
 
 REQUESTS_AT_ONCE = 16
 #: How many files may wait in memory for the code that uses them.
@@ -27,6 +27,12 @@ FILES_PER_BATCH = 64
 def get_file_storage() -> FileStorage:
     """The storage of every file but the export copies."""
     return cast(FileStorage, default_storage)
+
+
+def get_multipart_storage() -> MultipartStorage:
+    """The same storage, where browsers can send it files themselves: only when
+    ``UPLOAD_PDFS_STRAIGHT_TO_R2`` is on."""
+    return cast(MultipartStorage, default_storage)
 
 
 def do_for_each_file[Item, Result](work: Callable[[Item], Result], items: Iterable[Item]) -> Iterator[Result]:

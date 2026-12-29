@@ -25,6 +25,7 @@ from api.models import (
     Mushaf,
     Page,
     Segment,
+    SourcePdf,
     Template,
     TemplateTypeChoices,
     VisibilityChoices,
@@ -32,9 +33,15 @@ from api.models import (
 from api.services import activity
 from api.services.files.local_copies import get_local_path, keep_local_copy
 from api.services.files.mushaf_files import is_file_used_by_other_mushafs, list_files_only_of_mushaf
-from api.services.files.stored_files import get_file_storage, read_stored_file
+from api.services.files.stored_files import get_file_storage, read_stored_file, save_stored_file
 from api.services.media_urls import build_media_url, build_versioned_media_url
-from api.services.page_images.source_pdfs import delete_row_of_unused_pdf, find_source_pdf_of_mushaf
+from api.services.page_images.source_pdfs import (
+    delete_row_of_unused_pdf,
+    find_mushaf_with_same_pdf,
+    find_source_pdf_of_mushaf,
+    find_stored_pdf,
+    record_source_pdf,
+)
 from core import pdf
 from quran.models import Rawi, SuraAyaCount
 
@@ -294,24 +301,6 @@ def mushaf_stats(mushaf_id: uuid.UUID, *, user: User | None) -> dict:
     return {**line_counts, **seg_counts}
 
 
-def find_mushaf_with_same_pdf(sha: str) -> Mushaf | None:
-    """An existing mushaf whose stored files this upload can point at instead of
-    writing its own copy, or ``None`` if there is no usable one.
-
-    Uploads are named by content hash, so a row with the same ``pdf_sha256``
-    already has these exact bytes on disk. Storage is checked rather than
-    trusted: a row can outlive its file (a hand-cleaned media dir, a half-done
-    storage migration), and pointing a new mushaf at a missing file would break
-    it on the first render.
-    """
-    twins = Mushaf.objects.filter(pdf_sha256=sha).exclude(pdf_file="").order_by("created_at")
-    for twin in twins.iterator():
-        name = twin.pdf_file.name
-        if name and twin.pdf_file.storage.exists(name):
-            return twin
-    return None
-
-
 def copy_thumbnail(source: Mushaf | None, target: Mushaf) -> bool:
     """Copy ``source``'s cover into ``target``'s own directory. False if there is none.
 
@@ -325,6 +314,12 @@ def copy_thumbnail(source: Mushaf | None, target: Mushaf) -> bool:
     return True
 
 
+def refuse_if_name_is_taken(owner: User, name: str) -> None:
+    """Unique per owner: two people may each have their own "مصحف المدينة"."""
+    if Mushaf.objects.filter(owner=owner, name=name).exists():
+        raise HttpError(409, i18n.t("mushaf_name_exists", name=name))
+
+
 def create_mushaf(
     *,
     owner: User,
@@ -334,53 +329,68 @@ def create_mushaf(
     first_quran_pdf_page: int,
     last_quran_pdf_page: int | None,
 ) -> dict:
-    """Store a PDF mushaf, compute its hash + page count, and create the record.
-
-    ``name`` is unique per owner (409 on conflict) — two people may each have
-    their own "مصحف المدينة". An identical file uploaded under a different name
-    is allowed, flagged via ``warnings.duplicate_file``, and **costs no storage**:
-    the new row is pointed at the bytes already held rather than storing a second
-    copy of a ~150 MB scan. See ``find_mushaf_with_same_pdf``.
-    """
-    if Mushaf.objects.filter(owner=owner, name=name).exists():
-        raise HttpError(409, i18n.t("mushaf_name_exists", name=name))
-
-    data = pdf_file.read()
-    sha = pdf.sha256_of(data)
-    count = pdf.page_count(data)
-    last = last_quran_pdf_page or count
-    validators.validate_pdf_bounds(first_quran_pdf_page, last, count)
-
-    rawi = Rawi.objects.filter(name=qiraa).first() if qiraa else None
-    duplicate_file = Mushaf.objects.filter(pdf_sha256=sha).exists()
-    twin = find_mushaf_with_same_pdf(sha) if duplicate_file else None
-
-    mushaf = Mushaf(
+    """A mushaf of a PDF that came with the request. The other way is a PDF that the
+    browser sent straight to the storage (``services.pdf_uploads``)."""
+    refuse_if_name_is_taken(owner, name)
+    return create_mushaf_of_stored_pdf(
+        store_uploaded_pdf(pdf_file),
         owner=owner,
         name=name,
-        rawi=rawi,
+        qiraa=qiraa,
+        first_quran_pdf_page=first_quran_pdf_page,
+        last_quran_pdf_page=last_quran_pdf_page,
         pdf_original_name=pdf_file.name or "",
-        pdf_sha256=sha,
-        pdf_page_count=count,
+    )
+
+
+def store_uploaded_pdf(pdf_file: UploadedFile) -> SourcePdf:
+    """Save the PDF under its hash, unless the storage has it already: a second copy of a
+    ~150 MB scan is never stored."""
+    data = pdf_file.read()
+    sha = pdf.sha256_of(data)
+    stored = find_stored_pdf(sha)
+    if stored is not None:
+        return stored
+    page_count = pdf.page_count(data)
+    file_name = f"pdfs/{sha}.pdf"
+    save_stored_file(file_name, data)
+    keep_local_copy(file_name, data)  # it is drawn from next, for the cover
+    return record_source_pdf(sha256=sha, name=file_name, size_bytes=len(data), page_count=page_count)
+
+
+def create_mushaf_of_stored_pdf(
+    source_pdf: SourcePdf,
+    *,
+    owner: User,
+    name: str,
+    qiraa: str | None,
+    first_quran_pdf_page: int,
+    last_quran_pdf_page: int | None,
+    pdf_original_name: str,
+) -> dict:
+    """Create the record of a mushaf whose PDF is in the storage and has been counted.
+
+    The PDF may be another mushaf's too, and that is fine: they share the file.
+    ``warnings.duplicate_file`` says so.
+    """
+    refuse_if_name_is_taken(owner, name)
+    page_count = source_pdf.page_count or 0
+    last = last_quran_pdf_page or page_count
+    validators.validate_pdf_bounds(first_quran_pdf_page, last, page_count)
+    twin = find_mushaf_with_same_pdf(source_pdf.sha256)
+
+    mushaf = Mushaf.objects.create(
+        owner=owner,
+        name=name,
+        rawi=Rawi.objects.filter(name=qiraa).first() if qiraa else None,
+        # The name of the stored file, not the file: several rows may have the same one.
+        pdf_file=source_pdf.file.name,
+        pdf_original_name=pdf_original_name,
+        pdf_sha256=source_pdf.sha256,
+        pdf_page_count=page_count,
         first_quran_pdf_page=first_quran_pdf_page,
         last_quran_pdf_page=last,
     )
-    if twin is not None:
-        # Assigning the *path* instead of calling .save() is what makes this
-        # free — the same move services/cloning.py uses to duplicate a mushaf,
-        # and what services/files/mushaf_files.py looks for before a PDF is deleted.
-        #
-        # Two identical uploads racing here both miss and both write the same
-        # name, the second replacing the first with the same bytes. At worst the
-        # first one's thumbnail render reads a half-written file and fails, which
-        # is best-effort anyway, so locking every upload would not be worth it.
-        mushaf.pdf_file.name = twin.pdf_file.name
-    else:
-        mushaf.pdf_file.save(f"{sha}.pdf", ContentFile(data), save=False)
-        # It is drawn from next, for the cover.
-        keep_local_copy(mushaf.pdf_file.name, data)
-    mushaf.save()
-
     # The cover renders from physical page 1, so identical bytes give an
     # identical thumbnail — copying the twin's bytes skips a whole PDF render.
     # Copied rather than shared by path: thumbnails live inside the mushaf's own
@@ -396,7 +406,7 @@ def create_mushaf(
 
     return {
         "mushaf": get_mushaf_dict(mushaf.id, user=owner),
-        "warnings": {"duplicate_file": duplicate_file},
+        "warnings": {"duplicate_file": twin is not None},
     }
 
 
