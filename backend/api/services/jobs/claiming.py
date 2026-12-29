@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from api.models import ProcessJob, ProcessJobStateChoices
@@ -27,7 +28,8 @@ def claim_queued_job(job_id: uuid.UUID, worker_name: str) -> ProcessJob | None:
     now = timezone.now()
     claimed = ProcessJob.objects.filter(pk=job_id, state=ProcessJobStateChoices.QUEUED).update(
         state=ProcessJobStateChoices.RUNNING,
-        run_started_at=now,
+        # A job that goes on after its container was lost began when the first one did.
+        run_started_at=Coalesce("run_started_at", now),
         # Alive from the moment it is claimed. A job that dies before its first
         # progress tick then still ages out, and does not block its mushaf for good.
         heartbeat_at=now,

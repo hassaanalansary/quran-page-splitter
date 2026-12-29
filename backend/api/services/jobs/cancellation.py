@@ -16,12 +16,14 @@ from __future__ import annotations
 import logging
 import uuid
 
+from django.db.models import F
 from django.utils import timezone
 from ninja.errors import HttpError
 
 from api import i18n
-from api.models import ProcessJob, ProcessJobStateChoices
+from api.models import ProcessJob, ProcessJobStateChoices, RunStatusChoices
 from api.services.jobs.queries import Kinds, find_active_job_of_mushaf, list_active_exports_of_mushaf
+from api.services.processing import close_run_of_lost_container
 
 logger = logging.getLogger(__name__)
 
@@ -55,9 +57,12 @@ def cancel_exports_of_mushaf(mushaf_id: uuid.UUID) -> None:
 
 def cancel_active_job(job: ProcessJob) -> ProcessJob:
     """Settle the job if it is still queued, else set its flag. Returns it as it is now."""
-    if not cancel_job_before_it_starts(job.id):
+    was_queued = cancel_job_before_it_starts(job.id)
+    if not was_queued:
         ProcessJob.objects.filter(pk=job.pk).update(cancel_requested=True)
     job.refresh_from_db()
+    if was_queued and job.run is not None:  # it waited for its second container
+        close_run_of_lost_container(job.run, RunStatusChoices.CANCELLED)
     logger.info("Cancel requested for job %s (mushaf %s), now %s", job.id, job.mushaf_id, job.state)
     return job
 
@@ -75,6 +80,9 @@ def cancel_job_before_it_starts(job_id: uuid.UUID) -> bool:
         phase="finished",
         cancel_requested=True,
         ended_at=timezone.now(),
+        # Only a job that lost its container has been at a page already.
+        stopped_on_page=F("current_page"),
+        current_page=None,
     )
     return bool(cancelled)
 

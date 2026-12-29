@@ -36,7 +36,7 @@ from config.celery import app as celery_app
 from quran.services import suras
 
 #: Where a job is published. Replaced, so that no test needs Redis.
-PUBLISH = "api.services.jobs.celery_dispatch.run_job_task.apply_async"
+PUBLISH = "api.tasks.run_job_task.apply_async"
 
 
 class JobRunnerSettingTests(SimpleTestCase):

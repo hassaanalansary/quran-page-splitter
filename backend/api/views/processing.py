@@ -170,7 +170,7 @@ def list_runs(request: HttpRequest, mushaf_id: uuid.UUID) -> list[dict]:
 def run_log(request: HttpRequest, mushaf_id: uuid.UUID, run_id: uuid.UUID) -> HttpResponse:
     """Return a processing run's detailed log file as plain text."""
     mushaf = mushaf_service.get_mushaf(mushaf_id, user=current_user(request), write=False)
-    path = processing_service.run_log_file(mushaf, run_id)
+    path = processing_service.find_log_of_run(mushaf, run_id)
     return HttpResponse(path.read_text(encoding="utf-8"), content_type="text/plain; charset=utf-8")
 
 

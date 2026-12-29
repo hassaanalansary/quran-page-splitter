@@ -25,7 +25,7 @@ import logging
 FORMAT = "%(asctime)s  %(name)-30s  %(levelname)-8s  %(message)s"
 
 
-def setup_file_logging(log_path: str, level: int | str = logging.DEBUG) -> logging.FileHandler:
+def setup_file_logging(log_path: str, level: int | str = logging.DEBUG, *, mode: str = "w") -> logging.FileHandler:
     """Attach a file handler to the root logger; returns it for teardown.
 
     DEBUG by default, which is the whole trace. ``level`` exists for a caller that
@@ -33,9 +33,10 @@ def setup_file_logging(log_path: str, level: int | str = logging.DEBUG) -> loggi
     of its own, so the choice arrives as an argument.
 
     Exposed at module level because a caller that drives several runs into one log
-    file owns the handler for the whole span, not per run.
+    file owns the handler for the whole span, not per run. ``mode`` "a" writes on at the
+    end of a log that another process began.
     """
-    file_handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
+    file_handler = logging.FileHandler(log_path, mode=mode, encoding="utf-8")
     file_handler.setLevel(level)
     file_handler.setFormatter(logging.Formatter(FORMAT))
     logging.getLogger().addHandler(file_handler)

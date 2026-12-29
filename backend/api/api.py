@@ -6,6 +6,7 @@ from ninja.security import django_auth
 from api.views import (
     bundles,
     calibration,
+    containers,
     exports,
     finalize,
     gallery,
@@ -49,3 +50,6 @@ api.add_router("/pdf-uploads", pdf_uploads.router)
 # Reading a bundle to find out which mushaf it belongs to — the step before an
 # import, and the one place bundle handling is not addressed by mushaf id.
 api.add_router("/bundles", bundles.router)
+
+# What the containers on Cloudflare report. No session: the router asks for a token.
+api.add_router("/containers", containers.router)

@@ -28,6 +28,7 @@ import uuid
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connections, transaction
+from django.utils import timezone
 
 from api.models import ProcessJob
 from api.services.jobs.celery_dispatch import send_new_job_to_celery
@@ -62,7 +63,7 @@ def dispatch_job(job: ProcessJob, *, job_runner: str | None = None) -> ProcessJo
     elif job_runner == CELERY:
         transaction.on_commit(lambda: send_new_job_to_celery(job.id))
     elif job_runner == CONTAINER:
-        ProcessJob.objects.filter(pk=job.pk).update(runs_in_container=True)
+        ProcessJob.objects.filter(pk=job.pk).update(runs_in_container=True, dispatched_at=timezone.now())
         transaction.on_commit(lambda: send_new_job_to_container(job.id))
     else:
         raise ImproperlyConfigured(f"A job's runner must be one of {JOB_RUNNERS}, not {job_runner!r}.")

@@ -1,8 +1,9 @@
 """Finding jobs: for the polling endpoints, for the admission rules, and for a worker
 that asks about its own job.
 
-The two "of a mushaf" queries first mark dead jobs (``dead_jobs``), so a job whose
-worker died, or that no worker ever claimed, never answers as working.
+The two "of a mushaf" queries first look after the jobs that got stuck, so none of them
+answers as working when nobody works on it: a job whose container does not come goes to
+Celery (``late_containers``), and a dead one is marked (``dead_jobs``).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from django.db.models import QuerySet
 
 from api.models import ProcessJob, ProcessJobKindChoices
 from api.services.jobs.dead_jobs import mark_dead_jobs_interrupted
+from api.services.jobs.late_containers import give_late_jobs_to_celery
 from api.services.jobs.states import TERMINAL_STATES
 
 #: One kind, or the several kinds one screen polls together (calibration's page job
@@ -25,6 +27,11 @@ KINDS_THAT_HOLD_THEIR_MUSHAF = tuple(
 )
 
 
+def look_after_stuck_jobs() -> None:
+    give_late_jobs_to_celery()
+    mark_dead_jobs_interrupted()
+
+
 def find_job_by_id(job_id: uuid.UUID) -> ProcessJob | None:
     return ProcessJob.objects.filter(id=job_id).first()
 
@@ -35,7 +42,7 @@ def find_latest_job_of_mushaf(mushaf_id: uuid.UUID, *, kind: Kinds = None) -> Pr
     Each poller passes its own ``kind``. A calibration job shown in the processing
     panel would read as a detection run that lost its page counter.
     """
-    mark_dead_jobs_interrupted()
+    look_after_stuck_jobs()
     jobs = narrow_jobs_to_kind(ProcessJob.objects.filter(mushaf_id=mushaf_id), kind)
     return jobs.order_by("-requested_at").first()
 
@@ -45,7 +52,7 @@ def find_active_job_of_mushaf(mushaf_id: uuid.UUID, *, kind: Kinds = None) -> Pr
 
     A caller that guards against two jobs on one mushaf asks ``find_job_holding_mushaf``.
     """
-    mark_dead_jobs_interrupted()
+    look_after_stuck_jobs()
     jobs = narrow_jobs_to_kind(ProcessJob.objects.filter(mushaf_id=mushaf_id).exclude(state__in=TERMINAL_STATES), kind)
     return jobs.order_by("-requested_at").first()
 
@@ -61,7 +68,7 @@ def find_job_holding_mushaf(mushaf_id: uuid.UUID) -> ProcessJob | None:
 
 def list_active_exports_of_mushaf(mushaf_id: uuid.UUID) -> list[ProcessJob]:
     """The mushaf's exports that are queued or running, oldest first."""
-    mark_dead_jobs_interrupted()
+    look_after_stuck_jobs()
     return list(
         ProcessJob.objects.filter(mushaf_id=mushaf_id, kind=ProcessJobKindChoices.LINE_EXPORT)
         .exclude(state__in=TERMINAL_STATES)

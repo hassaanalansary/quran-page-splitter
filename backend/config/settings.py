@@ -310,13 +310,13 @@ JOB_HEARTBEAT_TIMEOUT_SECONDS = env.int("JOB_HEARTBEAT_TIMEOUT_SECONDS", default
 
 #: How long a queued job may wait, while a worker slot stands free, before it is
 #: declared dead: no worker is listening, or its message was lost. A job that
-#: waits behind running jobs is never affected. For a job in a container it is how
-#: long the container may take to start.
+#: waits behind running jobs is never affected.
 JOB_QUEUE_TIMEOUT_SECONDS = env.int("JOB_QUEUE_TIMEOUT_SECONDS", default=600)
 
 # --- Jobs in containers --------------------------------------------------
-# Used only when LONG_JOB_RUNNER is "container". The plan is in
-# docs/containers-migration-plan.md, the code in api/services/jobs/container_*.py.
+# Used only when LONG_JOB_RUNNER or PAGE_DRAWING_RUNNER is "container". The plan is in
+# docs/containers-migration-plan.md, the code in api/services/jobs/container_*.py and
+# jobs-worker/.
 # These jobs are counted apart from this server's: they take none of its cores, but each
 # one costs money. A limit set to 0 is switched off.
 
@@ -325,8 +325,16 @@ CONTAINER_JOB_SLOTS = env.int("CONTAINER_JOB_SLOTS", default=20)
 #: Jobs one user may have in containers. Exports are not counted: they have the limits above.
 MAX_CONTAINER_JOBS_PER_USER = env.int("MAX_CONTAINER_JOBS_PER_USER", default=5)
 
+#: Who draws the pages of a new PDF. "container" gives each PDF its own small container.
+#: Empty: whoever runs the short jobs (JOB_RUNNER). The page images must be in R2 for it.
+PAGE_DRAWING_RUNNER = env("PAGE_DRAWING_RUNNER", default="")
+
+#: How long a container may take to start. After that Celery takes its job, or its drawing.
+CONTAINER_START_TIMEOUT_SECONDS = env.int("CONTAINER_START_TIMEOUT_SECONDS", default=30)
+
 #: The Cloudflare Worker that starts the containers, such as https://….workers.dev, and
-#: the token it asks for.
+#: the token between the two. This server shows it to the Worker, and the Worker shows it
+#: here (api/views/containers.py), where an empty one lets nobody in.
 JOBS_WORKER_URL = env("JOBS_WORKER_URL", default="").rstrip("/")
 JOBS_WORKER_TOKEN = env("JOBS_WORKER_TOKEN", default="")
 
@@ -472,6 +480,10 @@ LOG_FILE = env("LOG_FILE", default="quran.log")
 #: deleted when a new run starts. A run whose log has been pruned still lists
 #: normally — fetching it just 404s.
 RUN_LOG_RETENTION = 30
+
+#: Put a run's log in the file storage when the run ends, because this machine is gone soon
+#: (api/services/stored_run_logs.py). The start script of a job's container sets it.
+STORE_RUN_LOGS = env.bool("STORE_RUN_LOGS", default=False)
 
 #: Detail level of a run's own log file. DEBUG is the whole trace, including the
 #: per-component evidence behind every role the word engine argued about — which

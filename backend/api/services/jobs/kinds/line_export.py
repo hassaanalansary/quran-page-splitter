@@ -19,7 +19,9 @@ An export only reads the mushaf, so it runs beside Ink work and beside other exp
 Detection cancels it (``cancellation.cancel_exports_of_mushaf``).
 
 It is all or nothing. A page that cannot be cut fails the export, and a cancelled one
-stores no copy: a copy with pages missing would look finished.
+stores no copy: a copy with pages missing would look finished. So when a container is lost,
+the next one starts the export over. And a container that Cloudflare wants back works on:
+it has 15 minutes for that, which is longer than most exports take.
 """
 
 from __future__ import annotations
@@ -206,7 +208,7 @@ def write_pages_of_export(job: ProcessJob, writer: ExportCopyWriter, settings: E
     """Every page of the export, one after another. False when the job was stopped on the
     way: cancelled, or given up on (``queries.is_job_settled``)."""
     page_numbers = list_page_numbers_to_export(job.mushaf, reviewed_only=job.params["reviewed_only"])
-    record_job_progress(job.id, phase="rendering", total=len(page_numbers))
+    record_job_progress(job.id, phase="rendering", total=len(page_numbers), pages_saved=0)
     for page_number in page_numbers:
         use_fresh_database_connection()
         if is_job_settled(job.id) or stop_if_cancelled(job):

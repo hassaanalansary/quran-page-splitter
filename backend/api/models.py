@@ -500,6 +500,14 @@ class ProcessJob(BaseModel):
             "the jobs of this server. Turned off again when no container could be started."
         ),
     )
+    dispatched_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When the job was last sent to a container, or from there to Celery. A container that has "
+            "not claimed it 30 seconds later is given up. Null for a job that never left this server."
+        ),
+    )
     requested_at = models.DateTimeField(
         default=timezone.now, help_text="When the job was asked for. A queued job has been requested, not started."
     )

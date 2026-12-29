@@ -33,31 +33,35 @@ RUNS_SUBDIR = "runs"
 CHUNK_BYTES = 256 * 1024
 
 
-def runs_dir() -> Path:
+def locate_runs_folder() -> Path:
     return Path(settings.LOG_DIR) / RUNS_SUBDIR
 
 
-def allocate() -> tuple[str, Path]:
-    """Mint a new run log path, sweeping the old ones first.
+def allocate_run_log() -> str:
+    """Mint a new run log's path, sweeping the old logs first. Returns the relative path,
+    which is what a row stores. ``locate_run_log`` gives the one a handler opens.
 
-    Returns ``(relative, absolute)`` — the first is what a row stores, the second
-    is what a handler opens. Pruning on allocate keeps the directory bounded
-    without a separate cleanup job, and it is the one moment where a sweep can
-    never delete the log of a run still in flight.
+    Pruning on allocate keeps the directory bounded without a separate cleanup job, and it
+    is the one moment where a sweep can never delete the log of a run still in flight.
     """
-    directory = runs_dir()
+    directory = locate_runs_folder()
     directory.mkdir(parents=True, exist_ok=True)
-    prune(directory)
+    delete_old_run_logs(directory)
     token = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
-    return f"{RUNS_SUBDIR}/{token}.log", directory / f"{token}.log"
+    return f"{RUNS_SUBDIR}/{token}.log"
 
 
-def report_path(log: Path) -> Path:
+def locate_run_log(relative: str) -> Path:
+    """Where on this machine the log of a run belongs, whether it is there or not."""
+    return locate_runs_folder() / Path(relative).name
+
+
+def name_report_of_log(log: Path) -> Path:
     """The JSON report that belongs beside a log file."""
     return log.with_suffix(".json")
 
 
-def resolve(relative: str) -> Path | None:
+def find_run_log(relative: str) -> Path | None:
     """Absolute path for a stored pointer, or None when it is gone or foreign.
 
     The containment check is the point: a stored value is data, and a row holding
@@ -72,13 +76,13 @@ def resolve(relative: str) -> Path | None:
     return path
 
 
-def retention(keep: int | None = None) -> int:
+def choose_log_retention(keep: int | None = None) -> int:
     if keep is None:
         keep = int(getattr(settings, "RUN_LOG_RETENTION", 30))
     return keep
 
 
-def stale_entries(listing: Callable[[], Iterable[Path]], keep: int) -> list[Path]:
+def list_stale_entries(listing: Callable[[], Iterable[Path]], keep: int) -> list[Path]:
     """Everything past the newest ``keep`` entries, by modification time.
 
     ``listing`` is deferred so the directory read happens inside the guard:
@@ -93,7 +97,7 @@ def stale_entries(listing: Callable[[], Iterable[Path]], keep: int) -> list[Path
     return ordered[keep:]
 
 
-def prune(directory: Path, keep: int | None = None) -> int:
+def delete_old_run_logs(directory: Path, keep: int | None = None) -> int:
     """Keep the newest ``keep`` run logs under *directory*; delete the rest.
 
     A whole-mushaf run logs several MB, which is the storage this reclaims — the
@@ -112,18 +116,18 @@ def prune(directory: Path, keep: int | None = None) -> int:
     # close that loop.
     from api.models import ProcessingRun
 
-    keep = retention(keep)
+    keep = choose_log_retention(keep)
     if keep < 0:
         return 0
 
     pruned: list[str] = []
-    for stale in stale_entries(lambda: directory.glob("*.log"), keep):
+    for stale in list_stale_entries(lambda: directory.glob("*.log"), keep):
         try:
             stale.unlink()
         except OSError:
             continue
         # The report shares the token and is meaningless without its log.
-        report_path(stale).unlink(missing_ok=True)
+        name_report_of_log(stale).unlink(missing_ok=True)
         pruned.append(f"{directory.name}/{stale.name}")
 
     if pruned:
@@ -132,7 +136,7 @@ def prune(directory: Path, keep: int | None = None) -> int:
     return len(pruned)
 
 
-def tail(path: Path, offset: int = 0, limit: int = CHUNK_BYTES) -> dict:
+def read_log_tail(path: Path, offset: int = 0, limit: int = CHUNK_BYTES) -> dict:
     """Read a log forward from ``offset``, for a client that polls as it grows.
 
     Returns the text read plus the offset to resume from. Only whole lines are
@@ -174,8 +178,8 @@ def tail(path: Path, offset: int = 0, limit: int = CHUNK_BYTES) -> dict:
     }
 
 
-def attach(path: Path, *, level: str | None = None) -> logging.FileHandler:
-    """Attach this run's file handler to the root logger; returns it for ``detach``.
+def attach_run_log(path: Path, *, level: str | None = None, append: bool = False) -> logging.FileHandler:
+    """Attach this run's file handler to the root logger; returns it for ``detach_run_log``.
 
     Literally the handler ``core.trace`` installs, so one viewer reads either
     engine's trace in one format. It goes on the **root** logger on purpose: every
@@ -189,17 +193,19 @@ def attach(path: Path, *, level: str | None = None) -> logging.FileHandler:
     ``level`` lets one run override that for itself, which is what a very long span
     does: the per-line trade-off the setting makes for a sura stops being a trade-off
     at 9,000 lines. It only ever narrows what a run records — a caller asking for
-    less than the configured level gets less, never more.
+    less than the configured level gets less, never more. ``append`` writes on in the log
+    of a run that goes on after its container was replaced.
     """
+    mode = "a" if append else "w"
     configured = getattr(settings, "RUN_LOG_LEVEL", "DEBUG")
     if level is None:
-        return setup_file_logging(str(path), configured)
+        return setup_file_logging(str(path), configured, mode=mode)
     names = logging.getLevelNamesMapping()
     wanted = names.get(level.upper(), logging.DEBUG)
     floor = names.get(str(configured).upper(), logging.DEBUG)
-    return setup_file_logging(str(path), max(wanted, floor))
+    return setup_file_logging(str(path), max(wanted, floor), mode=mode)
 
 
-def detach(handler: logging.FileHandler) -> None:
-    """Detach and close a handler from :func:`attach`."""
+def detach_run_log(handler: logging.FileHandler) -> None:
+    """Detach and close a handler from ``attach_run_log``."""
     teardown_file_logging(handler)

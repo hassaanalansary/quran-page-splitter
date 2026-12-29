@@ -34,7 +34,7 @@ from api.tests.helpers import (
 from api.tests.test_process_jobs import _add_templates, _mushaf, _params
 from quran.services import suras
 
-PUBLISH = "api.services.jobs.celery_dispatch.run_job_task.apply_async"
+PUBLISH = "api.tasks.run_job_task.apply_async"
 
 
 @override_settings(

@@ -9,7 +9,7 @@ from unittest import TestCase, mock
 
 import fitz  # PyMuPDF
 
-from core.pdf import render_page
+from core.pdf import render_page, render_page_from
 from page_drawer import __main__ as program
 from page_drawer.tests.pretend_services import PretendServices
 
@@ -57,9 +57,12 @@ class DrawingProgramTests(TestCase):
 
     def test_draws_and_reports_every_page(self):
         self.run_program(make_pdf(23))
-        self.assertEqual(self.services.reports[0], {"page_count": 23})
-        reported = [report["drawn_page"] for report in self.services.reports[1:]]
-        self.assertEqual(sorted(reported), list(range(1, 24)))
+        self.assertEqual(self.services.reports[:2], [{"started": True}, {"page_count": 23}])
+        self.assertEqual(self.services.reports[-1], {"finished": True})
+        pages = self.services.reports[2:-1]
+        self.assertEqual(sorted(report["drawn_page"] for report in pages), list(range(1, 24)))
+        # A page of 595 by 842 points, at 300 dots an inch.
+        self.assertEqual({(report["width"], report["height"]) for report in pages}, {(2480, 3509)})
         self.assertEqual(self.services.list_drawn_pages(), list(range(1, 24)))
 
     def test_an_image_is_the_one_django_draws(self):
@@ -70,7 +73,27 @@ class DrawingProgramTests(TestCase):
         (self.pages_folder / "0001.png").write_bytes(b"drawn before")
         self.run_program(make_pdf(3))
         self.assertEqual((self.pages_folder / "0001.png").read_bytes(), b"drawn before")
-        self.assertCountEqual(self.services.reports[1:], [{"drawn_page": 2}, {"drawn_page": 3}])
+        self.assertCountEqual([report["drawn_page"] for report in self.services.reports[2:-1]], [2, 3])
+
+    def test_a_page_that_cannot_be_drawn_does_not_stop_the_others(self):
+        def fail_at_page_2(document: fitz.Document, pdf_page: int) -> bytes:
+            if pdf_page == 2:
+                raise RuntimeError("a broken page")
+            return render_page_from(document, pdf_page)
+
+        with (
+            mock.patch("page_drawer.drawing.render_page_from", side_effect=fail_at_page_2),
+            self.assertLogs("page_drawer.drawing", "ERROR"),
+        ):
+            self.run_program(make_pdf(3))
+        self.assertEqual(self.services.list_drawn_pages(), [1, 3])
+        self.assertEqual(self.services.reports[-1], {"finished": True})
+
+    def test_a_download_that_was_cut_off_is_tried_again(self):
+        self.services.cut_downloads = 1
+        with self.assertLogs("page_drawer.http_requests", "WARNING"):
+            self.run_program(make_pdf(2))
+        self.assertEqual(self.services.list_drawn_pages(), [1, 2])
 
     def test_a_short_failure_is_tried_again(self):
         self.services.failures.extend([503, 429, 500])
@@ -88,12 +111,12 @@ class DrawingProgramTests(TestCase):
         self.services.failures.append(403)
         with self.assertRaises(urllib.error.HTTPError):
             self.run_program(make_pdf(2))
-        self.assertEqual(self.services.reports, [])
+        self.assertEqual(len(self.services.reports), 1)
 
     def test_stops_when_the_pdf_is_no_longer_wanted(self):
         self.services.pdf_is_wanted = False
         self.run_program(make_pdf(5))
-        self.assertEqual(self.services.reports, [{"page_count": 5}])
+        self.assertEqual(self.services.reports, [{"started": True}])
         self.assertEqual(self.services.list_drawn_pages(), [])
 
     def test_stops_when_the_pdf_is_deleted_half_way(self):
@@ -118,4 +141,4 @@ class DrawingProgramTests(TestCase):
             with self.subTest(code=code, size=len(pdf)), self.assertLogs(program.logger, "ERROR"):
                 self.services.reports.clear()
                 self.run_program(pdf, pdf_sha256=pdf_sha256)
-                self.assertEqual(self.services.reports, [{"error": code}])
+                self.assertEqual(self.services.reports, [{"started": True}, {"error": code}])

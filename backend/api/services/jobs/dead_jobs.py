@@ -1,27 +1,29 @@
 """Jobs that nothing will ever finish, found and marked ``interrupted``.
 
-Three rules, for the three ways a job is left behind:
+Two rules, for the two ways a job is left behind:
 
 ``mark_silent_jobs_interrupted``     a *running* job whose worker stopped reporting:
-                                     a deploy, a crash, a killed process or container
+                                     a deploy, a crash, a killed process
 ``mark_unclaimed_jobs_interrupted``  a *queued* job that no worker of this server picked
                                      up while there was room to run it
-``mark_jobs_without_their_container_interrupted``
-                                     a *queued* job whose container never started, or
-                                     never reached the database
 
 Without them such a job would block its mushaf for good and count against the limits
 for good. The queries call ``mark_dead_jobs_interrupted`` before they answer any
 question about what is working.
+
+A job in a container rarely gets this far. One whose container does not start goes to
+Celery (``late_containers``), and one whose container is lost goes on in another
+(``container_endings``). The first rule is for a container that hangs.
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from django.conf import settings
 from django.db.models import Q
+from django.db.models.functions import Greatest
 from django.utils import timezone
 
 from api.models import ProcessJob, ProcessJobStateChoices
@@ -30,12 +32,8 @@ logger = logging.getLogger(__name__)
 
 
 def mark_dead_jobs_interrupted() -> int:
-    """Apply the three rules. Returns how many jobs were marked."""
-    return (
-        mark_silent_jobs_interrupted()
-        + mark_unclaimed_jobs_interrupted()
-        + mark_jobs_without_their_container_interrupted()
-    )
+    """Apply both rules. Returns how many jobs were marked."""
+    return mark_silent_jobs_interrupted() + mark_unclaimed_jobs_interrupted()
 
 
 def mark_silent_jobs_interrupted() -> int:
@@ -76,7 +74,8 @@ def mark_unclaimed_jobs_interrupted() -> int:
     are slots were running at any moment of the last ``JOB_QUEUE_TIMEOUT_SECONDS``.
     That is a safe reading. Several short jobs in a row may hide a free slot, and then
     the queued job only waits a little longer before it is marked. Jobs in containers take
-    none of these slots.
+    none of these slots. A job that came back from one is counted from when it was sent
+    there.
     """
     worker_slots = settings.JOB_WORKER_SLOTS
     window_start = timezone.now() - timedelta(seconds=settings.JOB_QUEUE_TIMEOUT_SECONDS)
@@ -85,34 +84,18 @@ def mark_unclaimed_jobs_interrupted() -> int:
     ).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=window_start))
     if worker_slots and jobs_that_ran_in_the_window.count() >= worker_slots:
         return 0
-    count = mark_queued_jobs_interrupted(
-        requested_before=window_start, runs_in_container=False, error="No worker picked this job up."
+    count = (
+        ProcessJob.objects.filter(state=ProcessJobStateChoices.QUEUED, runs_in_container=False)
+        .annotate(waiting_since=Greatest("requested_at", "dispatched_at"))
+        .filter(waiting_since__lt=window_start)
+        .update(
+            state=ProcessJobStateChoices.INTERRUPTED,
+            phase="finished",
+            current_page=None,
+            ended_at=timezone.now(),
+            error="No worker picked this job up.",
+        )
     )
     if count:
         logger.warning("Marked %d queued job(s) interrupted: no worker picked them up", count)
     return count
-
-
-def mark_jobs_without_their_container_interrupted() -> int:
-    """Mark as ``interrupted`` every job that waited ``JOB_QUEUE_TIMEOUT_SECONDS`` for its
-    container. Returns how many it marked. A container starts in seconds and has no other
-    job to finish first, so here waiting alone is an error."""
-    window_start = timezone.now() - timedelta(seconds=settings.JOB_QUEUE_TIMEOUT_SECONDS)
-    count = mark_queued_jobs_interrupted(
-        requested_before=window_start, runs_in_container=True, error="This job's container did not start."
-    )
-    if count:
-        logger.warning("Marked %d queued job(s) interrupted: their container did not start", count)
-    return count
-
-
-def mark_queued_jobs_interrupted(*, requested_before: datetime, runs_in_container: bool, error: str) -> int:
-    return ProcessJob.objects.filter(
-        state=ProcessJobStateChoices.QUEUED, requested_at__lt=requested_before, runs_in_container=runs_in_container
-    ).update(
-        state=ProcessJobStateChoices.INTERRUPTED,
-        phase="finished",
-        current_page=None,
-        ended_at=timezone.now(),
-        error=error,
-    )

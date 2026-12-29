@@ -22,6 +22,7 @@ from django.utils import timezone
 
 from api.models import ProcessJob, ProcessJobStateChoices
 from api.services.jobs.celery_dispatch import send_job_to_celery
+from api.services.jobs.late_containers import give_late_jobs_to_celery
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ REDISPATCH_AFTER_SECONDS = 60
 @worker_ready.connect
 def redispatch_waiting_jobs_when_worker_starts(sender: Any = None, **kwargs: Any) -> None:
     try:
+        give_late_jobs_to_celery()
         dispatch_long_queued_jobs_again()
     finally:
         # The worker's main process forks its children. It must not keep a
@@ -79,6 +81,7 @@ def flag_running_jobs_of_worker(worker_name: str) -> int:
     waits for its jobs. With the flag set they stop at their next page and settle
     ``cancelled`` with ``stopped_on_page``, from where the run can be resumed. Without
     it the worker would wait out a whole-mushaf run, or be killed in the middle of one.
+    (A job in a container goes on in another one instead: ``container_stop``.)
 
     A crash gives no such chance: out of memory, a segfault. That job ends as
     ``interrupted``, through ``dead_jobs.mark_silent_jobs_interrupted``.

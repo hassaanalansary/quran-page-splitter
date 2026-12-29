@@ -27,6 +27,8 @@ class PretendServices(ThreadingHTTPServer):
         self.pages_folder = pages_folder
         self.reports: list[dict[str, Any]] = []
         self.pdf_is_wanted = True
+        #: How many downloads of the PDF to end half way.
+        self.cut_downloads = 0
         #: Statuses to answer with before anything works, one for each request.
         self.failures: deque[int] = deque()
 
@@ -38,7 +40,15 @@ class PretendServicesHandler(BaseHTTPRequestHandler):
     server: PretendServices
 
     def do_GET(self) -> None:
-        self.send_answer(http.HTTPStatus.OK, self.server.pdf_path.read_bytes())
+        pdf = self.server.pdf_path.read_bytes()
+        if self.server.cut_downloads:
+            self.server.cut_downloads -= 1
+            self.send_response(http.HTTPStatus.OK)
+            self.send_header("Content-Length", str(len(pdf)))
+            self.end_headers()
+            self.wfile.write(pdf[: len(pdf) // 2])
+        else:
+            self.send_answer(http.HTTPStatus.OK, pdf)
 
     def do_PUT(self) -> None:
         image = self.read_body()

@@ -19,13 +19,18 @@ from api.services.jobs.runner_registry import load_job_runner
 logger = logging.getLogger(__name__)
 
 
-def execute_job(job_id: uuid.UUID, worker_name: str) -> None:
+def execute_job(
+    job_id: uuid.UUID, worker_name: str, *, errors_that_end_the_worker: tuple[type[Exception], ...] = ()
+) -> None:
     """Claim the job and run it.
 
     Does nothing when the claim fails: the job was cancelled while it waited, or it
     was dispatched twice and another worker has it. A runner that raises settles the
     job as ``error``, and so does a runner that returns without settling it: a poller
     must never wait for ever.
+
+    ``errors_that_end_the_worker`` are left alone: they are raised again and the job stays
+    as it is. Only for a worker that somebody replaces, which is a container.
     """
     job = claim_queued_job(job_id, worker_name)
     if job is None:
@@ -33,6 +38,8 @@ def execute_job(job_id: uuid.UUID, worker_name: str) -> None:
     try:
         run_the_job = load_job_runner(job.kind)
         run_the_job(job)
+    except errors_that_end_the_worker:
+        raise
     except Exception as error:  # a job must never take its worker down
         logger.exception("Job %s failed", job.id)
         record_job_outcome(job.id, ProcessJobStateChoices.ERROR, error=str(error) or error.__class__.__name__)

@@ -230,6 +230,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Page {page} is not in this mushaf.",
         "ar": "الصفحة {page} ليست في هذا المصحف.",
     },
+    "log_arrives_at_the_end": {
+        "en": "This run is working on a machine of its own. Its log arrives here when the run ends.",
+        "ar": "يعمل هذا التشغيل على جهاز مستقل، ويصل سجلّه إلى هنا عند انتهائه.",
+    },
     "log_not_found": {
         "en": "Log file not found.",
         "ar": "ملف السجل غير موجود.",

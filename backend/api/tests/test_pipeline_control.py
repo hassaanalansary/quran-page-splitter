@@ -82,6 +82,28 @@ class CancellationTests(SimpleTestCase):
         self.assertEqual(output["abort_at"]["page_index"], 2)
 
 
+class GoingOnTests(SimpleTestCase):
+    def test_a_batch_that_another_process_began_keeps_its_numbers(self):
+        """Pages 1 and 2 are done. Page 3 is still the third one: every other margin may be swapped."""
+        pipeline, processor = _pipeline({4: STATUS_LINE_COUNT_MISMATCH})
+        started: list[tuple[int, str]] = []
+        output = pipeline.run(
+            _pages(5)[2:],
+            filenames=[f"{n}.png" for n in range(1, 6)],
+            first_page_index=3,
+            on_page_start=lambda index, name: started.append((index, name)),
+        )
+
+        self.assertEqual(processor.seen, ["3.png", "4.png"])
+        self.assertEqual(started, [(3, "3.png"), (4, "4.png")])
+        self.assertEqual(output["abort_at"]["page_index"], 4)
+
+    def test_a_batch_with_every_page_done_completes_at_once(self):
+        pipeline, processor = _pipeline()
+        output = pipeline.run([], filenames=["1.png", "2.png"], first_page_index=3)
+        self.assertEqual((output["status"], processor.seen), ("completed", []))
+
+
 class LazyImageTests(SimpleTestCase):
     def test_pulls_one_page_at_a_time_and_stops_pulling_when_cancelled(self):
         rendered: list[str] = []

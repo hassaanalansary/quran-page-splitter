@@ -18,6 +18,8 @@ def download_pdf(pdf_url: str, pdf_sha256: str, pdf_path: Path) -> None:
     def write_to_disk(response: http.client.HTTPResponse) -> None:
         with pdf_path.open("wb") as pdf_file:
             shutil.copyfileobj(response, pdf_file, length=1024 * 1024)
+        if response.length:  # what is still missing: the connection was cut
+            raise http.client.IncompleteRead(b"", response.length)
 
     send_request("GET", pdf_url, read_response=write_to_disk)
     with pdf_path.open("rb") as pdf_file:

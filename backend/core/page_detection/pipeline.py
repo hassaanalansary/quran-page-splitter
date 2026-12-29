@@ -62,6 +62,8 @@ class Pipeline:
         should_cancel: Callable[[], bool] | None = None,
         on_page_start: Callable[[int, str], None] | None = None,
         on_page_done: Callable[[PageOutcome], None] | None = None,
+        tracker: QuranTracker | None = None,
+        first_page_index: int = 1,
     ) -> dict:
         """Process a batch of (raw_bytes, filename) pairs and return a result dict.
 
@@ -77,11 +79,17 @@ class Pipeline:
         ``should_cancel`` is polled once per page, *before* the next page is
         pulled: a cancelled run therefore never starts the render or the
         detection of the page it stops on, and the run settles as ``cancelled``.
+
+        ``first_page_index`` and ``tracker`` go on with a batch that another process
+        began: the first of its pages that is still to do (1-based), and the sura and aya
+        reached there. ``filenames`` is still the whole batch, because every other left
+        and right margin may be swapped, counted from its first page. ``images_data``
+        yields the pages still to do.
         """
         file_handler = setup_file_logging(log_path) if log_path else None
 
         cfg = self.export_config
-        tracker = QuranTracker(current_sura=cfg.start_sura, current_aya=cfg.start_aya)
+        tracker = tracker or QuranTracker(current_sura=cfg.start_sura, current_aya=cfg.start_aya)
 
         if filenames is None:
             images_data = list(images_data)
@@ -95,7 +103,7 @@ class Pipeline:
             "PIPELINE STARTED — Sura #%d, Aya %d, %d page(s)",
             tracker.current_sura,
             tracker.current_aya,
-            len(names),
+            len(names) - first_page_index + 1,
         )
 
         page_results: list[dict] = []
@@ -105,7 +113,7 @@ class Pipeline:
         abort_detail: dict | None = None
         cancel_detail: dict | None = None
 
-        for page_index, filename in enumerate(names, start=1):
+        for page_index, filename in enumerate(names[first_page_index - 1 :], start=first_page_index):
             if should_cancel is not None and should_cancel():
                 cancelled = True
                 cancel_detail = {"page_index": page_index, "filename": filename}

@@ -50,7 +50,7 @@ class _FilesystemIsolation:
 
     MEDIA_ROOT keeps uploads out of the working tree. LOG_DIR matters for a
     different reason: starting a run **prunes** the run-log directory down to
-    ``RUN_LOG_RETENTION`` (see ``services.run_logs.allocate``), so a test that
+    ``RUN_LOG_RETENTION`` (see ``services.run_logs.allocate_run_log``), so a test that
     drives a real run would otherwise delete the developer's own recent logs —
     quietly, and exactly the ones they had just been reading.
     """

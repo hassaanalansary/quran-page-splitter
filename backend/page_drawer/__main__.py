@@ -23,7 +23,7 @@ def main() -> None:
     try:
         draw_pages_of_pdf(task)
     except DrawingNoLongerWantedError:
-        logger.info("Nobody wants this PDF any more. Stopped.")
+        logger.info("Nobody wants these images from here any more. Stopped.")
     except UnusablePdfError as error:
         logger.error("This PDF cannot be drawn: %s", error.code)
         report_unusable_pdf(task.report_url, error.code)

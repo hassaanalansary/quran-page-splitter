@@ -14,9 +14,9 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from api.services import run_logs
 from api.services.files.stored_files import get_file_storage, save_stored_files
 from api.services.media_urls import build_media_url
+from api.services.run_logs import choose_log_retention
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ def store_debug_images_of_stop(stop: dict, *, written_under: Path, run_name: str
 def delete_old_debug_images(keep: int | None = None) -> int:
     """Delete the pictures of all but the newest ``keep`` runs that have any. Returns how
     many runs lost theirs. Pictures that cannot be deleted never fail the run that asked."""
-    keep = run_logs.retention(keep)
+    keep = choose_log_retention(keep)
     if keep < 0:
         return 0
     storage = get_file_storage()

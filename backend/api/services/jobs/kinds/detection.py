@@ -26,6 +26,7 @@ from api.services.jobs.admission import (
     refuse_if_user_has_too_many_jobs,
 )
 from api.services.jobs.cancellation import cancel_exports_of_mushaf, is_job_cancellation_requested
+from api.services.jobs.container_stop import leave_job_if_container_must_stop
 from api.services.jobs.creation import create_queued_job
 from api.services.jobs.dispatch import choose_long_job_runner, dispatch_job
 from api.services.jobs.fresh_connection import use_fresh_database_connection
@@ -72,7 +73,10 @@ def start_detection_job(
 
 def run_detection_job(job: ProcessJob) -> None:
     """Run the line engine over the job's mushaf with the job's ``params``, and settle
-    the job with the run's outcome."""
+    the job with the run's outcome.
+
+    A job that has a run already lost its container on the way. It goes on with that run,
+    from the next page."""
 
     def record_detection_progress(phase: str, current_page: int | None, pages_saved: int) -> None:
         record_job_progress(job.id, phase=phase, current_page=current_page, pages_saved=pages_saved)
@@ -83,6 +87,7 @@ def run_detection_job(job: ProcessJob) -> None:
         record_job_progress(job.id, run_id=run_id, log_url=log_url or "")
 
     def is_cancelled_before_next_page() -> bool:
+        leave_job_if_container_must_stop()
         use_fresh_database_connection()
         return is_job_cancellation_requested(job.id)
 
@@ -92,6 +97,7 @@ def run_detection_job(job: ProcessJob) -> None:
         should_cancel=is_cancelled_before_next_page,
         on_progress=record_detection_progress,
         on_run_started=record_run_started,
+        run_to_go_on_with=job.run,
     )
     record_job_outcome(
         job.id,

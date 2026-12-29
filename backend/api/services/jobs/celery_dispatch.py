@@ -15,7 +15,6 @@ from ninja.errors import HttpError
 from api import i18n
 from api.models import ProcessJobStateChoices
 from api.services.jobs.progress import record_job_outcome
-from api.tasks import run_job_task
 
 logger = logging.getLogger(__name__)
 
@@ -36,4 +35,7 @@ def send_job_to_celery(job_id: uuid.UUID) -> None:
     """Put the job's id on the queue. The task id is the job id, so a job is easy to
     find in the worker's log and in Flower. Raises ``kombu.exceptions.OperationalError``
     when the queue cannot be reached."""
+    # The tasks import the job system, so they are imported when they are needed.
+    from api.tasks import run_job_task
+
     run_job_task.apply_async(args=[str(job_id)], task_id=str(job_id))

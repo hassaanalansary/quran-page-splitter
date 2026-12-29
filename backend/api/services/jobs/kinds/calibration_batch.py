@@ -35,6 +35,7 @@ from api.services.jobs.admission import (
     refuse_if_user_has_too_many_jobs,
 )
 from api.services.jobs.cancellation import is_job_cancellation_requested
+from api.services.jobs.container_stop import leave_job_if_container_must_stop
 from api.services.jobs.creation import create_queued_job
 from api.services.jobs.dispatch import choose_long_job_runner, dispatch_job
 from api.services.jobs.fresh_connection import use_fresh_database_connection
@@ -90,12 +91,19 @@ def run_calibration_batch_job(job: ProcessJob) -> None:
     """Walk the job's page range, as the user who asked for it, and settle the job:
     ``completed`` at the end of the range, ``cancelled`` at the page where a cancel
     reached it. That page is ``stopped_on_page``: the first page the batch did not
-    finish."""
+    finish.
+
+    The report says which pages are done. So a batch whose container was lost goes on from
+    the next page, in a new one."""
     mushaf = job.mushaf
     refresh = bool(job.params["refresh"])
     report: Doc = dict(job.report or {})
+    pages_done = list_pages_done(report)
     cancelled = False
     for page_number in range(job.page_range_start, job.page_range_end + 1):
+        if page_number in pages_done:
+            continue
+        leave_job_if_container_must_stop()
         use_fresh_database_connection()
         # Settled under it means another job may hold the mushaf now: stop quietly.
         if is_job_settled(job.id):
@@ -118,6 +126,12 @@ def run_calibration_batch_job(job: ProcessJob) -> None:
         report=report,
         stopped_on_page=page_number if cancelled else None,
     )
+
+
+def list_pages_done(report: Doc) -> set[int]:
+    """The pages the batch has dealt with: processed, failed or left alone."""
+    skipped = [page for pages in report["skipped"].values() for page in pages]
+    return {*report["processed"], *(failed["page"] for failed in report["failed"]), *skipped}
 
 
 def process_batch_page(job: ProcessJob, page_number: int, expected_revision: int, reason: str, report: Doc) -> bool:

@@ -6,13 +6,13 @@ until a test claims it, as its container would.
 """
 
 import signal
-import threading
 import uuid
 from datetime import timedelta
 from unittest import mock
 
 import requests
 from django.core.management import call_command
+from django.db import OperationalError as DatabaseLostError
 from django.db import connection
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
@@ -23,12 +23,15 @@ from api.models import ProcessJob, ProcessJobKindChoices
 from api.services.jobs.admission import refuse_if_queue_is_full, refuse_if_user_has_too_many_jobs
 from api.services.jobs.claiming import claim_queued_job
 from api.services.jobs.container_jobs import name_container_worker
-from api.services.jobs.container_run import stop_job_on_sigterm
+from api.services.jobs.container_stop import StopRequest, leave_job_if_container_must_stop
 from api.services.jobs.dead_jobs import mark_dead_jobs_interrupted
 from api.services.jobs.dispatch import CELERY, CONTAINER, INLINE, choose_long_job_runner, dispatch_job
 from api.services.jobs.fresh_connection import use_fresh_database_connection
+from api.services.jobs.late_containers import give_late_jobs_to_celery
+from api.services.jobs.queries import find_active_job_of_mushaf
 from api.services.jobs.queue import count_jobs_ahead_in_queue, count_queued_jobs
 from api.services.jobs.worker_events import dispatch_long_queued_jobs_again
+from api.tasks import rescue_late_jobs_task
 from api.tests.helpers import (
     FakeJobRunners,
     MediaTestCase,
@@ -45,8 +48,11 @@ from api.tests.test_process_jobs import _add_templates, _mushaf, _params
 from quran.services import suras
 
 #: The call to the jobs Worker. Replaced in every test here.
-ASK_WORKER = "api.services.jobs.container_dispatch.requests.post"
+ASK_WORKER = "api.services.jobs_worker.requests.post"
+#: The message that looks after a late container.
+RESCUE = "api.tasks.rescue_late_jobs_task.apply_async"
 DISPATCH_LOG = "api.services.jobs.container_dispatch"
+LATE_LOG = "api.services.jobs.late_containers"
 
 
 def answer(status: int) -> requests.Response:
@@ -85,7 +91,7 @@ class ContainerJobsTestCase(FakeJobRunners, MediaTransactionTestCase):
 
     def setUp(self):
         super().setUp()
-        for name, target in (("ask_worker", ASK_WORKER), ("publish", PUBLISH)):
+        for name, target in (("ask_worker", ASK_WORKER), ("publish", PUBLISH), ("rescue", RESCUE)):
             patch = mock.patch(target)
             setattr(self, name, patch.start())
             self.addCleanup(patch.stop)
@@ -208,25 +214,70 @@ class ContainerLimitTests(ContainerJobsTestCase):
         refuse_if_queue_is_full(CONTAINER)
 
 
-@override_settings(JOB_QUEUE_TIMEOUT_SECONDS=600)
-class LostContainerTests(ContainerJobsTestCase):
-    def test_a_job_whose_container_never_started_is_interrupted(self):
-        starting = self.start("A", waited_seconds=20)
-        lost = self.start("B", waited_seconds=700)
+@override_settings(JOB_QUEUE_TIMEOUT_SECONDS=600, CONTAINER_START_TIMEOUT_SECONDS=30)
+class LateContainerTests(ContainerJobsTestCase):
+    """A container that did not claim its job after 30 seconds is given up."""
 
-        with self.assertLogs("api.services.jobs.dead_jobs", level="WARNING"):
-            self.assertEqual(mark_dead_jobs_interrupted(), 1)
+    def start_and_wait(self, name: str, seconds: int, **options) -> ProcessJob:
+        job = self.start(name, waited_seconds=seconds, **options)
+        ProcessJob.objects.filter(pk=job.pk, runs_in_container=True).update(
+            dispatched_at=timezone.now() - timedelta(seconds=seconds)
+        )
+        return job
 
-        lost.refresh_from_db()
-        starting.refresh_from_db()
-        self.assertEqual((lost.state, lost.error), ("interrupted", "This job's container did not start."))
-        self.assertEqual(starting.state, "queued")
+    def test_somebody_looks_after_it_when_the_time_is_up(self):
+        self.start("A")
+        self.rescue.assert_called_once_with(countdown=31)
+
+    def test_a_job_goes_on_when_nobody_can_look_after_it(self):
+        self.rescue.side_effect = OperationalError("no redis")
+        with self.assertLogs(LATE_LOG, level="ERROR"):
+            self.assertEqual(self.start("A").state, "queued")
+
+    def test_celery_takes_the_late_job_only(self):
+        self.start_and_wait("A", 20)
+        late = self.start_and_wait("B", 40)
+        with self.assertLogs(LATE_LOG, level="WARNING"):
+            rescue_late_jobs_task()
+        late.refresh_from_db()
+        self.assertEqual((late.state, late.runs_in_container), ("queued", False))
+        self.publish.assert_called_once_with(args=[str(late.id)], task_id=str(late.id))
+
+    def test_a_poll_does_it_too(self):
+        late = self.start_and_wait("A", 40)
+        with self.assertLogs(LATE_LOG, level="WARNING"):
+            found = find_active_job_of_mushaf(late.mushaf_id)
+        self.assertEqual((found.state, found.runs_in_container), ("queued", False))
+
+    def test_a_container_that_comes_after_all_finds_nothing_to_do(self):
+        late = self.start_and_wait("A", 40)
+        with self.assertLogs(LATE_LOG, level="WARNING"):
+            give_late_jobs_to_celery()
+        self.assertIsNotNone(claim_queued_job(late.id, "celery@droplet"))
+        self.assertIsNone(claim_queued_job(late.id, name_container_worker(late.id)))
+
+    def test_a_job_that_cannot_be_sent_is_tried_again_later(self):
+        late = self.start_and_wait("A", 40)
+        self.publish.side_effect = OperationalError("no redis")
+        with self.assertLogs(LATE_LOG, level="ERROR"):
+            self.assertEqual(give_late_jobs_to_celery(), 0)
+        late.refresh_from_db()
+        self.assertEqual((late.state, late.runs_in_container), ("queued", True))
+
+    def test_the_time_it_waited_for_its_container_is_not_held_against_it(self):
+        """This server has a free slot, but the job was only just given to it."""
+        late = self.start_and_wait("A", 700)
+        with self.assertLogs(LATE_LOG, level="WARNING"):
+            give_late_jobs_to_celery()
+        self.assertEqual(mark_dead_jobs_interrupted(), 0)
+        late.refresh_from_db()
+        self.assertEqual(late.state, "queued")
 
     def test_a_running_container_takes_no_slot_of_this_server(self):
         """The one slot here is free, so a job that waited this long for it was lost."""
-        running = self.start("A", waited_seconds=700)
+        running = self.start_and_wait("A", 700)
         claim_queued_job(running.id, name_container_worker(running.id))
-        lost = self.start("B", waited_seconds=700, job_runner=CELERY)
+        lost = self.start_and_wait("B", 700, job_runner=CELERY)
 
         with self.assertLogs("api.services.jobs.dead_jobs", level="WARNING"):
             mark_dead_jobs_interrupted()
@@ -235,7 +286,7 @@ class LostContainerTests(ContainerJobsTestCase):
         running.refresh_from_db()
         self.assertEqual((lost.state, running.state), ("interrupted", "running"))
 
-    def test_a_starting_celery_worker_leaves_container_jobs_alone(self):
+    def test_a_starting_celery_worker_leaves_a_job_to_its_container(self):
         self.start("A", waited_seconds=300)
         self.assertEqual(dispatch_long_queued_jobs_again(), 0)
         self.publish.assert_not_called()
@@ -262,22 +313,36 @@ class RunJobCommandTests(ContainerJobsTestCase):
         job.refresh_from_db()
         self.assertEqual((job.state, job.claimed_by_worker), ("cancelled", ""))
 
-    def test_a_stopped_container_asks_its_job_to_stop_at_the_next_page(self):
-        mine, theirs = self.start("A"), self.start("B")
-        for job in (mine, theirs):
-            claim_queued_job(job.id, name_container_worker(job.id))
-        stop_job_on_sigterm(name_container_worker(mine.id))
+    def test_a_stopped_container_leaves_its_job_as_it_is(self):
+        self.addCleanup(setattr, StopRequest, "was_received", False)
+        job = self.start("A")
 
-        with self.assertLogs("api.services.jobs.worker_events", level="WARNING"):
+        def be_stopped_between_two_pages(job: ProcessJob) -> None:
             signal.raise_signal(signal.SIGTERM)
-            for thread in threading.enumerate():
-                if thread is not threading.current_thread() and not thread.daemon:
-                    thread.join(timeout=10)
+            leave_job_if_container_must_stop()
 
-        mine.refresh_from_db()
-        theirs.refresh_from_db()
-        self.assertEqual((mine.state, mine.cancel_requested), ("running", True))
-        self.assertFalse(theirs.cancel_requested)
+        self.runner_of_mushaf[job.mushaf_id] = be_stopped_between_two_pages
+        with self.assertLogs("api.services.jobs.container_stop", "WARNING"), self.assertRaises(SystemExit) as end:
+            call_command("run_job", str(job.id))
+
+        job.refresh_from_db()
+        self.assertEqual((end.exception.code, job.state, job.cancel_requested), (75, "running", False))
+
+    def test_a_lost_database_ends_the_container_and_not_the_job(self):
+        job = self.start("A")
+        self.runner_of_mushaf[job.mushaf_id] = mock.Mock(side_effect=DatabaseLostError("the tunnel dropped"))
+        with self.assertRaises(DatabaseLostError):
+            call_command("run_job", str(job.id))
+        job.refresh_from_db()
+        self.assertEqual(job.state, "running")
+
+    def test_any_other_error_is_the_jobs_own(self):
+        job = self.start("A")
+        self.runner_of_mushaf[job.mushaf_id] = mock.Mock(side_effect=ValueError("a bad template"))
+        with self.assertLogs("api.services.jobs.execution", "ERROR"):
+            call_command("run_job", str(job.id))
+        job.refresh_from_db()
+        self.assertEqual(job.state, "error")
 
 
 @override_settings(
@@ -305,7 +370,11 @@ class ContainerEndpointTests(MediaTransactionTestCase):
         return job
 
     def test_detection_goes_to_a_container(self):
-        with mock.patch(ASK_WORKER, return_value=answer(202)) as ask_worker, mock.patch(PUBLISH) as publish:
+        with (
+            mock.patch(ASK_WORKER, return_value=answer(202)) as ask_worker,
+            mock.patch(PUBLISH) as publish,
+            mock.patch(RESCUE),
+        ):
             first, second = self.process_new_mushaf(), self.process_new_mushaf()
         self.assertEqual((first["state"], first["queue_position"], second["queue_position"]), ("queued", 0, 0))
         self.assertEqual(ask_worker.call_count, 2)

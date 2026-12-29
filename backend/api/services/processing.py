@@ -30,9 +30,20 @@ from PIL import Image
 
 from api import i18n, validators
 from api.models import ActivityTypeChoices, Mushaf, Page, ProcessingRun, RunStatusChoices, Template
-from api.services import activity, coordinates, run_logs
+from api.services import activity, coordinates
 from api.services.page_images.open_images import OpenPageImages, open_page_images
 from api.services.run_debug_images import delete_old_debug_images, store_debug_images_of_stop
+from api.services.run_logs import (
+    CHUNK_BYTES,
+    allocate_run_log,
+    attach_run_log,
+    detach_run_log,
+    find_run_log,
+    locate_run_log,
+    read_log_tail,
+)
+from api.services.run_position import find_position_of_run
+from api.services.stored_run_logs import fetch_log_to_go_on_with, find_stored_log, store_run_log
 from core import pdf
 from core.imaging import IgnoreRect
 from core.page_detection import (
@@ -72,8 +83,13 @@ def process(
     should_cancel: Callable[[], bool] | None = None,
     on_progress: ProgressHook | None = None,
     on_run_started: Callable[[uuid.UUID, str], None] | None = None,
+    run_to_go_on_with: ProcessingRun | None = None,
 ) -> dict:
-    """Render + detect a logical page range, persist rows, and log a run."""
+    """Render + detect a logical page range, persist rows, and log a run.
+
+    ``run_to_go_on_with`` is a run of this same range whose container was lost on the way.
+    Its stored pages are kept, and it goes on from the next one (``run_position``).
+    """
     sura_template, aya_template = preflight(mushaf, page_range_start, page_range_end)
 
     crop_cfg, det_cfg, proc_cfg = init_configs(
@@ -115,7 +131,6 @@ def process(
         Page.objects.filter(mushaf=mushaf, page_number__in=page_numbers).values_list("page_number", "source_pdf_page")
     )
 
-    log_rel, log_path = run_logs.allocate()
     delete_old_debug_images()
 
     settings_used = {
@@ -133,19 +148,17 @@ def process(
     }
 
     mark_stale_runs_interrupted(mushaf)
-    run = ProcessingRun.objects.create(
-        mushaf=mushaf,
-        settings=settings_used,
-        page_range_start=page_range_start,
-        page_range_end=page_range_end,
-        status=RunStatusChoices.RUNNING,
-        log_path=log_rel,
-    )
+    if run_to_go_on_with is None:
+        run = create_run(mushaf, settings_used, page_range_start, page_range_end)
+    else:
+        run = reopen_run(run_to_go_on_with)
+    position = find_position_of_run(run)
+    log_path = locate_run_log(run.log_path)
     log_url = f"/api/mushafs/{mushaf.id}/runs/{run.id}/log"
     if on_run_started is not None:
         on_run_started(run.id, log_url)
 
-    saved = 0
+    saved = position.pages_saved
 
     def report(phase: str, current_page: int | None) -> None:
         if on_progress is not None:
@@ -164,7 +177,7 @@ def process(
         saved += 1
         report("saving", page_number)
 
-    handler = run_logs.attach(log_path)
+    handler = attach_run_log(log_path, append=run_to_go_on_with is not None)
     try:
         with (
             tempfile.TemporaryDirectory(prefix="satr-detection-") as folder,
@@ -179,13 +192,16 @@ def process(
                 results_dir=Path(folder),
                 sura_header_locator=sura_header_locator,
             )
-            images = load_pages_one_by_one(page_images, mushaf.first_quran_pdf_page, page_numbers, overrides, report)
+            pages_to_do = page_numbers[position.next_page_index - 1 :]
+            images = load_pages_one_by_one(page_images, mushaf.first_quran_pdf_page, pages_to_do, overrides, report)
             output = pipeline.run(
                 images,
                 filenames=filenames,
                 should_cancel=should_cancel,
                 on_page_start=lambda index, _name: report("detecting", page_range_start + index - 1),
                 on_page_done=persist,
+                tracker=position.tracker,
+                first_page_index=position.next_page_index,
             )
             if isinstance(output.get("abort_at"), dict):
                 store_debug_images_of_stop(output["abort_at"], written_under=Path(folder), run_name=log_path.stem)
@@ -193,7 +209,8 @@ def process(
         ProcessingRun.objects.filter(id=run.id).update(status=RunStatusChoices.ERROR)
         raise
     finally:
-        run_logs.detach(handler)
+        detach_run_log(handler)
+        store_run_log(run.log_path, log_path)
 
     abort_at = output.get("abort_at")
     cancel_at = output.get("cancel_at")
@@ -250,6 +267,38 @@ def process(
     }
 
 
+def create_run(mushaf: Mushaf, settings_used: dict, first_page: int, last_page: int) -> ProcessingRun:
+    """The run's row, and the name of its log. Made before the first page, so that each page
+    can be stored as a page of this run."""
+    return ProcessingRun.objects.create(
+        mushaf=mushaf,
+        settings=settings_used,
+        page_range_start=first_page,
+        page_range_end=last_page,
+        status=RunStatusChoices.RUNNING,
+        log_path=allocate_run_log(),
+    )
+
+
+def reopen_run(run: ProcessingRun) -> ProcessingRun:
+    """Go on with a run whose container was lost, and with its log."""
+    if run.log_path:
+        fetch_log_to_go_on_with(run.log_path, locate_run_log(run.log_path))
+    else:  # deleted as an old one in the meantime
+        run.log_path = allocate_run_log()
+    run.status = RunStatusChoices.RUNNING
+    run.save(update_fields=["status", "log_path", "updated_at"])
+    return run
+
+
+def close_run_of_lost_container(run: ProcessingRun, status: str) -> None:
+    """What ``process`` does at its end, for a run that no container will finish: number
+    the pages it stored, and say how it ended."""
+    if run.pages.exists():
+        coordinates.renumber_mushaf(run.mushaf)
+    ProcessingRun.objects.filter(pk=run.pk).update(status=status)
+
+
 def preflight(mushaf: Mushaf, page_range_start: int, page_range_end: int) -> tuple[Template, Template]:
     """Everything that must be checked while the caller can still be told.
 
@@ -280,16 +329,6 @@ def load_pages_one_by_one(
         report("rendering", n)
         pdf_index = pdf.logical_to_pdf_index(first_quran_pdf_page, n, overrides.get(n))
         yield page_images.load(pdf_index), f"{n}.png"
-
-
-def prune_run_logs(runs_dir: Path, keep: int | None = None) -> int:
-    """Keep the newest ``keep`` run logs under *runs_dir*; delete the rest.
-
-    Both engines mint from the same directory, so the sweep itself lives in
-    ``services.run_logs`` and clears the pointer on whichever table held it. This
-    is the name detection has always called it by.
-    """
-    return run_logs.prune(runs_dir, keep)
 
 
 def mark_stale_runs_interrupted(mushaf: Mushaf) -> int:
@@ -367,27 +406,27 @@ def build_ignore_rect(data: dict) -> IgnoreRect | None:
     return IgnoreRect(x=data["x"], y=data["y"], w=data["w"], h=data["h"])
 
 
-#: Bytes served per tail request. A poll never returns an unbounded blob; a
-#: viewer opened on a long finished run simply catches up over a few polls.
-RUN_LOG_CHUNK_BYTES = run_logs.CHUNK_BYTES
-
-
 def read_run_log_tail(
     mushaf: Mushaf,
     run_id: uuid.UUID,
     offset: int = 0,
-    limit: int = RUN_LOG_CHUNK_BYTES,
+    limit: int = CHUNK_BYTES,
 ) -> dict:
     """Read a run log forward from ``offset``, for a client that polls as it grows."""
-    return run_logs.tail(run_log_file(mushaf, run_id), offset, limit)
+    return read_log_tail(find_log_of_run(mushaf, run_id), offset, limit)
 
 
-def run_log_file(mushaf: Mushaf, run_id: uuid.UUID) -> Path:
-    """Validated filesystem path to a run's detailed log (404 if missing/foreign)."""
-    log_rel = mushaf.processing_runs.filter(id=run_id).values_list("log_path", flat=True).first()
-    if not log_rel:
+def find_log_of_run(mushaf: Mushaf, run_id: uuid.UUID) -> Path:
+    """The run's detailed log on this machine. 404 if the run is not this mushaf's, if its
+    log is gone, and while the run's job is still working in a container: the log arrives
+    here when it ends (``stored_run_logs``)."""
+    run = mushaf.processing_runs.filter(id=run_id).only("log_path").first()
+    if run is None or not run.log_path:
         raise HttpError(404, i18n.t("run_no_log"))
-    path = run_logs.resolve(log_rel)
+    path = find_run_log(run.log_path)
+    if path is None and run.jobs.filter(ended_at__isnull=True).exists():
+        raise HttpError(404, i18n.t("log_arrives_at_the_end"))
+    path = path or find_stored_log(run.log_path)
     if path is None:
         raise HttpError(404, i18n.t("log_not_found"))
     return path

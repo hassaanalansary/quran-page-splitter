@@ -14,8 +14,8 @@ from django.test import TestCase
 
 from api.models import ProcessingRun
 from api.services.files.stored_files import get_file_storage, read_stored_file, save_stored_file
-from api.services.processing import prune_run_logs
 from api.services.run_debug_images import delete_old_debug_images, store_debug_images_of_stop
+from api.services.run_logs import delete_old_run_logs
 from api.tests.helpers import MediaTestCase, bare_mushaf
 from config.storages.disk import DiskStorage
 
@@ -84,7 +84,7 @@ class PruneRunLogsTests(TestCase):
                     )
                 )
 
-            removed = prune_run_logs(runs_dir, keep=1)
+            removed = delete_old_run_logs(runs_dir, keep=1)
 
             self.assertEqual(removed, 2)
             self.assertEqual([p.name for p in runs_dir.glob("*.log")], ["run2.log"])
