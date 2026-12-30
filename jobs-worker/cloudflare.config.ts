@@ -2,12 +2,17 @@ import { bindings, defineConfig, defineContainer, exports } from "cf/config";
 
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
+// Containers of this kind don't take over the Worker's `observability`. Without it here, nothing
+// asks Cloudflare to keep what a container prints.
+const KEEP_LOGS = { enabled: true };
+
 // Both images are built from the repository's root, as docker-compose.production.yml does.
 const REPOSITORY = "..";
 
 /** Django itself, the image of the droplet. One container runs one long job. */
 const jobContainer = defineContainer({
   name: "satr-jobs",
+  observability: KEEP_LOGS,
   // The Durable Object picks the image and the size each time it starts a container.
   schedulingPolicy: "durable-object",
   images: {
@@ -18,6 +23,7 @@ const jobContainer = defineContainer({
 /** The small image without Django. One container draws the pages of one PDF. */
 const drawingContainer = defineContainer({
   name: "satr-page-drawer",
+  observability: KEEP_LOGS,
   schedulingPolicy: "durable-object",
   images: {
     pageDrawer: { dockerfile: "../compose/production/page-drawer/Dockerfile", buildContext: REPOSITORY },
