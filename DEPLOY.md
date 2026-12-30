@@ -528,6 +528,6 @@ The images were built and the stack was started in the cloud, on Linux, without 
 - **A real mushaf.** Uploading a PDF of real size through Traefik and nginx, and a whole-mushaf run in the worker.
 - **A deploy over a running stack**, with a job in flight.
 - **Email and Google sign-in** from the production domain.
-- **Jobs in containers.** The Worker ran on a developer's machine with real containers and a stand-in for Django. A whole job, from the Worker through the tunnel to the database and R2, has not run yet: [step 7](#7-one-page-by-hand) is its first test.
+- **Jobs in containers.** Ayat ran in a container on 2026-12-30, from the Worker through the tunnel to the database and R2. A word batch, an export, the page drawing and a whole mushaf have not been tried there yet.
 
 [docs/CELERY_DOCKER_HANDOFF.md](docs/CELERY_DOCKER_HANDOFF.md) lists what was checked, and how.

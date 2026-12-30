@@ -7,10 +7,10 @@ what was not is in [section 15](#15-checked-and-not-checked).
 |---|---|
 | 1. Test the database link | **Passed** on 2026-12-26, with link A (Tunnel + Access). The numbers are in [section 10](#10-the-database-link) |
 | 2. Export as a job, with copies | **Deployed.** Runs on Celery, on the droplet |
-| 3. Containers, the Django side | **Deployed**, switched off (`LONG_JOB_RUNNER` is empty) |
+| 3. Containers, the Django side | **Live** since 2026-12-30 (`LONG_JOB_RUNNER=container`) |
 | R2: every file in the bucket ([section 9](#9-files)) | **Live** since 2026-12-29 |
-| 4. The Worker, the tunnel, the page drawer | **Built** on 2026-12-29, not deployed yet. The steps: [DEPLOY.md](../DEPLOY.md#jobs-in-containers) |
-| 5. The rollout | Not started |
+| 4. The Worker, the tunnel, the page drawer | **Deployed** on 2026-12-30. The steps: [DEPLOY.md](../DEPLOY.md#jobs-in-containers) |
+| 5. The rollout | **Started.** An ayat job ran in a container on 2026-12-30. Still to try: the page drawing, a word batch, an export |
 
 ---
 
