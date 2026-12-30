@@ -432,6 +432,11 @@ restarts a container, and with no drop, reconnecting was never tried.
 **Watch the distance.** 40 queries a page at 28 ms each adds 1.1 s a page, or about 11
 minutes to a word batch of 604 pages.
 
+**What the first long run showed,** on 2026-12-30: ayat processing took about 2.7 s a page, with
+the CPU at 23%. One page sent 45 statements, 30 of them to store 15 lines one by one. The lines
+now go in one INSERT and their segments in another, so a page sends 17. The numbering at the end
+of a run still goes page by page: 3 reads for every page of the mushaf, and up to 2 writes.
+
 ---
 
 ## 11. Secrets and Cloudflare setup

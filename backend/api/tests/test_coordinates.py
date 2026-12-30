@@ -1,6 +1,8 @@
 """Tests for api.services.coordinates (engine coordinate dict -> DB rows)."""
 
+from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 
 from api.models import Line, Mushaf, ProcessingRun, Segment
 from api.services import coordinates
@@ -139,6 +141,21 @@ class WriteCoordsToPageTests(TestCase):
         self.assertEqual(page.lines.count(), 1)
         self.assertEqual(Line.objects.filter(page=page).count(), 1)
         self.assertEqual(Segment.objects.filter(line__page=page).count(), 0)
+
+    def test_more_lines_do_not_take_more_statements(self):
+        """Through the tunnel of a container every statement costs about 28 ms."""
+        text_line = _coord_page()["lines"][2]
+        short, long = (
+            {"lines": [{**text_line, "line_number": number} for number in range(1, count + 1)]} for count in (2, 15)
+        )
+        self._write(short)
+        statements = []
+        for coord_page in (short, long, long):
+            with CaptureQueriesContext(connection) as captured:
+                page = self._write(coord_page)
+            statements.append(len(captured))
+        self.assertEqual(len(set(statements)), 1, statements)
+        self.assertEqual((page.lines.count(), Segment.objects.filter(line__page=page).count()), (15, 30))
 
 
 class LineBandTests(SimpleTestCase):

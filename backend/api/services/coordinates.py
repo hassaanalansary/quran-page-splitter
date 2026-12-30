@@ -38,6 +38,18 @@ def write_coords_to_page(*, mushaf: Mushaf, page_number: int, run: ProcessingRun
     """Persist one engine coordinate page into Page + Line + Segment rows.
 
     Replaces any existing rows for that logical page (reprocessing overwrites it).
+
+    Writes *structure only*: ``Line.sura`` and ``Segment.aya_number`` are deliberately
+    left null. Detection finds where the lines and the separators are; it does not get
+    to decide the numbering, because it only ever sees the page range of its own run and
+    numbers that range from that run's own seed. Two runs over different ranges then
+    disagree, which is how a third of one mushaf's segments ended up contradicting the
+    rest of it. ``renumber_mushaf`` fills both columns from a single forward walk once the
+    run finishes. Until it does they stay null — visibly missing rather than quietly
+    wrong, which is the whole point of not writing a guess here.
+
+    All the page's lines go in one INSERT and all its segments in another. A container
+    reaches the database through a tunnel, where every statement costs about 28 ms.
     """
     crop = coord_page.get("crop_box")
     # Machine output is unreviewed; (re)processing clears any prior review flag, and
@@ -58,44 +70,29 @@ def write_coords_to_page(*, mushaf: Mushaf, page_number: int, run: ProcessingRun
         }
     page, _ = Page.objects.update_or_create(mushaf=mushaf, page_number=page_number, defaults=defaults)
     page.lines.all().delete()
+
+    lines: list[Line] = []
+    segments: list[Segment] = []
     for line_data in coord_page.get("lines", []):
-        _write_engine_line(page, line_data)
-    return page
-
-
-def _write_engine_line(page: Page, line_data: dict) -> None:
-    """Write one engine line as *structure only*.
-
-    ``sura`` and ``aya_number`` are deliberately left null. Detection finds where
-    the lines and the separators are; it does not get to decide the numbering,
-    because it only ever sees the page range of its own run and numbers that range
-    from that run's own seed. Two runs over different ranges then disagree, which
-    is how a third of one mushaf's segments ended up contradicting the rest of it.
-
-    ``renumber_mushaf`` fills both columns from a single forward walk once the run
-    finishes. Until it does they stay null — visibly missing rather than quietly
-    wrong, which is the whole point of not writing a guess here.
-    """
-    engine_type = line_data["type"]
-    bbox = line_data["line_bbox"]
-    line = Line.objects.create(
-        page=page,
-        line_number=line_data["line_number"],
-        type=_ENGINE_TO_DB_TYPE[engine_type],
-        sura_id=None,
-        bbox_x=bbox["x"],
-        bbox_y=bbox["y"],
-        bbox_w=bbox["w"],
-        bbox_h=bbox["h"],
-        # Detection's box is the band, and the cut until Finalize trims or pads it.
-        band_y=bbox["y"],
-        band_h=bbox["h"],
-    )
-    if engine_type == "text":
-        Segment.objects.bulk_create(
-            [
+        bbox = line_data["line_bbox"]
+        line = Line(
+            page=page,
+            line_number=line_data["line_number"],
+            type=_ENGINE_TO_DB_TYPE[line_data["type"]],
+            sura_id=None,
+            bbox_x=bbox["x"],
+            bbox_y=bbox["y"],
+            bbox_w=bbox["w"],
+            bbox_h=bbox["h"],
+            # Detection's box is the band, and the cut until Finalize trims or pads it.
+            band_y=bbox["y"],
+            band_h=bbox["h"],
+        )
+        lines.append(line)
+        if line_data["type"] == "text":
+            segments += [
                 Segment(
-                    line=line,
+                    line=line,  # not saved yet, but its id is a UUID that it has already
                     segment_order=index,
                     bbox_x=segment["bbox"]["x"],
                     bbox_w=segment["bbox"]["w"],
@@ -104,7 +101,9 @@ def _write_engine_line(page: Page, line_data: dict) -> None:
                 )
                 for index, segment in enumerate(line_data.get("segments", []), start=1)
             ]
-        )
+    Line.objects.bulk_create(lines)
+    Segment.objects.bulk_create(segments)
+    return page
 
 
 # ---------------------------------------------------------------------------

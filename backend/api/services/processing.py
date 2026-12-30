@@ -222,7 +222,7 @@ def process(
         if isinstance(detail, dict) and detail.get("page_index") is not None:
             stopped_on = page_range_start + detail["page_index"] - 1
 
-    # Detection wrote structure with null sura/aya (see coordinates._write_engine_line).
+    # Detection wrote structure with null sura/aya (see coordinates.write_coords_to_page).
     # One forward walk over the whole mushaf turns that into numbering — the whole
     # mushaf and not just this run's range, because a run that adds or drops an aya
     # shifts every page after it. Runs that saved nothing leave the rows untouched.
