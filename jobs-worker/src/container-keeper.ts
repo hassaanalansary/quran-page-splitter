@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
-import { askDjangoWhetherToStartAgain } from "./django.ts";
+import { askDjangoWhetherContainerWorks, askDjangoWhetherToStartAgain } from "./django.ts";
 
 /** What a container is for. It starts with the id that Django gave the job or the drawing. */
 export interface Task {
@@ -13,15 +13,17 @@ interface Ending {
   at: number;
 }
 
-/** How long a container may live while its object is asleep. Six hours is the most Cloudflare
- *  allows. Without it the container is stopped within minutes. */
+/** This is not about a container that does nothing: `stopContainerThatHangs` is. "Inactive"
+ *  is what Cloudflare calls this object while nobody sends it a request, which is all the time
+ *  that its container works. So a job of two hours needs more than two hours here. Six are the
+ *  most that Cloudflare allows. A container that is done ends by itself, at once. */
 const INACTIVITY_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 
-/** How old a container may get. No job takes this long, so it hangs, and it costs money. */
+/** How old a container may get, even one that works. No job takes this long. */
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
-/** An object may be restarted at any time, and then it no longer watches its container. So it
- *  looks again every minute. */
+/** How often this object looks after its container: whether it still runs, because nobody
+ *  hears of an end while the object is restarted, and whether anything moves in it. */
 const LOOK_AGAIN_MS = 60 * 1000;
 const ASK_DJANGO_AGAIN_MS = 10 * 1000;
 
@@ -85,7 +87,8 @@ export abstract class ContainerKeeper<T extends Task> extends DurableObject<Env>
   }
 
   async alarm(): Promise<void> {
-    if (!(await this.ctx.storage.get("task"))) {
+    const task = await this.ctx.storage.get<T>("task");
+    if (!task) {
       return;
     }
     // The next one first, so that whatever happens below, somebody looks again.
@@ -94,9 +97,30 @@ export abstract class ContainerKeeper<T extends Task> extends DurableObject<Env>
       await this.settleEnding();
     } else if (!this.container.running) {
       await this.noteEnding("it was found stopped");
-    } else if (Date.now() - ((await this.ctx.storage.get<number>("startedAt")) ?? 0) > MAX_AGE_MS) {
-      console.error(`${this.kind}: a container is six hours old. Stopping it.`);
+    } else {
+      await this.stopContainerThatHangs(task);
+    }
+  }
+
+  /** A container is paid for until it ends, also when nothing moves in it. */
+  private async stopContainerThatHangs(task: T): Promise<void> {
+    const startedAt = (await this.ctx.storage.get<number>("startedAt")) ?? 0;
+    if (Date.now() - startedAt <= MAX_AGE_MS && (await this.isAtWork(task))) {
+      return;
+    }
+    // While Django was asked, the container may have ended, and another one may be here.
+    if (this.container.running && (await this.ctx.storage.get("startedAt")) === startedAt) {
+      console.error(`${this.kind}/${task.id}: nothing moves in its container. Stopping it.`);
       await this.container.destroy(); // `watchContainer` notes the ending
+    }
+  }
+
+  private async isAtWork(task: T): Promise<boolean> {
+    try {
+      return await askDjangoWhetherContainerWorks(this.env, this.kind, task.id);
+    } catch (error) {
+      console.error(`${this.kind}/${task.id}: ${String(error)}`);
+      return true; // Nobody knows. It is asked again in a minute.
     }
   }
 

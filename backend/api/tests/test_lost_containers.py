@@ -22,6 +22,7 @@ from api.services.files.stored_files import get_file_storage
 from api.services.jobs.claiming import claim_queued_job
 from api.services.jobs.container_jobs import name_container_worker
 from api.services.jobs.container_stop import StopRequest
+from api.services.jobs.dead_jobs import mark_dead_jobs_interrupted
 from api.services.jobs.kinds.calibration_batch import run_calibration_batch_job
 from api.services.jobs.kinds.detection import start_detection_job
 from api.services.page_images.drawing import is_being_drawn
@@ -50,6 +51,49 @@ def tell_django(path: str, body: dict, *, token: str = TOKEN):
     return Client(enforce_csrf_checks=True).post(
         f"/api/containers/{path}", data=json.dumps(body), content_type="application/json", headers=headers
     )
+
+
+def ask_django_if_at_work(kind: str, task_id: uuid.UUID, *, token: str = TOKEN) -> bool | None:
+    """The Worker's question about each container, once a minute. None: it was not answered."""
+    response = Client().get(f"/api/containers/{kind}/{task_id}/at-work", headers={"Authorization": f"Bearer {token}"})
+    return response.json()["at_work"] if response.status_code == 200 else None
+
+
+@override_settings(CONTAINER_SILENCE_TIMEOUT_SECONDS=180, JOB_HEARTBEAT_TIMEOUT_SECONDS=300)
+class SilentContainerTests(ContainerJobsTestCase):
+    """A container that hangs is stopped, and not paid for until its six hours are over."""
+
+    def is_at_work(self, job: ProcessJob, *, silent_for: int = 0, **fields) -> bool | None:
+        last_sign = timezone.now() - timedelta(seconds=silent_for)
+        ProcessJob.objects.filter(pk=job.pk).update(heartbeat_at=last_sign, dispatched_at=last_sign, **fields)
+        return ask_django_if_at_work("jobs", job.id)
+
+    def test_a_container_works_as_long_as_its_job_moves(self):
+        job = self.start("A")
+        self.assertTrue(self.is_at_work(job))  # it is starting
+        claim_queued_job(job.id, name_container_worker(job.id))
+        self.assertTrue(self.is_at_work(job, silent_for=170))
+        self.assertFalse(self.is_at_work(job, silent_for=190))
+
+    def test_a_container_whose_job_is_not_its_own_any_more_is_not_at_work(self):
+        job = self.start("A")
+        self.assertFalse(self.is_at_work(job, runs_in_container=False))  # given to Celery
+        self.assertFalse(self.is_at_work(job, state="running", claimed_by_worker="celery@droplet"))
+        self.assertFalse(ask_django_if_at_work("jobs", uuid.uuid4()))
+
+    def test_a_job_whose_container_hangs_goes_on_in_another(self):
+        """The Worker looks once a minute, so it may find out after 4 minutes. That is still
+        before anybody calls the job interrupted."""
+        job = self.start("A")
+        claim_queued_job(job.id, name_container_worker(job.id))
+        self.assertFalse(self.is_at_work(job, silent_for=240))
+        mark_dead_jobs_interrupted()
+        with self.assertLogs("api.services.jobs.container_endings", "WARNING"):
+            self.assertTrue(tell_django(f"jobs/{job.id}/ended", {"failures": 1}).json()["start_again"])
+        self.assertTrue(ask_django_if_at_work("jobs", job.id))
+
+    def test_only_the_worker_may_ask(self):
+        self.assertIsNone(ask_django_if_at_work("jobs", self.start("A").id, token="wrong"))
 
 
 class LostContainerTests(ContainerJobsTestCase):
@@ -441,6 +485,15 @@ class ContainerDrawingTests(RemoteFilesMixin, MediaTransactionTestCase):
             ]
         self.assertEqual(answers, [True, True, False])
         self.draw_here.assert_called_once()
+
+    def test_a_drawing_that_hangs_or_is_somebody_elses_is_not_at_work(self):
+        drawing_id = self.start_drawing()
+        self.be_silent(170)
+        self.assertTrue(ask_django_if_at_work("drawings", drawing_id))
+        self.be_silent(190)
+        self.assertFalse(ask_django_if_at_work("drawings", drawing_id))
+        self.report(drawing_id, {"finished": True})
+        self.assertFalse(ask_django_if_at_work("drawings", drawing_id))
 
     def test_a_container_that_is_done_is_not_replaced(self):
         drawing_id = self.start_drawing()

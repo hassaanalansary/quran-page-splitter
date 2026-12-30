@@ -19,7 +19,7 @@ each job, that lives as long as it is needed.
 |---|---|
 | `cloudflare.config.ts` | The settings: names, secrets, the bucket, the two images |
 | `src/index.ts` | Checks the token, and asks the right object for a container. 202 means asked |
-| `src/container-keeper.ts` | What both kinds share: one container at a time, watched, and replaced when Django says so |
+| `src/container-keeper.ts` | What both kinds share: one container at a time, watched, stopped when it hangs, and replaced when Django says so |
 | `src/job-container.ts`, `src/job-env.ts` | A job's container, and its environment |
 | `src/drawing-container.ts`, `src/drawing-task.ts` | A drawing's container, and what Django says about the PDF |
 | `src/drawing-gateway.ts` | The only thing a drawing container can reach: its PDF, its pages, its reports |

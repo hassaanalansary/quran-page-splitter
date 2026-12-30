@@ -380,6 +380,7 @@ docker compose up -d django celeryworker
 | The Worker does not answer within 10 seconds, or says no | The job runs on this server |
 | No container took the job within 30 seconds | The same |
 | A container is lost in the middle | Another one goes on from the next page. After three the job is `interrupted`, with a page to resume from |
+| A container hangs | The Worker asks once a minute whether the job still moves. After 3 minutes of silence it stops the container, and another one goes on. So a container that does nothing is paid for 4 minutes at the most |
 | Cloudflare takes a machine back | It gives 15 minutes' notice. The job stops after its page, and another container goes on. This is not counted as a loss |
 | A drawing is silent for a while | This server draws the rest |
 
@@ -495,6 +496,7 @@ The app's own log files are in the `production_django_logs` volume: `quran.log` 
 | `MAX_PDF_MB` | the same file | 1024 | The largest PDF that may go straight to the bucket |
 | `LOCAL_COPY_DAYS` | the same file | 7 | How long a file of the bucket stays on this disk after its last use |
 | `GUNICORN_WORKERS`, `GUNICORN_THREADS` | the same file | 3, 4 | The web server's processes, and threads in each |
+| `CONTAINER_SILENCE_TIMEOUT_SECONDS` | `.envs/.production/.django` | 180 | How long a container may do nothing before it is stopped, and another one goes on |
 | `COMPOSE_PROFILES` | `.envs/.production/server.env` | empty | `tunnel` starts `cloudflared`, which the jobs in containers need |
 | `client_max_body_size` | `compose/production/nginx/default.conf` | `2g` | The largest upload nginx lets through, for a PDF that comes through this server. Rebuild `nginx` after a change |
 | `proxy_read_timeout` | the same file | `300s` | How long nginx waits for Django. Exports and bundles are the slow requests |

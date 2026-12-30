@@ -44,6 +44,8 @@ The modules, in the order a job meets them:
 ``container_run``    a container's whole life, from ``manage.py run_job``: ``execute_job``, and
                      what a stopped container does for its job
 ``container_jobs``   which running jobs are in a container
+``late_containers``, ``container_endings``, ``silent_containers``
+                     a container that does not come, is lost, or hangs
 ``execution``        claims the job, runs it, and makes sure it settles, whatever happens
 ``claiming``         ``queued`` → ``running``, for one worker only
 ``runner_registry``  which ``run_…_job`` belongs to which kind

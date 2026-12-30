@@ -2,6 +2,9 @@
 
 ::
 
+    once a minute     ─▶ the Worker ─▶ GET  /api/containers/jobs/<id>/at-work
+                                       GET  /api/containers/drawings/<id>/at-work
+                                          answer: let it work, or stop it
     a container ends  ─▶ the Worker ─▶ POST /api/containers/jobs/<id>/ended
                                        POST /api/containers/drawings/<id>/ended
                                           answer: start another one, or not
@@ -24,6 +27,7 @@ from ninja import Router, Schema
 from ninja.security import HttpBearer
 
 from api.services.jobs.container_endings import decide_if_job_gets_another_container
+from api.services.jobs.silent_containers import is_drawing_container_at_work, is_job_container_at_work
 from api.services.page_images.container_drawing import (
     DrawingNotWantedError,
     DrawnPage,
@@ -60,6 +64,10 @@ class ContainerEndOut(Schema):
     start_again: bool
 
 
+class ContainerAtWorkOut(Schema):
+    at_work: bool
+
+
 class DrawingReportIn(Schema):
     """One of these at a time: see ``page_drawer.reports``."""
 
@@ -75,6 +83,16 @@ class DrawingReportIn(Schema):
 class DrawingReportOut(Schema):
     #: Only after a page count: what another container drew before.
     drawn_pages: list[int]
+
+
+@router.get("/jobs/{uuid:job_id}/at-work", response=ContainerAtWorkOut)
+def tell_if_job_container_is_at_work(request: HttpRequest, job_id: uuid.UUID) -> ContainerAtWorkOut:
+    return ContainerAtWorkOut(at_work=is_job_container_at_work(job_id))
+
+
+@router.get("/drawings/{uuid:drawing_id}/at-work", response=ContainerAtWorkOut)
+def tell_if_drawing_container_is_at_work(request: HttpRequest, drawing_id: uuid.UUID) -> ContainerAtWorkOut:
+    return ContainerAtWorkOut(at_work=is_drawing_container_at_work(drawing_id))
 
 
 @router.post("/jobs/{uuid:job_id}/ended", response=ContainerEndOut)

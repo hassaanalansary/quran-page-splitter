@@ -50,6 +50,8 @@ export default defineConfig({
       R2_SECRET_ACCESS_KEY: bindings.secret(),
       SECRET_KEY: bindings.secret(),
     },
+    // "sqlite" is where each object keeps its own few notes: its task, and how many containers
+    // it lost. It is not SATR's database: the jobs work on the droplet's Postgres.
     exports: {
       JobContainer: exports.durableObject({ storage: "sqlite", container: jobContainer }),
       DrawingContainer: exports.durableObject({ storage: "sqlite", container: drawingContainer }),

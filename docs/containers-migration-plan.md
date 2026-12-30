@@ -138,6 +138,7 @@ the `ProcessJob` row, and the browser already polls it.
 | The Worker does not take the job within 10 s | Celery takes it |
 | No container has claimed it after 30 s (`CONTAINER_START_TIMEOUT_SECONDS`) | Celery takes it |
 | A container dies in the middle | The Worker hears of it, asks Django, and starts another one, which goes on from the next page. An export starts over |
+| A container hangs | The Worker asks Django every minute whether the job still moves. After 3 minutes of silence (`CONTAINER_SILENCE_TIMEOUT_SECONDS`) the container is stopped, and another one goes on |
 | The third one dies too | `interrupted`, at once |
 | Cloudflare wants the machine back (SIGTERM) | The job stops after its page, with exit code 75. Another container goes on, and it does not count as a death |
 
@@ -298,6 +299,7 @@ there only (**E4**).
 | `jobs/container_dispatch.py`, `services/jobs_worker.py` | POSTs the job's id to the Worker, 10 s limit. If that fails, the job goes to Celery |
 | `jobs/late_containers.py` | A job that no container claimed in 30 s goes to Celery |
 | `jobs/container_endings.py`, `views/containers.py` | The Worker says that a container ended. The answer is whether to start another one |
+| `jobs/silent_containers.py` | The answer to the Worker's question every minute: does this container still do its job? |
 | `jobs/container_stop.py` | SIGTERM: stop after this page, and exit with 75 |
 | `services/run_position.py` | Where the next container goes on |
 | `services/stored_run_logs.py` | The log goes to R2 when the run ends, and Django fetches it from there |
@@ -323,12 +325,16 @@ as the droplet's from then on.
 `jobs-worker/`, with a [README](../jobs-worker/README.md) of its own. One Worker and two kinds
 of containers. A Durable Object watches each container, and lives as long as its job.
 
-**Four settings that are easy to miss** (`src/container-keeper.ts`, `src/job-container.ts`):
+**What is easy to miss** (`src/container-keeper.ts`, `src/job-container.ts`):
 
 - `setInactivityTimeout(6 hours)`, right after `start()`, and again in the constructor when
-  the container is already running. Without it Cloudflare stops the container within
-  minutes, because nothing keeps calling it. Six hours is the maximum. The keeper also stops
-  any container of that age, so one that hangs costs at most about $0.80.
+  the container is already running. "Inactive" is the Durable Object that nobody sends a
+  request, not the container: a job of 40 minutes is inactive all the time. Without the
+  timeout, or with a short one, Cloudflare stops the container in the middle of its job. Six
+  hours is the maximum.
+- So the timeout does not guard the bill. The keeper does: it asks Django every minute
+  whether the job still moves, and stops a container after 3 minutes of silence. That costs
+  about a cent.
 - `enableInternet: true` for a job. The default is false. The page drawer keeps the default.
 - `instance: "standard-2"`. The default has 256 MB.
 - `.jurisdiction("eu")` on the namespace, to stay near the droplet in Amsterdam.

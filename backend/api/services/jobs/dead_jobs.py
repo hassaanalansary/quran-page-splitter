@@ -12,8 +12,8 @@ for good. The queries call ``mark_dead_jobs_interrupted`` before they answer any
 question about what is working.
 
 A job in a container rarely gets this far. One whose container does not start goes to
-Celery (``late_containers``), and one whose container is lost goes on in another
-(``container_endings``). The first rule is for a container that hangs.
+Celery (``late_containers``), and one whose container is lost or hangs goes on in another
+(``container_endings``, ``silent_containers``).
 """
 
 from __future__ import annotations

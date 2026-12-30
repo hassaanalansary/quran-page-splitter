@@ -9,6 +9,7 @@ const SHA256 = "ab".repeat(32);
 const DRAWING = { pdf: `pdfs/${SHA256}.pdf`, pdf_sha256: SHA256, pages_folder: `pages/${SHA256}` };
 
 const files = { get: vi.fn(), put: vi.fn() };
+// Made up for the tests. On Cloudflare the values come from cloudflare.config.ts and .secrets.
 const env = { SITE_URL: "https://satr.example.com", JOBS_WORKER_TOKEN: "worker-token", FILES: files } as unknown as Env;
 const [startJob, startDrawing, describeState] = [vi.fn(), vi.fn(), vi.fn(async () => ({ running: true }))];
 const django = vi.fn<typeof fetch>();

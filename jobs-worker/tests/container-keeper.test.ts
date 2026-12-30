@@ -6,6 +6,7 @@ import { letItHappen, makeContext } from "./pretend-cloudflare.ts";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
+// Made up for the tests. On Cloudflare the values come from cloudflare.config.ts and .secrets.
 const env = { SITE_URL: "https://satr.example.com", JOBS_WORKER_TOKEN: "worker-token" } as Env;
 const django = vi.fn<typeof fetch>();
 
@@ -13,9 +14,14 @@ function answerOfDjango(startAgain: boolean) {
   return Response.json({ start_again: startAgain });
 }
 
-/** What Django was told, one entry for each time. */
+function answerWhetherAtWork(atWork: boolean) {
+  return Response.json({ at_work: atWork });
+}
+
+/** What Django was told about the ends of containers, one entry for each time. */
 function listToldToDjango() {
-  return django.mock.calls.map(([url, options]) => ({ url, ...JSON.parse(String(options?.body)) }));
+  const told = django.mock.calls.filter(([url]) => String(url).endsWith("/ended"));
+  return told.map(([url, options]) => ({ url, ...JSON.parse(String(options?.body)) }));
 }
 
 function makeJobContainer() {
@@ -141,19 +147,55 @@ test("an end that nobody saw is found within a minute", async () => {
   expect(container.starts).toHaveLength(2);
 });
 
-test("a container that hangs is stopped after six hours", async () => {
+test("a container that hangs is stopped, and another one goes on", async () => {
   const { jobContainer, container, storage } = makeJobContainer();
-  django.mockResolvedValueOnce(answerOfDjango(false));
   await jobContainer.startFor({ id: "job-1" });
+  django.mockResolvedValueOnce(answerWhetherAtWork(true));
+  await jobContainer.alarm();
+  expect(django.mock.calls[0][0]).toBe("https://satr.example.com/api/containers/jobs/job-1/at-work");
+  expect(django.mock.calls[0][1]).toMatchObject({ method: "GET", headers: { Authorization: "Bearer worker-token" } });
+  expect(storage.alarmAt).toBe(Date.now() + MINUTE);
+  expect(container.starts).toHaveLength(1);
+
+  django.mockResolvedValueOnce(answerWhetherAtWork(false)).mockResolvedValueOnce(answerOfDjango(true));
+  await jobContainer.alarm();
+  await letItHappen();
+  expect(listToldToDjango()).toMatchObject([{ failures: 1 }]);
+  expect(container.starts).toHaveLength(2);
+});
+
+test("a container goes on while Django does not answer, but not for more than six hours", async () => {
+  const { jobContainer, container } = makeJobContainer();
+  await jobContainer.startFor({ id: "job-1" });
+  django.mockRejectedValueOnce(new Error("no route"));
+  django.mockResolvedValueOnce(new Response(null, { status: 502 }));
+  await jobContainer.alarm();
   vi.advanceTimersByTime(5 * HOUR);
   await jobContainer.alarm();
   expect(container.running).toBe(true);
+
   vi.advanceTimersByTime(HOUR + 1);
+  django.mockResolvedValueOnce(answerOfDjango(false));
   await jobContainer.alarm();
   await letItHappen();
   expect(container.running).toBe(false);
-  expect(listToldToDjango()).toHaveLength(1);
-  expect(storage.values.size).toBe(0);
+});
+
+test("a new container is not stopped for the silence of the old one", async () => {
+  const { jobContainer, container } = makeJobContainer();
+  await jobContainer.startFor({ id: "job-1" });
+  vi.advanceTimersByTime(MINUTE);
+  django.mockImplementationOnce(async () => {
+    // The old one ends while Django looks at it, and another one takes its place.
+    django.mockResolvedValueOnce(answerOfDjango(true));
+    container.end(1);
+    await letItHappen();
+    return answerWhetherAtWork(false);
+  });
+  await jobContainer.alarm();
+  await letItHappen();
+  expect(container.starts).toHaveLength(2);
+  expect(container.running).toBe(true);
 });
 
 test("a container that cannot be started leaves nothing behind", async () => {

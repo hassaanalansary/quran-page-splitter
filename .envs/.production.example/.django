@@ -54,6 +54,8 @@ CELERY_BROKER_URL=redis://redis:6379/0
 # CONTAINER_JOB_SLOTS=20
 # After this many seconds without its container, a job runs here after all.
 # CONTAINER_START_TIMEOUT_SECONDS=30
+# After this many seconds in which nothing moves in it, a container is stopped.
+# CONTAINER_SILENCE_TIMEOUT_SECONDS=180
 
 # --- Cache ---------------------------------------------------------------
 # allauth counts its rate limits here. Redis is shared by every gunicorn worker.

@@ -332,6 +332,11 @@ PAGE_DRAWING_RUNNER = env("PAGE_DRAWING_RUNNER", default="")
 #: How long a container may take to start. After that Celery takes its job, or its drawing.
 CONTAINER_START_TIMEOUT_SECONDS = env.int("CONTAINER_START_TIMEOUT_SECONDS", default=30)
 
+#: How long a container may do nothing before it is stopped: it costs money until then. The
+#: slowest page must fit into it, and with the minute between two looks it must stay under
+#: JOB_HEARTBEAT_TIMEOUT_SECONDS.
+CONTAINER_SILENCE_TIMEOUT_SECONDS = env.int("CONTAINER_SILENCE_TIMEOUT_SECONDS", default=180)
+
 #: The Cloudflare Worker that starts the containers, such as https://….workers.dev, and
 #: the token between the two. This server shows it to the Worker, and the Worker shows it
 #: here (api/views/containers.py), where an empty one lets nobody in.
