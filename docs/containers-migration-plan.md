@@ -10,7 +10,7 @@ what was not is in [section 15](#15-checked-and-not-checked).
 | 3. Containers, the Django side | **Live** since 2026-12-30 (`LONG_JOB_RUNNER=container`) |
 | R2: every file in the bucket ([section 9](#9-files)) | **Live** since 2026-12-29 |
 | 4. The Worker, the tunnel, the page drawer | **Deployed** on 2026-12-30. The steps: [DEPLOY.md](../DEPLOY.md#jobs-in-containers) |
-| 5. The rollout | **Started.** An ayat job ran in a container on 2026-12-30. Still to try: the page drawing, a word batch, an export |
+| 5. The rollout | **Started.** Ayat jobs ran in containers on 2026-12-30, and an export on 2026-12-31. Still to try: a word batch |
 
 ---
 
@@ -438,6 +438,10 @@ now go in one INSERT and their segments in another, so a page sends 17. The numb
 of a run went page by page too, about 2,400 statements for 559 pages. It now reads the mushaf
 once and saves the changed rows 500 at a time: about 40.
 
+**The first export in a container,** on 2026-12-31: 604 pages at 300 DPI in 20 min 18 s, about
+2 s a page, after 12 s of waiting. That is 2 to 4 cents. `lines.zip` was 162 MB. 15 of a page's
+28 statements stored the paths of the images the app shows, one line at a time. They now go in one.
+
 ---
 
 ## 11. Secrets and Cloudflare setup
@@ -593,8 +597,8 @@ ran to its end, and the queries of the tests of all long jobs need no right that
 **Not checked:**
 
 - **The job times.** Ayat (up to 40 minutes on a CPU) and words (12 s a page) are your
-  numbers, from your machine. The 14 minutes for export is an older measurement, and does
-  not include `export.zip`. Costs scale with them.
+  numbers, from your machine. Export was measured ([section 10](#10-the-database-link)): 20
+  minutes, not the 14 of section 3. Costs scale with them.
 - Link B (SSH) was not tried from a container. Link A was ([section 10](#10-the-database-link)).
 - The size of a stored `export.zip` with images and maps.
 - **Phase 4 has not run on Cloudflare.** The Worker's code ran on a developer's machine, under

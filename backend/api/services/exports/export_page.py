@@ -54,7 +54,7 @@ def store_line_pngs(page: Page, rendered: list[RenderedLine]) -> None:
     ``rendered`` is the page written at ``STORED_LINE_PNG_DPI``: what reads these files
     takes that for granted (``settings.read_settings_of_stored_line_pngs``).
 
-    The row is written with an ``UPDATE``, never ``line.save()``. An export job runs for
+    The rows are written with one ``UPDATE``, never ``line.save()``. An export job runs for
     minutes, and detection may delete the page's lines under it: ``save()`` would then
     insert the deleted line again, while an ``UPDATE`` finds no row and changes nothing.
     """
@@ -74,16 +74,14 @@ def store_line_pngs(page: Page, rendered: list[RenderedLine]) -> None:
         if previous and previous != name:
             replaced.append(previous)
     save_stored_files(files)
+    # Set by hand, as an UPDATE does not: it is the version in the image's URL.
+    stored_at = timezone.now()
     for item in rendered:
         line = item.line
         line.line_png_trim_top, line.line_png_trim_bottom = item.trim_top, item.trim_bottom
-        # Moved on by hand, as UPDATE does not: it is the version in the image's URL.
-        line.updated_at = timezone.now()
-        Line.objects.filter(pk=line.pk).update(
-            line_png=line.line_png.name,
-            line_png_trim_top=line.line_png_trim_top,
-            line_png_trim_bottom=line.line_png_trim_bottom,
-            updated_at=line.updated_at,
-        )
+        line.updated_at = stored_at
+    Line.objects.bulk_update(
+        [item.line for item in rendered], ["line_png", "line_png_trim_top", "line_png_trim_bottom", "updated_at"]
+    )
     if replaced:
         get_file_storage().delete_files(replaced)

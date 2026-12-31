@@ -8,15 +8,17 @@ from pathlib import Path
 import numpy as np
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from ninja.errors import HttpError
 from PIL import Image
 
-from api.models import ActivityEvent, ActivityTypeChoices, LinePngDpiChoices, LinePngSizeChoices, ProcessingRun
+from api.models import ActivityEvent, ActivityTypeChoices, Line, LinePngDpiChoices, LinePngSizeChoices, ProcessingRun
 from api.services import coordinates, editing, export
 from api.services import mushaf as mushaf_service
 from api.services.exports import export_page
-from api.services.exports.render_page import cut_page_lines, encode_page_lines
+from api.services.exports.render_page import RenderedLine, cut_page_lines, encode_page_lines
 from api.tests.helpers import (
     MediaTestCase,
     bare_mushaf,
@@ -115,6 +117,37 @@ class ExportLinesTests(ExportLinesTestCase):
         self.page.lines.all().delete()
         export_page.store_line_pngs(self.page, rendered)
         self.assertFalse(self.page.lines.exists())
+
+    def test_more_lines_do_not_take_more_statements(self):
+        """A page's rows are written together. In a container every statement is a trip to
+        the droplet's database."""
+
+        def count_statements(lines: int) -> int:
+            box = {"x": 100, "y": 100, "w": 200, "h": 50}
+            page = coordinates.write_coords_to_page(
+                mushaf=self.mushaf,
+                page_number=2,
+                run=self.page.last_run,
+                coord_page={
+                    "crop_box": {"x": 0, "y": 0, "w": 400, "h": 400},
+                    "lines": [{"line_number": n, "type": "text", "line_bbox": box} for n in range(1, lines + 1)],
+                },
+            )
+            rendered = [RenderedLine(line, b"png", line.line_number, 20) for line in page.lines.all()]
+            with CaptureQueriesContext(connection) as statements:
+                export_page.store_line_pngs(page, rendered)
+            return len(statements)
+
+        self.assertEqual(count_statements(lines=2), count_statements(lines=15))
+        folder = f"mushafs/{self.mushaf.id}/lines/page-0002"
+        self.assertEqual(
+            list(
+                Line.objects.filter(page__mushaf=self.mushaf, page__page_number=2)
+                .order_by("line_number")
+                .values_list("line_png", "line_png_trim_top", "line_png_trim_bottom")
+            ),
+            [(f"{folder}/line-{n:02d}.png", n, 20) for n in range(1, 16)],
+        )
 
     def test_the_zip_of_a_page_holds_its_exported_lines(self):
         export_page.export_lines(mushaf_id=self.mushaf.id, page_number=1, user=default_user())
