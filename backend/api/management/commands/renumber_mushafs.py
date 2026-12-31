@@ -58,7 +58,7 @@ class Command(BaseCommand):
             head = (
                 f"{mushaf.name[:38]:<40} {(system.name if system else '(no rawi)'):<14} "
                 f"{plan.pages:>4} pages  "
-                f"{plan.segments_changed:>5} segments, {plan.lines_changed:>4} lines  "
+                f"{len(plan.changed_segments):>5} segments, {len(plan.changed_lines):>4} lines  "
                 f"ends {plan.exit_state[0]}:{plan.exit_state[1]}"
             )
             if not plan.clean:

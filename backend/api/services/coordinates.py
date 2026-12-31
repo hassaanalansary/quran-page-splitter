@@ -299,8 +299,10 @@ class RenumberPlan:
     """What one forward walk over a mushaf would write, and whether it adds up."""
 
     pages: int
-    lines_changed: int
-    segments_changed: int
+    #: The rows whose number is wrong or missing. They carry the right one already, but are
+    #: not saved: ``renumber_mushaf`` does that.
+    changed_lines: list[Line]
+    changed_segments: list[Segment]
     exit_state: tuple[int, int]
     #: Suras whose separator count disagrees with the counting system — each one
     #: a page where a separator was missed or invented. Reported, not fatal: see
@@ -313,7 +315,7 @@ class RenumberPlan:
 
     @property
     def changes(self) -> int:
-        return self.lines_changed + self.segments_changed
+        return len(self.changed_lines) + len(self.changed_segments)
 
 
 def plan_renumber(mushaf: Mushaf) -> RenumberPlan:
@@ -321,9 +323,10 @@ def plan_renumber(mushaf: Mushaf) -> RenumberPlan:
 
     The walk is the same one ``_renumber_page`` performs — seed from the first
     page's entry state, a sura header starts the next sura, every ``has_separator``
-    segment closes an aya. Here it only counts what *would* change, and then asks
-    an independent question: does each sura's ornament count match the number of
-    ayat that sura has in this mushaf's counting system?
+    segment closes an aya. Here it collects the rows that *would* change, with their
+    new number set but not saved, and then asks an independent question: does each
+    sura's ornament count match the number of ayat that sura has in this mushaf's
+    counting system?
 
     That check comes from a source with no connection to this pipeline — the
     ``quran`` app's seeded ``SuraAyaCount`` — so agreement is evidence rather than
@@ -345,14 +348,15 @@ def plan_renumber(mushaf: Mushaf) -> RenumberPlan:
         .prefetch_related(Prefetch("lines", queryset=Line.objects.order_by("line_number").prefetch_related("segments")))
     )
     if not pages:
-        return RenumberPlan(pages=0, lines_changed=0, segments_changed=0, exit_state=(1, 1))
+        return RenumberPlan(pages=0, changed_lines=[], changed_segments=[], exit_state=(1, 1))
 
-    lines_changed = segments_changed = 0
+    changed_lines: list[Line] = []
+    changed_segments: list[Segment] = []
     ornaments: dict[int, int] = {}
     checkable: set[int] = set()
     sura = aya = 1
 
-    for group in _contiguous_groups(pages):
+    for group in split_pages_at_gaps(pages):
         # Each run of consecutive pages is walked on its own. Carrying the cursor
         # across a page-number gap would be inventing numbering for pages that are
         # not there — two of these mushafs hold 50-odd pages scattered over the
@@ -370,12 +374,14 @@ def plan_renumber(mushaf: Mushaf) -> RenumberPlan:
                     aya = 1
                     entered_at.setdefault(sura, 1)
                 if line.sura_id != sura:
-                    lines_changed += 1
+                    line.sura_id = sura
+                    changed_lines.append(line)
                 if line.type != LineTypeChoices.TEXT:
                     continue
                 for segment in sorted(line.segments.all(), key=lambda s: s.segment_order):
                     if segment.aya_number != aya:
-                        segments_changed += 1
+                        segment.aya_number = aya
+                        changed_segments.append(segment)
                     if segment.has_separator:
                         ornaments[sura] = ornaments.get(sura, 0) + 1
                         aya += 1
@@ -390,14 +396,14 @@ def plan_renumber(mushaf: Mushaf) -> RenumberPlan:
     ]
     return RenumberPlan(
         pages=len(pages),
-        lines_changed=lines_changed,
-        segments_changed=segments_changed,
+        changed_lines=changed_lines,
+        changed_segments=changed_segments,
         exit_state=(sura, aya),
         problems=problems,
     )
 
 
-def _contiguous_groups(pages: list[Page]) -> list[list[Page]]:
+def split_pages_at_gaps(pages: list[Page]) -> list[list[Page]]:
     """Split page-number-ordered pages into runs with no gaps."""
     groups: list[list[Page]] = [[pages[0]]]
     for page in pages[1:]:
@@ -425,13 +431,8 @@ def renumber_mushaf(mushaf: Mushaf, *, dry_run: bool = False) -> RenumberPlan:
     pages that still need a human, not a reason to store nothing.
     """
     plan = plan_renumber(mushaf)
-    if dry_run or not plan.changes:
-        return plan
-
-    pages = list(Page.objects.filter(mushaf=mushaf).order_by("page_number"))
-    with transaction.atomic():
-        for group in _contiguous_groups(pages):
-            sura, aya = entry_state(group[0])
-            for page in group:
-                _, (sura, aya) = _renumber_page(page, sura, aya)
+    if not dry_run:
+        with transaction.atomic():
+            Line.objects.bulk_update(plan.changed_lines, ["sura"], batch_size=500)
+            Segment.objects.bulk_update(plan.changed_segments, ["aya_number"], batch_size=500)
     return plan

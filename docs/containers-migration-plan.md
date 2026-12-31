@@ -435,7 +435,8 @@ minutes to a word batch of 604 pages.
 **What the first long run showed,** on 2026-12-30: ayat processing took about 2.7 s a page, with
 the CPU at 23%. One page sent 45 statements, 30 of them to store 15 lines one by one. The lines
 now go in one INSERT and their segments in another, so a page sends 17. The numbering at the end
-of a run still goes page by page: 3 reads for every page of the mushaf, and up to 2 writes.
+of a run went page by page too, about 2,400 statements for 559 pages. It now reads the mushaf
+once and saves the changed rows 500 at a time: about 40.
 
 ---
 

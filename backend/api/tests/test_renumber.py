@@ -1,8 +1,10 @@
 """Tests for the sura/aya forward recompute — one page onward, and whole-mushaf."""
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
-from api.models import Page, ProcessingRun
+from api.models import Mushaf, Page, ProcessingRun
 from api.services import coordinates
 from api.tests.helpers import bare_mushaf
 from quran.models import Rawi
@@ -177,6 +179,31 @@ class RenumberMushafTests(TestCase):
         coordinates.renumber_mushaf(self.mushaf)
         self.assertEqual(self._ayas(1), [1, 2])
         self.assertEqual(self._ayas(2), [3, 4])  # continues, rather than jumping to 50
+
+    def test_more_pages_do_not_take_more_statements(self):
+        """The mushaf is read once and its changed rows are saved together. In a container
+        every statement is a trip to the droplet's database."""
+        run = self._run(1, 12, 2, 1)
+
+        def count_statements(pages: int) -> int:
+            for page_number in range(1, pages + 1):
+                self._write(page_number, run, _two_sep_text_page(2, 1, 2))
+            # A fresh object: Django keeps the rawi and its counting system on one it has used.
+            mushaf = Mushaf.objects.get(pk=self.mushaf.pk)
+            with CaptureQueriesContext(connection) as statements:
+                coordinates.renumber_mushaf(mushaf)
+            return len(statements)
+
+        self.assertEqual(count_statements(pages=2), count_statements(pages=12))
+        self.assertEqual(self._ayas(12), [23, 24])
+
+    def test_a_dry_run_stores_nothing(self):
+        run = self._run(1, 1, 2, 1)
+        self._write(1, run, _two_sep_text_page(2, 1, 2))
+
+        plan = coordinates.renumber_mushaf(self.mushaf, dry_run=True)
+        self.assertEqual((len(plan.changed_lines), len(plan.changed_segments)), (1, 2))
+        self.assertEqual(self._ayas(1), [None, None])
 
     def test_a_page_gap_is_not_walked_across(self):
         """Pages 1 and 9 are not adjacent, so page 9 reseeds from its own run."""
