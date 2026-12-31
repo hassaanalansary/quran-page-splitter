@@ -16,12 +16,12 @@ import { useStepTour, type TourStep } from "@/components/app/tour/useStepTour";
 import { FinalizeCanvas, type CanvasLine } from "@/components/canvas/FinalizeCanvas";
 import { usePageImageUrl } from "@/hooks/use-page-image-url";
 import {
-  API_BASE,
   ApiError,
   exportLines,
   finalizePage,
   linesZipUrl,
   markLinesFinalized,
+  mediaUrl,
   queryKeys,
   useMushaf,
   usePage,
@@ -159,11 +159,6 @@ function applyUsualEdits(
   return stack;
 }
 
-/** Prefix media paths (relative from the export endpoint) with a leading slash. */
-function mediaSrc(path: string): string {
-  return `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
-}
-
 function FinalizePage() {
   const { mushafId } = useParams({ from: "/mushafs/$mushafId/finalize" });
   const { page } = Route.useSearch();
@@ -283,7 +278,7 @@ function FinalizePage() {
     () =>
       (pageData?.lines ?? [])
         .filter((l) => l.line_png)
-        .map((l) => ({ line_number: l.line_number, src: mediaSrc(l.line_png!) })),
+        .map((l) => ({ line_number: l.line_number, src: mediaUrl(l.line_png!) })),
     [pageData],
   );
   const exported = useMemo(() => new Set(exportedLines.map((l) => l.line_number)), [exportedLines]);
